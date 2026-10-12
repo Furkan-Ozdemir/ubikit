@@ -3,6 +3,9 @@
 
 pub mod fake;
 pub mod hub;
+pub mod pulse;
+#[cfg(test)]
+mod smoke;
 
 use async_trait::async_trait;
 use gettextrs::gettext;

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:32+0300\n"
+"POT-Creation-Date: 2026-10-13 01:40+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -815,19 +815,19 @@ msgstr "Argümanlar geçerli JSON değil: {}"
 msgid "Cannot open settings: {}"
 msgstr "Ayarlar açılamıyor: {}"
 
-#: crates/ubikitd/src/audio/mod.rs:82
+#: crates/ubikitd/src/audio/mod.rs:85
 msgid "Not connected to the sound server"
 msgstr "Ses sunucusuna bağlı değil"
 
-#: crates/ubikitd/src/audio/mod.rs:83
+#: crates/ubikitd/src/audio/mod.rs:86
 msgid "The sound server did not answer in time"
 msgstr "Ses sunucusu zamanında yanıt vermedi"
 
-#: crates/ubikitd/src/audio/mod.rs:84
+#: crates/ubikitd/src/audio/mod.rs:87
 msgid "No such device or stream: {}"
 msgstr "Böyle bir cihaz veya akış yok: {}"
 
-#: crates/ubikitd/src/audio/mod.rs:85
+#: crates/ubikitd/src/audio/mod.rs:88
 msgid "The sound server refused: {}"
 msgstr "Ses sunucusu reddetti: {}"
 

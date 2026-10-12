@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall deb nested-shell
+.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall deb nested-shell smoke-audio
 
 build:
 	cargo build --release
@@ -25,6 +25,10 @@ test-extension:
 	gjs -m tests/extension/run.js
 
 check: lint test test-extension check-po
+
+# Optional: exercises PulseBackend against this session's pipewire-pulse.
+smoke-audio:
+	UBIKIT_AUDIO_SMOKE=1 cargo test -p ubikitd real_pipewire_smoke -- --nocapture --test-threads=1
 
 RUST_I18N := $(filter %.rs,$(shell cat po/POTFILES))
 JS_I18N := $(filter %.js,$(shell cat po/POTFILES))

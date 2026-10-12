@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:33+0300\n"
+"POT-Creation-Date: 2026-10-13 01:40+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -776,19 +776,19 @@ msgstr ""
 msgid "Cannot open settings: {}"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:82
+#: crates/ubikitd/src/audio/mod.rs:85
 msgid "Not connected to the sound server"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:83
+#: crates/ubikitd/src/audio/mod.rs:86
 msgid "The sound server did not answer in time"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:84
+#: crates/ubikitd/src/audio/mod.rs:87
 msgid "No such device or stream: {}"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:85
+#: crates/ubikitd/src/audio/mod.rs:88
 msgid "The sound server refused: {}"
 msgstr ""
 
