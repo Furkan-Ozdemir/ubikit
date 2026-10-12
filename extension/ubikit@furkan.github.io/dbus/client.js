@@ -38,30 +38,53 @@ export class UbikitClient {
         this._callbacks = {onCatalog, onState, onHealth, onError};
         this._destroyed = false;
         this._proxy = null;
+        this._creating = false;
+        this._warnedCreate = false;
         this._signalIds = [];
         this._ownerId = 0;
         this._cancellable = new Gio.Cancellable();
-        // The wrapper builds the proxy asynchronously when given a callback.
-        new UbikitProxy(Gio.DBus.session, BUS_NAME, OBJECT_PATH,
-            (proxy, error) => this._onProxy(proxy, error), this._cancellable);
+        this._createProxy();
+    }
+
+    // Starting the proxy D-Bus-activates the service. A failed start is
+    // retried by the next refresh().
+    _createProxy() {
+        if (this._creating || this._destroyed || this._proxy)
+            return;
+        this._creating = true;
+        try {
+            // The wrapper builds the proxy asynchronously when given a callback.
+            new UbikitProxy(Gio.DBus.session, BUS_NAME, OBJECT_PATH,
+                (proxy, error) => this._onProxy(proxy, error), this._cancellable);
+        } catch (e) {
+            this._onProxy(null, e);
+        }
     }
 
     _onProxy(proxy, error) {
         if (this._destroyed)
             return;
+        this._creating = false;
         if (error) {
-            console.warn(`Ubikit: cannot reach the service: ${error.message}`);
+            if (!this._warnedCreate) {
+                this._warnedCreate = true;
+                console.warn(`Ubikit: cannot reach the service: ${error.message}`);
+            }
             this._setHealth(true, false);
             return;
         }
+        this._warnedCreate = false;
         this._proxy = proxy;
         this._signalIds.push(proxy.connectSignal('CatalogChanged', () => this.refresh()));
         this._signalIds.push(proxy.connectSignal('FeatureStateChanged', (_proxy, _sender, [feature, state]) => {
+            let parsed;
             try {
-                this._callbacks.onState(feature, JSON.parse(state));
+                parsed = JSON.parse(state);
             } catch (e) {
                 console.warn(`Ubikit: bad state for ${feature}: ${e.message}`);
+                return;
             }
+            this._callbacks.onState(feature, parsed);
         }));
         this._ownerId = proxy.connect('notify::g-name-owner', () => {
             if (proxy.g_name_owner)
@@ -83,9 +106,13 @@ export class UbikitClient {
     }
 
     async refresh() {
-        const proxy = this._proxy;
-        if (!proxy || this._destroyed)
+        if (this._destroyed)
             return;
+        const proxy = this._proxy;
+        if (!proxy) {
+            this._createProxy();
+            return;
+        }
         // A known, different version means no further calls at all.
         if (this._versionMismatch()) {
             this._setHealth(false, true);

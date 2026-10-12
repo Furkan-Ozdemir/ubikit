@@ -137,7 +137,17 @@ class UbikitIndicator extends PanelMenu.Button {
 
     _restartService() {
         try {
-            Gio.Subprocess.new(['systemctl', '--user', 'restart', 'ubikitd.service'], Gio.SubprocessFlags.NONE);
+            const proc = Gio.Subprocess.new(['systemctl', '--user', 'restart', 'ubikitd.service'],
+                Gio.SubprocessFlags.NONE);
+            proc.wait_async(null, (p, res) => {
+                try {
+                    p.wait_finish(res);
+                } catch (e) {
+                    logError(e);
+                }
+                // Re-check right after the restart; the client is gone once destroyed.
+                this._client?.refresh();
+            });
         } catch (e) {
             logError(e, 'Ubikit: cannot restart the service');
         }
