@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.ubikit-tabs {
+    spacing: 4px;
+}
+
+.ubikit-tab {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.9em;
+}
+
+.ubikit-tab-active {
+    font-weight: bold;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.ubikit-indent {
+    padding-left: 32px;
+}

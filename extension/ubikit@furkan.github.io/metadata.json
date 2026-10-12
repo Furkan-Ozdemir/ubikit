@@ -1,0 +1,8 @@
+{
+  "uuid": "ubikit@furkan.github.io",
+  "name": "Ubikit",
+  "description": "One top bar menu for the Ubikit features you install. Requires the ubikitd service.",
+  "shell-version": ["46", "47", "48"],
+  "gettext-domain": "ubikit",
+  "version-name": "0.1.0"
+}
