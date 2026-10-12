@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-12 23:31+0300\n"
+"POT-Creation-Date: 2026-10-12 23:53+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -55,7 +55,8 @@ msgstr "Uygulama Değiştirici"
 
 #: crates/ubikit-core/src/catalog.rs:208
 msgid "Switch between apps and windows with live previews and search."
-msgstr "Uygulamalar ve pencereler arasında canlı önizleme ve aramayla geçiş yapın."
+msgstr ""
+"Uygulamalar ve pencereler arasında canlı önizleme ve aramayla geçiş yapın."
 
 #: crates/ubikit-core/src/catalog.rs:219
 msgid "Dock Preview"
@@ -63,7 +64,9 @@ msgstr "Dock Önizleme"
 
 #: crates/ubikit-core/src/catalog.rs:220
 msgid "Hover over Ubuntu Dock icons to preview and manage windows."
-msgstr "Pencereleri önizlemek ve yönetmek için Ubuntu Dock simgelerinin üzerine gelin."
+msgstr ""
+"Pencereleri önizlemek ve yönetmek için Ubuntu Dock simgelerinin üzerine "
+"gelin."
 
 #: crates/ubikit-core/src/catalog.rs:231
 msgid "Dock Clicks"
@@ -71,7 +74,9 @@ msgstr "Dock Tıklamaları"
 
 #: crates/ubikit-core/src/catalog.rs:232
 msgid "Click an active app's Dock icon to minimize, hide or cycle its windows."
-msgstr "Etkin bir uygulamanın Dock simgesine tıklayarak pencerelerini küçültün, gizleyin ya da sırayla gezin."
+msgstr ""
+"Etkin bir uygulamanın Dock simgesine tıklayarak pencerelerini küçültün, "
+"gizleyin ya da sırayla gezin."
 
 #: crates/ubikit-core/src/catalog.rs:243
 msgid "Maximize Windows"
@@ -89,7 +94,9 @@ msgstr "Pencere Düzeni"
 msgid ""
 "Snap windows into layouts, move them between displays and restore earlier "
 "positions."
-msgstr "Pencereleri düzenlere oturtun, ekranlar arasında taşıyın ve önceki konumlarına döndürün."
+msgstr ""
+"Pencereleri düzenlere oturtun, ekranlar arasında taşıyın ve önceki "
+"konumlarına döndürün."
 
 #: crates/ubikit-core/src/catalog.rs:267
 msgid "Quit on Close"
@@ -122,7 +129,8 @@ msgstr "Yatay Kaydırma"
 #: crates/ubikit-core/src/catalog.rs:305
 msgid ""
 "Turn vertical wheel movement into horizontal scrolling while holding a key."
-msgstr "Bir tuşu basılı tutarken dikey tekerlek hareketini yatay kaydırmaya çevirin."
+msgstr ""
+"Bir tuşu basılı tutarken dikey tekerlek hareketini yatay kaydırmaya çevirin."
 
 #: crates/ubikit-core/src/catalog.rs:316
 msgid "Focus Follows Mouse"
@@ -186,7 +194,8 @@ msgstr "Fazla Tıklama Filtresi"
 
 #: crates/ubikit-core/src/catalog.rs:401
 msgid "Ignore accidental double clicks from a worn mouse button."
-msgstr "Yıpranmış bir fare düğmesinden gelen istem dışı çift tıklamaları yok sayın."
+msgstr ""
+"Yıpranmış bir fare düğmesinden gelen istem dışı çift tıklamaları yok sayın."
 
 #: crates/ubikit-core/src/catalog.rs:412
 msgid "Key Debounce"
@@ -202,7 +211,8 @@ msgstr "Metin Kısaltmaları"
 
 #: crates/ubikit-core/src/catalog.rs:425
 msgid "Expand short triggers into text or insert snippets from a menu."
-msgstr "Kısa tetikleyicileri metne dönüştürün ya da kısaltmaları bir menüden ekleyin."
+msgstr ""
+"Kısa tetikleyicileri metne dönüştürün ya da kısaltmaları bir menüden ekleyin."
 
 #: crates/ubikit-core/src/catalog.rs:436
 msgid "Super Key"
@@ -210,7 +220,9 @@ msgstr "Süper Tuşu"
 
 #: crates/ubikit-core/src/catalog.rs:437
 msgid "Use Caps Lock or a right-side modifier as a shortcut key."
-msgstr "Caps Lock'u ya da sağ taraftaki bir değiştirici tuşu kısayol tuşu olarak kullanın."
+msgstr ""
+"Caps Lock'u ya da sağ taraftaki bir değiştirici tuşu kısayol tuşu olarak "
+"kullanın."
 
 #: crates/ubikit-core/src/catalog.rs:448
 msgid "Quit and Close Protection"
@@ -218,7 +230,9 @@ msgstr "Çıkış ve Kapatma Koruması"
 
 #: crates/ubikit-core/src/catalog.rs:449
 msgid "Prevent accidental Ctrl+Q or Ctrl+W with a hold or double press."
-msgstr "Ctrl+Q ya da Ctrl+W'ye yanlışlıkla basılmasını, basılı tutma veya çift basma ile önleyin."
+msgstr ""
+"Ctrl+Q ya da Ctrl+W'ye yanlışlıkla basılmasını, basılı tutma veya çift basma "
+"ile önleyin."
 
 #: crates/ubikit-core/src/catalog.rs:461
 msgid "Clipboard History"
@@ -226,7 +240,9 @@ msgstr "Pano Geçmişi"
 
 #: crates/ubikit-core/src/catalog.rs:462
 msgid "Search text, image and file history, pin favorites and paste again."
-msgstr "Metin, görsel ve dosya geçmişinde arama yapın, favorilerinizi sabitleyin ve yeniden yapıştırın."
+msgstr ""
+"Metin, görsel ve dosya geçmişinde arama yapın, favorilerinizi sabitleyin ve "
+"yeniden yapıştırın."
 
 #: crates/ubikit-core/src/catalog.rs:473
 msgid "Paste as Plain Text"
@@ -258,7 +274,9 @@ msgstr "Raf"
 
 #: crates/ubikit-core/src/catalog.rs:510
 msgid "Park files, text and links near the pointer while dragging."
-msgstr "Sürüklerken dosyaları, metinleri ve bağlantıları imlecin yanında geçici olarak bekletin."
+msgstr ""
+"Sürüklerken dosyaları, metinleri ve bağlantıları imlecin yanında geçici "
+"olarak bekletin."
 
 #: crates/ubikit-core/src/catalog.rs:521
 msgid "Clean URL"
@@ -292,7 +310,8 @@ msgstr "Çıkış Değiştirici"
 msgid ""
 "Switch audio outputs with a shortcut and lower the volume when headphones "
 "disconnect."
-msgstr "Ses çıkışlarını kısayolla değiştirin; kulaklık çıkarıldığında sesi kısın."
+msgstr ""
+"Ses çıkışlarını kısayolla değiştirin; kulaklık çıkarıldığında sesi kısın."
 
 #: crates/ubikit-core/src/catalog.rs:570
 msgid "Per App Output"
@@ -310,7 +329,9 @@ msgstr "Mikrofon Araçları"
 msgid ""
 "Pick a preferred input, adjust its level and mute every microphone with one "
 "shortcut."
-msgstr "Tercih ettiğiniz girişi seçin, düzeyini ayarlayın ve tüm mikrofonları tek bir kısayolla susturun."
+msgstr ""
+"Tercih ettiğiniz girişi seçin, düzeyini ayarlayın ve tüm mikrofonları tek "
+"bir kısayolla susturun."
 
 #: crates/ubikit-core/src/catalog.rs:594
 msgid "Music App Blocker"
@@ -335,7 +356,9 @@ msgstr "Ekranlar"
 
 #: crates/ubikit-core/src/catalog.rs:621
 msgid "Control brightness per display, including external monitors over DDC."
-msgstr "Parlaklığı ekran başına denetleyin; DDC üzerinden harici monitörler de dahildir."
+msgstr ""
+"Parlaklığı ekran başına denetleyin; DDC üzerinden harici monitörler de "
+"dahildir."
 
 #: crates/ubikit-core/src/catalog.rs:632
 msgid "Extra Brightness"
@@ -368,7 +391,9 @@ msgstr "Hızlı Anahtarlar"
 #: crates/ubikit-core/src/catalog.rs:670
 msgid ""
 "Switch dark mode, hide desktop icons, eject disks, empty the trash and more."
-msgstr "Karanlık kipi açıp kapatın, masaüstü simgelerini gizleyin, diskleri çıkarın, çöpü boşaltın ve daha fazlasını yapın."
+msgstr ""
+"Karanlık kipi açıp kapatın, masaüstü simgelerini gizleyin, diskleri çıkarın, "
+"çöpü boşaltın ve daha fazlasını yapın."
 
 #: crates/ubikit-core/src/catalog.rs:681
 msgid "Color Picker"
@@ -384,7 +409,9 @@ msgstr "Ekrandan Metin Kopyala"
 
 #: crates/ubikit-core/src/catalog.rs:694
 msgid "Recognize text offline from any screen area, or read a QR code."
-msgstr "Ekranın herhangi bir bölgesindeki metni çevrimdışı tanıyın ya da bir QR kodu okuyun."
+msgstr ""
+"Ekranın herhangi bir bölgesindeki metni çevrimdışı tanıyın ya da bir QR kodu "
+"okuyun."
 
 #: crates/ubikit-core/src/catalog.rs:705
 msgid "Cleaning Mode"
@@ -400,7 +427,9 @@ msgstr "Medya Araçları"
 
 #: crates/ubikit-core/src/catalog.rs:718
 msgid "Compress videos, convert images, make GIFs and add watermarks locally."
-msgstr "Videoları sıkıştırın, görselleri dönüştürün, GIF oluşturun ve filigran ekleyin; hepsi yerel olarak."
+msgstr ""
+"Videoları sıkıştırın, görselleri dönüştürün, GIF oluşturun ve filigran "
+"ekleyin; hepsi yerel olarak."
 
 #: crates/ubikit-core/src/catalog.rs:729
 msgid "Cleaner"
@@ -408,7 +437,9 @@ msgstr "Temizleyici"
 
 #: crates/ubikit-core/src/catalog.rs:730
 msgid "Remove caches, logs and leftovers manually or on a schedule."
-msgstr "Önbellekleri, günlükleri ve artıkları elle ya da zamanlanmış olarak temizleyin."
+msgstr ""
+"Önbellekleri, günlükleri ve artıkları elle ya da zamanlanmış olarak "
+"temizleyin."
 
 #: crates/ubikit-core/src/catalog.rs:741
 msgid "Uninstaller"
@@ -416,7 +447,8 @@ msgstr "Kaldırıcı"
 
 #: crates/ubikit-core/src/catalog.rs:742
 msgid "Remove apps and review their leftover files before deleting."
-msgstr "Uygulamaları kaldırın ve silmeden önce artık dosyalarını gözden geçirin."
+msgstr ""
+"Uygulamaları kaldırın ve silmeden önce artık dosyalarını gözden geçirin."
 
 #: crates/ubikit-core/src/catalog.rs:753
 msgid "Package Manager"
@@ -440,7 +472,9 @@ msgstr "Ekran Görüntüsü"
 
 #: crates/ubikit-core/src/catalog.rs:778
 msgid "Capture an area, window or screen, then annotate, crop and redact."
-msgstr "Bir bölgeyi, pencereyi ya da ekranı yakalayın; ardından not ekleyin, kırpın ve gizleyin."
+msgstr ""
+"Bir bölgeyi, pencereyi ya da ekranı yakalayın; ardından not ekleyin, kırpın "
+"ve gizleyin."
 
 #: crates/ubikit-core/src/catalog.rs:789
 msgid "Camera Preview"
@@ -464,7 +498,8 @@ msgstr "Karalama Defteri"
 
 #: crates/ubikit-core/src/catalog.rs:814
 msgid "Keep autosaved notes in tabs with Markdown preview."
-msgstr "Kendiliğinden kaydedilen notlarınızı, Markdown önizlemeli sekmelerde tutun."
+msgstr ""
+"Kendiliğinden kaydedilen notlarınızı, Markdown önizlemeli sekmelerde tutun."
 
 #: crates/ubikit-core/src/catalog.rs:825
 msgid "Command Bar"
@@ -474,7 +509,9 @@ msgstr "Komut Çubuğu"
 msgid ""
 "Search apps, windows, files, clipboard and snippets, calculate and convert "
 "units."
-msgstr "Uygulamalarda, pencerelerde, dosyalarda, panoda ve kısaltmalarda arama yapın; hesaplayın ve birim dönüştürün."
+msgstr ""
+"Uygulamalarda, pencerelerde, dosyalarda, panoda ve kısaltmalarda arama "
+"yapın; hesaplayın ve birim dönüştürün."
 
 #: crates/ubikit-core/src/catalog.rs:837
 msgid "Screen Recording"
@@ -511,7 +548,9 @@ msgstr "Ağ bağlantı noktalarını dinleyen işlemleri bulun ve durdurun."
 #: crates/ubikit-core/src/catalog.rs:887
 msgid ""
 "Show music, notifications, timers and controls in a pill at the top center."
-msgstr "Müziği, bildirimleri, zamanlayıcıları ve denetimleri üst ortadaki hap biçimli bir alanda gösterin."
+msgstr ""
+"Müziği, bildirimleri, zamanlayıcıları ve denetimleri üst ortadaki hap "
+"biçimli bir alanda gösterin."
 
 #: crates/ubikit-core/src/catalog.rs:898
 msgid "Island Calendar"
@@ -535,7 +574,9 @@ msgstr "Ada Hareketleri"
 
 #: crates/ubikit-core/src/catalog.rs:923
 msgid "Swipe and scroll on the Dynamic Island to control media and volume."
-msgstr "Medyayı ve sesi denetlemek için Dinamik Ada üzerinde kaydırma hareketleri yapın."
+msgstr ""
+"Medyayı ve sesi denetlemek için Dinamik Ada üzerinde kaydırma hareketleri "
+"yapın."
 
 #: crates/ubikit-core/src/catalog.rs:934
 msgid "Island Timer"
@@ -697,15 +738,77 @@ msgstr "Pil"
 msgid "A lean monitor with nothing that listens to input."
 msgstr "Girişi dinleyen hiçbir şey içermeyen yalın bir izleyici."
 
-#: crates/ubikitd/src/features/keep_awake.rs:20
+#: crates/ubikitd/src/api.rs:49
+msgid "a boolean"
+msgstr "bir mantıksal değer"
+
+#: crates/ubikitd/src/api.rs:50
+msgid "an unsigned integer"
+msgstr "işaretsiz bir tam sayı"
+
+#: crates/ubikitd/src/api.rs:51
+msgid "a string"
+msgstr "bir metin"
+
+#: crates/ubikitd/src/api.rs:52
+msgid "a list of strings"
+msgstr "bir metin listesi"
+
+#: crates/ubikitd/src/api.rs:58
+msgid "Not valid JSON: {}"
+msgstr "Geçerli bir JSON değil: {}"
+
+#: crates/ubikitd/src/api.rs:59
+msgid "Not a Ubikit settings file"
+msgstr "Bir Ubikit ayar dosyası değil"
+
+#: crates/ubikitd/src/api.rs:60
+msgid "Unsupported settings file version"
+msgstr "Desteklenmeyen ayar dosyası sürümü"
+
+#: crates/ubikitd/src/api.rs:61
+msgid "The file has no \"keys\" section"
+msgstr "Dosyada \"keys\" bölümü yok"
+
+#: crates/ubikitd/src/api.rs:63
+msgid "{}: expected {}"
+msgstr "{}: {} bekleniyordu"
+
+#: crates/ubikitd/src/api.rs:66
+msgid "{}: value out of range"
+msgstr "{}: değer aralık dışında"
+
+#: crates/ubikitd/src/api.rs:73
+msgid "Unknown feature: {}"
+msgstr "Bilinmeyen özellik: {}"
+
+#: crates/ubikitd/src/api.rs:75
+msgid "This feature is not available yet: {}"
+msgstr "Bu özellik henüz kullanılamıyor: {}"
+
+#: crates/ubikitd/src/api.rs:77
+msgid "This feature is not turned on: {}"
+msgstr "Bu özellik açık değil: {}"
+
+#: crates/ubikitd/src/api.rs:108
+msgid "The service is shutting down"
+msgstr "Servis kapanıyor"
+
+#: crates/ubikitd/src/api.rs:168
+msgid "Cannot open settings: {}"
+msgstr "Ayarlar açılamıyor: {}"
+
+#: crates/ubikitd/src/features/keep_awake.rs:24
 msgid "Keep Awake is on"
 msgstr "Uyanık Tut açık"
 
-#: crates/ubikitd/src/features/keep_awake.rs:111
+#: crates/ubikitd/src/features/keep_awake.rs:123
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
-msgstr "Engellenecek bir şey yok: Uyanık Tut ayarlarında ekranın kararmasını veya askıya almayı engellemeyi açın."
+msgstr ""
+"Engellenecek bir şey yok: Uyanık Tut ayarlarında ekranın kararmasını veya "
+"askıya almayı engellemeyi açın."
 
 #: crates/ubikitd/src/features/gnome.rs:55
 msgid "GNOME did not accept the request"
@@ -721,7 +824,9 @@ msgstr "Ubikit hizmetine ulaşılamıyor"
 
 #: crates/ubikit-settings/src/client.rs:131
 msgid "The Ubikit service uses API version {}, but this app needs version {}."
-msgstr "Ubikit hizmeti {} API sürümünü kullanıyor, ancak bu uygulama {} sürümünü gerektiriyor."
+msgstr ""
+"Ubikit hizmeti {} API sürümünü kullanıyor, ancak bu uygulama {} sürümünü "
+"gerektiriyor."
 
 #: crates/ubikit-settings/src/general.rs:16
 msgid "Back Up Settings"
@@ -729,7 +834,9 @@ msgstr "Ayarları yedekle"
 
 #: crates/ubikit-settings/src/general.rs:18
 msgid "Move your Ubikit setup to another computer or restore it later."
-msgstr "Ubikit kurulumunuzu başka bir bilgisayara taşıyın ya da daha sonra geri yükleyin."
+msgstr ""
+"Ubikit kurulumunuzu başka bir bilgisayara taşıyın ya da daha sonra geri "
+"yükleyin."
 
 #: crates/ubikit-settings/src/general.rs:24
 #: crates/ubikit-settings/src/general.rs:87
@@ -753,7 +860,9 @@ msgstr "Ayarları içe aktar"
 msgid ""
 "Replace your settings with a saved file. A file that is not valid changes "
 "nothing."
-msgstr "Ayarlarınızı kayıtlı bir dosyadakilerle değiştirin. Geçersiz bir dosya hiçbir şeyi değiştirmez."
+msgstr ""
+"Ayarlarınızı kayıtlı bir dosyadakilerle değiştirin. Geçersiz bir dosya "
+"hiçbir şeyi değiştirmez."
 
 #: crates/ubikit-settings/src/general.rs:41
 msgid "Import…"
@@ -805,7 +914,9 @@ msgstr "Ön ayarlar"
 msgid ""
 "A starting point. Applying one installs its features and uninstalls the "
 "rest; their settings are kept."
-msgstr "Bir başlangıç noktası. Bir ön ayarı uygulamak onun özelliklerini kurar, diğer özellikleri kaldırır; ayarlar korunur."
+msgstr ""
+"Bir başlangıç noktası. Bir ön ayarı uygulamak onun özelliklerini kurar, "
+"diğer özellikleri kaldırır; ayarlar korunur."
 
 #: crates/ubikit-settings/src/hub.rs:148
 msgid "Apply"
@@ -933,7 +1044,9 @@ msgstr "Ubikit'e hoş geldiniz"
 msgid ""
 "One top bar menu for the tools you choose. Install only what you use; "
 "nothing leaves your computer."
-msgstr "Seçtiğiniz araçlar için tek bir üst çubuk menüsü. Yalnızca kullandıklarınızı kurun; hiçbir şey bilgisayarınızdan çıkmaz."
+msgstr ""
+"Seçtiğiniz araçlar için tek bir üst çubuk menüsü. Yalnızca kullandıklarınızı "
+"kurun; hiçbir şey bilgisayarınızdan çıkmaz."
 
 #: crates/ubikit-settings/src/wizard.rs:170
 msgid "Welcome"
@@ -972,7 +1085,9 @@ msgstr "Devam"
 msgid ""
 "These features need extra access. Ubikit asks for each one when you turn the "
 "feature on."
-msgstr "Bu özellikler ek erişim gerektirir. Ubikit, bir özelliği açtığınızda her biri için ayrıca izin ister."
+msgstr ""
+"Bu özellikler ek erişim gerektirir. Ubikit, bir özelliği açtığınızda her "
+"biri için ayrıca izin ister."
 
 #: crates/ubikit-settings/src/wizard.rs:286
 #: crates/ubikit-settings/src/wizard.rs:292
@@ -988,7 +1103,9 @@ msgstr "Hazırsınız"
 msgid ""
 "Ubikit lives in the top bar. Open its menu to use your features, or open "
 "Ubikit Settings to install more."
-msgstr "Ubikit üst çubukta durur. Özelliklerinizi kullanmak için menüsünü açın ya da daha fazlasını kurmak için Ubikit Ayarları'nı açın."
+msgstr ""
+"Ubikit üst çubukta durur. Özelliklerinizi kullanmak için menüsünü açın ya da "
+"daha fazlasını kurmak için Ubikit Ayarları'nı açın."
 
 #: crates/ubikit-settings/src/wizard.rs:317
 msgid "Finish"

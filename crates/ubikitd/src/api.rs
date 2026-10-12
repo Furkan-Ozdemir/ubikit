@@ -3,8 +3,11 @@
 //! executor thread and forward work to the main thread through `Msg`.
 
 use futures_channel::oneshot;
+use gettextrs::gettext;
 use serde_json::Value;
 use ubikit_core::runtime::RuntimeError;
+use ubikit_core::settings::KeyType;
+use ubikit_core::transfer::ImportError;
 
 use crate::app::{Call, Msg, Reply};
 use crate::launcher;
@@ -27,9 +30,59 @@ pub enum ApiError {
     Failed(String),
 }
 
+/// Replaces each `{}` in a translated template with the next argument. One
+/// pass over the template, so an argument that contains `{}` is left alone.
+fn fill(template: &str, args: &[&str]) -> String {
+    let mut args = args.iter();
+    let mut out = String::new();
+    for (i, part) in template.split("{}").enumerate() {
+        if i > 0 {
+            out.push_str(args.next().copied().unwrap_or("{}"));
+        }
+        out.push_str(part);
+    }
+    out
+}
+
+fn key_type_description(kind: KeyType) -> String {
+    match kind {
+        KeyType::Bool => gettext("a boolean"),
+        KeyType::U32 => gettext("an unsigned integer"),
+        KeyType::Str => gettext("a string"),
+        KeyType::StrList => gettext("a list of strings"),
+    }
+}
+
+fn import_message(e: &ImportError) -> String {
+    match e {
+        ImportError::NotJson(detail) => fill(&gettext("Not valid JSON: {}"), &[detail]),
+        ImportError::NotUbikitFile => gettext("Not a Ubikit settings file"),
+        ImportError::UnsupportedVersion => gettext("Unsupported settings file version"),
+        ImportError::MissingKeys => gettext("The file has no \"keys\" section"),
+        ImportError::WrongType { name, expected } => fill(
+            &gettext("{}: expected {}"),
+            &[name, &key_type_description(*expected)],
+        ),
+        ImportError::OutOfRange(name) => fill(&gettext("{}: value out of range"), &[name]),
+    }
+}
+
+/// The text users see for a runtime error.
+fn runtime_message(e: &RuntimeError) -> String {
+    match e {
+        RuntimeError::UnknownFeature(id) => fill(&gettext("Unknown feature: {}"), &[id]),
+        RuntimeError::NotImplemented(id) => {
+            fill(&gettext("This feature is not available yet: {}"), &[id])
+        }
+        RuntimeError::NotRunning(id) => fill(&gettext("This feature is not turned on: {}"), &[id]),
+        RuntimeError::InvalidImport(e) => import_message(e),
+        _ => e.to_string(),
+    }
+}
+
 impl From<RuntimeError> for ApiError {
     fn from(e: RuntimeError) -> Self {
-        let message = e.to_string();
+        let message = runtime_message(&e);
         match e {
             RuntimeError::UnknownFeature(_) => ApiError::UnknownFeature(message),
             RuntimeError::NotImplemented(_) => ApiError::NotImplemented(message),
@@ -52,7 +105,7 @@ impl Api {
 
     async fn call<T>(&self, make: impl FnOnce(Reply<T>) -> Call) -> Result<T, ApiError> {
         let (reply, response) = oneshot::channel();
-        let closed = || ApiError::Failed("the service is shutting down".into());
+        let closed = || ApiError::Failed(gettext("The service is shutting down"));
         self.tx
             .send(Msg::Call(make(reply)))
             .await
@@ -110,8 +163,12 @@ impl Api {
     }
 
     async fn open_settings(&self, page: String) -> Result<(), ApiError> {
-        launcher::open_settings(&page)
-            .map_err(|e| ApiError::Failed(format!("cannot open settings: {e}")))
+        launcher::open_settings(&page).map_err(|e| {
+            ApiError::Failed(fill(
+                &gettext("Cannot open settings: {}"),
+                &[&e.to_string()],
+            ))
+        })
     }
 
     async fn export_settings(&self) -> Result<String, ApiError> {
@@ -125,5 +182,55 @@ impl Api {
     #[zbus(property)]
     async fn api_version(&self) -> u32 {
         API_VERSION
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_substitutes_in_order_and_once() {
+        assert_eq!(fill("{}: expected {}", &["a", "b"]), "a: expected b");
+        assert_eq!(fill("Unknown: {}", &["{}"]), "Unknown: {}");
+        assert_eq!(fill("no placeholders", &["x"]), "no placeholders");
+        assert_eq!(fill("{} {}", &["only"]), "only {}");
+    }
+
+    #[test]
+    fn runtime_errors_read_naturally() {
+        let msg = |e| runtime_message(&e);
+        assert_eq!(
+            msg(RuntimeError::UnknownFeature("nope".into())),
+            "Unknown feature: nope"
+        );
+        assert_eq!(
+            msg(RuntimeError::NotImplemented("mixer".into())),
+            "This feature is not available yet: mixer"
+        );
+        assert_eq!(
+            msg(RuntimeError::NotRunning("keep_awake".into())),
+            "This feature is not turned on: keep_awake"
+        );
+        assert_eq!(msg(RuntimeError::Failed("boom".into())), "boom");
+    }
+
+    #[test]
+    fn import_errors_name_the_key_and_type() {
+        assert_eq!(
+            import_message(&ImportError::WrongType {
+                name: "s/k".into(),
+                expected: KeyType::StrList
+            }),
+            "s/k: expected a list of strings"
+        );
+        assert_eq!(
+            import_message(&ImportError::OutOfRange("s/k".into())),
+            "s/k: value out of range"
+        );
+        assert_eq!(
+            import_message(&ImportError::NotJson("eof".into())),
+            "Not valid JSON: eof"
+        );
     }
 }

@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::catalog::ROOT_SCHEMA;
-use crate::settings::{SettingValue, SettingsBackend, KEY_INSTALLED};
+use crate::settings::{KeyType, SettingValue, SettingsBackend, KEY_INSTALLED};
 
 pub const FORMAT: &str = "ubikit-settings";
 pub const VERSION: u64 = 1;
@@ -27,6 +27,24 @@ pub struct ImportPlan {
     pub skipped: Vec<String>,
 }
 
+/// Why a settings file was rejected. The English `Display` text is for logs
+/// and tests; the service translates these for users.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub enum ImportError {
+    #[error("not valid JSON: {0}")]
+    NotJson(String),
+    #[error("not a Ubikit settings file")]
+    NotUbikitFile,
+    #[error("unsupported settings file version")]
+    UnsupportedVersion,
+    #[error("missing \"keys\" object")]
+    MissingKeys,
+    #[error("{name}: expected {}", .expected.describe())]
+    WrongType { name: String, expected: KeyType },
+    #[error("{0}: value out of range")]
+    OutOfRange(String),
+}
+
 pub fn export(b: &dyn SettingsBackend) -> Value {
     let mut keys = Map::new();
     for schema in b.schemas() {
@@ -45,18 +63,19 @@ pub fn plan_import(
     b: &dyn SettingsBackend,
     text: &str,
     installable: &dyn Fn(&str) -> bool,
-) -> Result<ImportPlan, String> {
-    let root: Value = serde_json::from_str(text).map_err(|e| format!("not valid JSON: {e}"))?;
+) -> Result<ImportPlan, ImportError> {
+    let root: Value =
+        serde_json::from_str(text).map_err(|e| ImportError::NotJson(e.to_string()))?;
     if root.get("format").and_then(Value::as_str) != Some(FORMAT) {
-        return Err("not a Ubikit settings file".into());
+        return Err(ImportError::NotUbikitFile);
     }
     if root.get("version").and_then(Value::as_u64) != Some(VERSION) {
-        return Err("unsupported settings file version".into());
+        return Err(ImportError::UnsupportedVersion);
     }
     let keys = root
         .get("keys")
         .and_then(Value::as_object)
-        .ok_or_else(|| "missing \"keys\" object".to_string())?;
+        .ok_or(ImportError::MissingKeys)?;
 
     let mut plan = ImportPlan {
         values: Vec::new(),
@@ -72,10 +91,12 @@ pub fn plan_import(
             plan.skipped.push(name.clone());
             continue;
         };
-        let value = SettingValue::from_json(kind, raw)
-            .ok_or_else(|| format!("{name}: expected {}", kind.describe()))?;
+        let value = SettingValue::from_json(kind, raw).ok_or_else(|| ImportError::WrongType {
+            name: name.clone(),
+            expected: kind,
+        })?;
         if !b.range_check(schema, key, &value) {
-            return Err(format!("{name}: value out of range"));
+            return Err(ImportError::OutOfRange(name.clone()));
         }
         match value {
             SettingValue::StrList(ids) if schema == ROOT_SCHEMA && key == KEY_INSTALLED => {
@@ -160,11 +181,15 @@ mod tests {
     #[test]
     fn rejects_foreign_or_broken_files() {
         let b = MemoryBackend::with_defaults();
-        assert!(plan_import(&b, "not json", &yes)
-            .unwrap_err()
-            .contains("JSON"));
+        let not_json = plan_import(&b, "not json", &yes).unwrap_err();
+        assert!(matches!(not_json, ImportError::NotJson(_)));
+        assert!(not_json.to_string().starts_with("not valid JSON: "));
         assert_eq!(
             plan_import(&b, "{}", &yes).unwrap_err(),
+            ImportError::NotUbikitFile
+        );
+        assert_eq!(
+            ImportError::NotUbikitFile.to_string(),
             "not a Ubikit settings file"
         );
         assert_eq!(
@@ -174,10 +199,18 @@ mod tests {
                 &yes
             )
             .unwrap_err(),
+            ImportError::UnsupportedVersion
+        );
+        assert_eq!(
+            ImportError::UnsupportedVersion.to_string(),
             "unsupported settings file version"
         );
         assert_eq!(
             plan_import(&b, r#"{"format":"ubikit-settings","version":1}"#, &yes).unwrap_err(),
+            ImportError::MissingKeys
+        );
+        assert_eq!(
+            ImportError::MissingKeys.to_string(),
             "missing \"keys\" object"
         );
     }
@@ -188,15 +221,30 @@ mod tests {
         let wrong = json!({"format": FORMAT, "version": 1, "keys": {
             "io.github.furkan.Ubikit/has-onboarded": "yes"
         }});
+        let err = plan_import(&b, &wrong.to_string(), &yes).unwrap_err();
         assert_eq!(
-            plan_import(&b, &wrong.to_string(), &yes).unwrap_err(),
+            err,
+            ImportError::WrongType {
+                name: "io.github.furkan.Ubikit/has-onboarded".into(),
+                expected: KeyType::Bool,
+            }
+        );
+        assert_eq!(
+            err.to_string(),
             "io.github.furkan.Ubikit/has-onboarded: expected a boolean"
         );
         let range = json!({"format": FORMAT, "version": 1, "keys": {
             "io.github.furkan.Ubikit.keep-awake/default-duration-minutes": 5000
         }});
+        let err = plan_import(&b, &range.to_string(), &yes).unwrap_err();
         assert_eq!(
-            plan_import(&b, &range.to_string(), &yes).unwrap_err(),
+            err,
+            ImportError::OutOfRange(
+                "io.github.furkan.Ubikit.keep-awake/default-duration-minutes".into()
+            )
+        );
+        assert_eq!(
+            err.to_string(),
             "io.github.furkan.Ubikit.keep-awake/default-duration-minutes: value out of range"
         );
     }

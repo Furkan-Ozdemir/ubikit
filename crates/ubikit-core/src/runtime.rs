@@ -12,7 +12,7 @@ use crate::presets::{self, PRESETS};
 use crate::settings::{
     self, SettingValue, SettingsBackend, SettingsError, KEY_INSTALLED, KEY_LAST_PRESET,
 };
-use crate::transfer::{self, ImportReport};
+use crate::transfer::{self, ImportError, ImportReport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
@@ -54,7 +54,7 @@ pub enum RuntimeError {
     #[error("{0}")]
     InvalidArgs(String),
     #[error("{0}")]
-    InvalidImport(String),
+    InvalidImport(ImportError),
     #[error("{0}")]
     Failed(String),
     #[error(transparent)]
@@ -703,7 +703,7 @@ mod tests {
 
         assert_eq!(
             block_on(rt.import("{}")).unwrap_err(),
-            RuntimeError::InvalidImport("not a Ubikit settings file".into())
+            RuntimeError::InvalidImport(ImportError::NotUbikitFile)
         );
     }
 }

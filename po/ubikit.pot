@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-12 23:34+0300\n"
+"POT-Creation-Date: 2026-10-12 23:53+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -698,11 +698,71 @@ msgstr ""
 msgid "A lean monitor with nothing that listens to input."
 msgstr ""
 
-#: crates/ubikitd/src/features/keep_awake.rs:20
+#: crates/ubikitd/src/api.rs:49
+msgid "a boolean"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:50
+msgid "an unsigned integer"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:51
+msgid "a string"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:52
+msgid "a list of strings"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:58
+msgid "Not valid JSON: {}"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:59
+msgid "Not a Ubikit settings file"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:60
+msgid "Unsupported settings file version"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:61
+msgid "The file has no \"keys\" section"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:63
+msgid "{}: expected {}"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:66
+msgid "{}: value out of range"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:73
+msgid "Unknown feature: {}"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:75
+msgid "This feature is not available yet: {}"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:77
+msgid "This feature is not turned on: {}"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:108
+msgid "The service is shutting down"
+msgstr ""
+
+#: crates/ubikitd/src/api.rs:168
+msgid "Cannot open settings: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/keep_awake.rs:24
 msgid "Keep Awake is on"
 msgstr ""
 
-#: crates/ubikitd/src/features/keep_awake.rs:111
+#: crates/ubikitd/src/features/keep_awake.rs:123
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
