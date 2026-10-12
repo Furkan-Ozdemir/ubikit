@@ -12,6 +12,7 @@ use crate::presets::{self, PRESETS};
 use crate::settings::{
     self, SettingValue, SettingsBackend, SettingsError, KEY_INSTALLED, KEY_LAST_PRESET,
 };
+use crate::transfer::{self, ImportReport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
@@ -265,6 +266,27 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
             SettingValue::Str(id.to_string()),
         )?;
         Ok(self.after_catalog_write().await)
+    }
+
+    pub fn export(&self) -> Value {
+        transfer::export(&self.backend)
+    }
+
+    /// Validates the whole file first; nothing changes when it is rejected.
+    pub async fn import(&mut self, text: &str) -> Result<(ImportReport, Vec<Event>), RuntimeError> {
+        let plan = transfer::plan_import(&self.backend, text, &|id| self.installable(id))
+            .map_err(RuntimeError::InvalidImport)?;
+        for (schema, key, value) in &plan.values {
+            self.backend.set(schema, key, value.clone())?;
+        }
+        if let Some(list) = &plan.installed {
+            self.write_installed(list)?;
+        }
+        let report = ImportReport {
+            applied: plan.values.len() + usize::from(plan.installed.is_some()),
+            skipped: plan.skipped,
+        };
+        Ok((report, self.after_catalog_write().await))
     }
 
     pub async fn invoke(
@@ -663,5 +685,25 @@ mod tests {
             .iter()
             .all(|e| !matches!(e, Event::StateChanged { .. })));
         assert_eq!(status(&rt, "mixer"), "stopped");
+    }
+
+    #[test]
+    fn import_applies_settings_and_installs() {
+        let (mut rt, probe) = runtime();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        let exported = rt.export().to_string();
+        block_on(rt.set_installed("keep_awake", false)).unwrap();
+
+        let (report, events) = block_on(rt.import(&exported)).unwrap();
+        assert_eq!(report.applied, 7);
+        assert!(report.skipped.is_empty());
+        assert_eq!(events.last(), Some(&Event::CatalogChanged));
+        assert_eq!(status(&rt, "keep_awake"), "running");
+        assert_eq!(*probe.log.borrow(), vec!["start", "stop", "start"]);
+
+        assert_eq!(
+            block_on(rt.import("{}")).unwrap_err(),
+            RuntimeError::InvalidImport("not a Ubikit settings file".into())
+        );
     }
 }
