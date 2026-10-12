@@ -272,7 +272,8 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
         transfer::export(&self.backend)
     }
 
-    /// Validates the whole file first; nothing changes when it is rejected.
+    /// Validates the whole file before any write; a backend write failure can
+    /// still leave a partial import.
     pub async fn import(&mut self, text: &str) -> Result<(ImportReport, Vec<Event>), RuntimeError> {
         let plan = transfer::plan_import(&self.backend, text, &|id| self.installable(id))
             .map_err(RuntimeError::InvalidImport)?;

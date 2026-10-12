@@ -17,7 +17,7 @@ export function buildPanelModel(catalog, states, activeTab, health) {
         return {kind: 'service-down'};
 
     const tab = TABS.includes(activeTab) ? activeTab : DEFAULT_TAB;
-    const shown = catalog.features.filter(f => f.installed && TABS.includes(f.panel_tab));
+    const shown = catalog.features.filter(f => f.installed && f.implemented && TABS.includes(f.panel_tab));
     const tabs = TABS.map(id => ({
         id,
         count: shown.filter(f => f.panel_tab === id).length,

@@ -25,10 +25,10 @@ function eq(actual, expected) {
 
 const catalog = {
     features: [
-        {id: 'keep_awake', name: 'Keep Awake', panel_tab: 'controls', installed: true,
+        {id: 'keep_awake', name: 'Keep Awake', panel_tab: 'controls', installed: true, implemented: true,
             state: {status: 'running', active: false, until: null}},
-        {id: 'mixer', name: 'Volume Mixer', panel_tab: 'mixer', installed: false, state: {status: 'stopped'}},
-        {id: 'auto_quit', name: 'Quit on Close', panel_tab: null, installed: true, state: {status: 'stopped'}},
+        {id: 'mixer', name: 'Volume Mixer', panel_tab: 'mixer', installed: false, implemented: false, state: {status: 'stopped'}},
+        {id: 'auto_quit', name: 'Quit on Close', panel_tab: null, installed: true, implemented: true, state: {status: 'stopped'}},
     ],
 };
 const healthy = {serviceDown: false, versionMismatch: false};
@@ -68,6 +68,17 @@ test('an empty tab says so', () => {
     const m = buildPanelModel(catalog, new Map(), 'mixer', healthy);
     eq(m.rows, []);
     eq(m.empty, true);
+});
+
+test('installed but unimplemented features are not shown', () => {
+    const odd = {features: [
+        {id: 'mixer', name: 'Volume Mixer', panel_tab: 'mixer', installed: true, implemented: false,
+            state: {status: 'stopped'}},
+    ]};
+    const m = buildPanelModel(odd, new Map(), 'mixer', healthy);
+    eq(m.rows, []);
+    eq(m.empty, true);
+    eq(m.tabs[0], {id: 'mixer', count: 0, active: true});
 });
 
 test('unknown tab falls back to controls', () => {

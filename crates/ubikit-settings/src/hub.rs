@@ -34,7 +34,7 @@ impl Hub {
         let mut rows = HashMap::new();
         for group in &catalog.groups {
             let section = adw::PreferencesGroup::builder()
-                .title(group.name.as_str())
+                .title(glib::markup_escape_text(&group.name).as_str())
                 .build();
             for feature in catalog.features.iter().filter(|f| f.group == group.id) {
                 let row = adw::ActionRow::builder()
