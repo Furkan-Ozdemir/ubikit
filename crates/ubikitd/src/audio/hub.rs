@@ -191,7 +191,13 @@ mod tests {
         let (fake, hub, _, _) = hub();
         fake.fail_next("connect", 1);
         assert!(block_on(hub.acquire("mixer")).is_err());
+        // Drain calls from the failed connect attempt
+        fake.take_calls();
+        // Second acquire should succeed and call connect
         block_on(hub.acquire("mixer")).unwrap();
+        // Verify that connect was actually called (not skipped)
+        let ops: Vec<String> = fake.take_calls().into_iter().map(|c| c.op).collect();
+        assert_eq!(ops, ["connect"]);
     }
 
     #[test]
