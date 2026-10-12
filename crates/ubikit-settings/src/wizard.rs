@@ -2,7 +2,8 @@
 //! First-run wizard: welcome, a starting preset, permissions (only when the
 //! choice needs any), done.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::future::Future;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -13,6 +14,11 @@ use ubikit_core::settings::KEY_HAS_ONBOARDED;
 use crate::client::{self, Catalog, UbikitProxy};
 use crate::{labels, schemas, window, APP_ID};
 
+thread_local! {
+    /// The open wizard; the window's closures only hold weak references.
+    static WIZARD: RefCell<Option<Rc<Wizard>>> = const { RefCell::new(None) };
+}
+
 struct Wizard {
     app: adw::Application,
     window: adw::Window,
@@ -22,9 +28,16 @@ struct Wizard {
     catalog: RefCell<Option<Catalog>>,
     /// The chosen preset; `None` means "I'll choose myself".
     choice: RefCell<Option<String>>,
+    /// True while an async step runs, so repeated clicks are ignored.
+    busy: Cell<bool>,
 }
 
+/// Shows the wizard, or the one that is already open.
 pub fn present(app: &adw::Application) {
+    if let Some(wizard) = WIZARD.with(|w| w.borrow().clone()) {
+        wizard.window.present();
+        return;
+    }
     let nav = adw::NavigationView::new();
     let toast = adw::ToastOverlay::new();
     toast.set_child(Some(&nav));
@@ -43,21 +56,29 @@ pub fn present(app: &adw::Application) {
         proxy: RefCell::new(None),
         catalog: RefCell::new(None),
         choice: RefCell::new(None),
+        busy: Cell::new(false),
     });
     wizard.nav.add(&wizard.welcome_page());
-    window.present();
-
-    let weak = Rc::downgrade(&wizard);
-    glib::spawn_future_local(async move {
-        let Ok(proxy) = client::connect().await else {
-            return;
-        };
-        let catalog = client::load_catalog(&proxy).await.ok();
-        if let Some(wizard) = weak.upgrade() {
-            *wizard.proxy.borrow_mut() = Some(proxy);
-            *wizard.catalog.borrow_mut() = catalog;
-        }
+    WIZARD.with(|w| *w.borrow_mut() = Some(wizard.clone()));
+    window.connect_close_request(|_| {
+        // Take first so the wizard drops outside the thread-local borrow.
+        let wizard = WIZARD.with(|w| w.borrow_mut().take());
+        drop(wizard);
+        glib::Propagation::Proceed
     });
+    window.present();
+}
+
+trait NoGoingBack {
+    /// A preset is already applied past this page, so Back is disabled.
+    fn with_can_pop(self, can_pop: bool) -> Self;
+}
+
+impl NoGoingBack for adw::NavigationPage {
+    fn with_can_pop(self, can_pop: bool) -> Self {
+        self.set_can_pop(can_pop);
+        self
+    }
 }
 
 /// One wizard step: content with a single action button underneath.
@@ -88,6 +109,53 @@ fn step(
 }
 
 impl Wizard {
+    /// Runs one async step unless another is still in flight.
+    fn run<F: Future<Output = ()> + 'static>(self: &Rc<Self>, step: fn(Rc<Self>) -> F) {
+        if self.busy.replace(true) {
+            return;
+        }
+        let wizard = self.clone();
+        glib::spawn_future_local(async move {
+            step(wizard.clone()).await;
+            wizard.busy.set(false);
+        });
+    }
+
+    fn toast_error(&self, message: &str) {
+        self.toast
+            .add_toast(adw::Toast::new(&glib::markup_escape_text(message)));
+    }
+
+    /// The cached service proxy and catalog, connecting and loading on first use.
+    async fn ensure_service(self: &Rc<Self>) -> Result<(UbikitProxy<'static>, Catalog), String> {
+        let cached = (self.proxy.borrow().clone(), self.catalog.borrow().clone());
+        if let (Some(proxy), Some(catalog)) = cached {
+            return Ok((proxy, catalog));
+        }
+        let known = self.proxy.borrow().clone();
+        let proxy = match known {
+            Some(proxy) => proxy,
+            None => {
+                let proxy = client::connect().await?;
+                *self.proxy.borrow_mut() = Some(proxy.clone());
+                proxy
+            }
+        };
+        let catalog = client::load_catalog(&proxy).await?;
+        *self.catalog.borrow_mut() = Some(catalog.clone());
+        Ok((proxy, catalog))
+    }
+
+    /// "Get Started": loads the catalog, then shows the preset page; without
+    /// the service only "I'll Choose Myself" is offered.
+    async fn start(self: Rc<Self>) {
+        if let Err(e) = self.ensure_service().await {
+            eprintln!("ubikit-settings: wizard cannot reach the service: {e}");
+            self.toast_error(&e);
+        }
+        self.nav.push(&self.preset_page());
+    }
+
     fn welcome_page(self: &Rc<Self>) -> adw::NavigationPage {
         let status = adw::StatusPage::builder()
             .icon_name(APP_ID)
@@ -104,7 +172,7 @@ impl Wizard {
             &gettext("Get Started"),
             move || {
                 if let Some(wizard) = weak.upgrade() {
-                    wizard.nav.push(&wizard.preset_page());
+                    wizard.run(Wizard::start);
                 }
             },
         )
@@ -169,7 +237,7 @@ impl Wizard {
             &gettext("Continue"),
             move || {
                 if let Some(wizard) = weak.upgrade() {
-                    glib::spawn_future_local(wizard.apply_choice());
+                    wizard.run(Wizard::apply_choice);
                 }
             },
         )
@@ -177,29 +245,24 @@ impl Wizard {
 
     async fn apply_choice(self: Rc<Self>) {
         let choice = self.choice.borrow().clone();
-        let proxy = self.proxy.borrow().clone();
-        match (&choice, proxy) {
-            (Some(id), Some(proxy)) => {
-                if let Err(e) = proxy.apply_preset(id).await {
-                    self.toast
-                        .add_toast(adw::Toast::new(&glib::markup_escape_text(
-                            &client::error_text(&e),
-                        )));
+        let mut permissions = Vec::new();
+        if let Some(id) = &choice {
+            let (proxy, catalog) = match self.ensure_service().await {
+                Ok(service) => service,
+                Err(e) => {
+                    eprintln!("ubikit-settings: wizard cannot reach the service: {e}");
+                    self.toast_error(&e);
                     return;
                 }
-            }
-            (Some(_), None) => {
-                self.toast.add_toast(adw::Toast::new(&gettext(
-                    "The Ubikit service is not running. Try again, or choose “I'll Choose Myself”.",
-                )));
+            };
+            if let Err(e) = proxy.apply_preset(id).await {
+                let message = client::error_text(&e);
+                eprintln!("ubikit-settings: cannot apply preset {id}: {message}");
+                self.toast_error(&message);
                 return;
             }
-            (None, _) => {}
+            permissions = catalog.preset_permissions(id);
         }
-        let permissions = match (&choice, self.catalog.borrow().as_ref()) {
-            (Some(id), Some(catalog)) => catalog.preset_permissions(id),
-            _ => Vec::new(),
-        };
         let next = if permissions.is_empty() {
             self.done_page()
         } else {
@@ -235,6 +298,7 @@ impl Wizard {
                 }
             },
         )
+        .with_can_pop(false)
     }
 
     fn done_page(self: &Rc<Self>) -> adw::NavigationPage {
@@ -257,14 +321,20 @@ impl Wizard {
                 }
             },
         )
+        .with_can_pop(false)
     }
 
     fn finish(&self) {
-        if let Some(settings) = schemas::open(ROOT_SCHEMA) {
-            if let Err(e) = settings.set_boolean(KEY_HAS_ONBOARDED, true) {
-                eprintln!("ubikit-settings: cannot save the setup state: {e}");
+        match schemas::open(ROOT_SCHEMA) {
+            Some(settings) => {
+                if let Err(e) = settings.set_boolean(KEY_HAS_ONBOARDED, true) {
+                    eprintln!("ubikit-settings: cannot save the setup state: {e}");
+                }
+                gio::Settings::sync();
             }
-            gio::Settings::sync();
+            None => eprintln!(
+                "ubikit-settings: schema {ROOT_SCHEMA} is not installed; setup state not saved"
+            ),
         }
         // Open the hub before closing so the app keeps a window.
         if self.choice.borrow().is_none() {
