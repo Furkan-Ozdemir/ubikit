@@ -4,6 +4,9 @@
 
 pub mod apps;
 pub mod arrangement;
+pub mod headphones;
+pub mod input;
+pub mod mic;
 pub mod percent;
 pub mod prefs;
 pub mod priority;
