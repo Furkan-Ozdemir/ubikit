@@ -33,7 +33,7 @@ Hibrit yapı: GNOME Shell eklentisi + Rust servis + ayrı Rust ayarlar uygulamas
 │  • üst bar ikonu + sekmeli panel                                 │
 │  • Shell tarafı özellikler (pencere, Island, kısayol… Aşama 3+)  │
 └───────────────┬──────────────────────────────────┬───────────────┘
-                │ D-Bus (session)                  │ GSettings (okur)
+                │ D-Bus (session)                  │ GSettings (kısayol, Aşama 1+)
 ┌───────────────▼──────────────┐   ┌───────────────▼───────────────┐
 │ ubikitd (Rust, glib + zbus)  │   │ ubikit-settings (Rust, GTK4/   │
 │  • katalog, runtime          │◄──┤ libadwaita 1.5)                │
@@ -54,6 +54,8 @@ Gerekçeler:
   döngüsü ister; zbus (`async-io`) çalıştırıcıdan bağımsızdır. D-Bus çağrıları zbus'ın iç
   iş parçacığında alınır, kanal üzerinden ana iş parçacığındaki runtime'a iletilir.
 - GNOME Shell eklentileri yalnızca GJS ile yazılabildiği için eklenti JavaScript'tir.
+- Eklenti servisle **yalnızca D-Bus** üzerinden konuşur; ayar okumaz/yazmaz. Tek istisna (Aşama 1+):
+  `Main.wm.addKeybinding`'e kısayol anahtarını içeren `Gio.Settings` nesnesini vermek.
 
 ## 3. Yol haritası
 
@@ -121,9 +123,9 @@ Belirtilmeyen destek düzeyi `full`'dur. Aşama 0'da yalnızca `keep_awake` içi
 
 Ön ayar uygulamak: listedeki **uygulanmış** özellikleri kurar, listede olmayan kurulu özellikleri
 kaldırır. Henüz uygulanmamış özellikler sessizce atlanır. Kaldırma ayar silmez; yeniden kurulumda
-ayarlar geri gelir. Ön ayarın tam listesi ayrıca `last-preset` anahtarına kaydedilir; yeni bir
+ayarlar geri gelir. Uygulanan ön ayarın **kimliği** ayrıca `last-preset` anahtarına kaydedilir; yeni bir
 aşamada uygulanan özellik bu listede ise kullanıcıya "Ön ayarınıza yeni özellik eklendi, kurulsun
-mu?" önerilir (Aşama 1+).
+mu?" önerilir (Aşama 1+; ayrıntı: Aşama 1 spec'i §2, `preset-offered` anahtarı).
 
 ## 5. Depo yapısı
 
@@ -322,11 +324,11 @@ Eklenti: `this.initTranslations('ubikit')`. Tek `po/` dizini, `xgettext` ile `ub
 
 - **Derleme bağımlılıkları** (kullanıcı kurar):
   `sudo apt install pkg-config libgtk-4-dev libadwaita-1-dev libclang-dev gettext`
-  (`libpulse-dev`, `libpipewire-0.3-dev` Aşama 1'de gerekir).
+  (`libpulse-dev` Aşama 1'de gerekir; PipeWire'a pipewire-pulse üzerinden PulseAudio protokolüyle bağlanılır).
 - **`make install` / `packaging/install.sh`** (kullanıcı düzeyi, sudo yok):
   - `cargo build --release` → `~/.local/bin/{ubikitd,ubikit-settings}`
-  - eklenti → `~/.local/share/gnome-shell/extensions/ubikit@furkan.github.io/` (şema eklentinin
-    `schemas/` dizinine de derlenir)
+  - eklenti → `~/.local/share/gnome-shell/extensions/ubikit@furkan.github.io/` (eklenti kendi
+    `schemas/` dizinini taşımaz; `getSettings()` varsayılan şema kaynağını kullanır)
   - şema → `~/.local/share/glib-2.0/schemas/` + `glib-compile-schemas`
   - D-Bus aktivasyonu → `~/.local/share/dbus-1/services/io.github.furkan.Ubikit1.service`
     (`SystemdService=ubikitd.service`)
