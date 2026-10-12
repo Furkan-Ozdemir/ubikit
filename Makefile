@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension
+.PHONY: build test lint check schemas test-extension install uninstall nested-shell
 
 build:
 	cargo build --release
@@ -25,3 +25,13 @@ test-extension:
 	gjs -m tests/extension/run.js
 
 check: lint test test-extension
+
+install: build
+	./packaging/install.sh
+
+uninstall:
+	./packaging/uninstall.sh
+
+nested-shell:
+	MUTTER_DEBUG_DUMMY_MODE_SPECS=1280x800 dbus-run-session -- sh -c \
+		'echo "Nested session bus: $$DBUS_SESSION_BUS_ADDRESS"; exec gnome-shell --nested --wayland'
