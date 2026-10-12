@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:25+0300\n"
+"POT-Creation-Date: 2026-10-13 01:32+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -715,7 +715,9 @@ msgstr "Temel"
 msgid ""
 "Volume mixer, output switcher, microphone mute, Keep Awake and the system "
 "monitor."
-msgstr "Ses mikseri, çıkış değiştirici, mikrofon sessize alma, Keep Awake ve sistem izleyici."
+msgstr ""
+"Ses mikseri, çıkış değiştirici, mikrofon sessize alma, Keep Awake ve sistem "
+"izleyici."
 
 #: crates/ubikit-core/src/presets.rs:36
 msgid "Windows"
@@ -813,19 +815,35 @@ msgstr "Argümanlar geçerli JSON değil: {}"
 msgid "Cannot open settings: {}"
 msgstr "Ayarlar açılamıyor: {}"
 
-#: crates/ubikitd/src/features/keep_awake.rs:25
+#: crates/ubikitd/src/audio/mod.rs:82
+msgid "Not connected to the sound server"
+msgstr "Ses sunucusuna bağlı değil"
+
+#: crates/ubikitd/src/audio/mod.rs:83
+msgid "The sound server did not answer in time"
+msgstr "Ses sunucusu zamanında yanıt vermedi"
+
+#: crates/ubikitd/src/audio/mod.rs:84
+msgid "No such device or stream: {}"
+msgstr "Böyle bir cihaz veya akış yok: {}"
+
+#: crates/ubikitd/src/audio/mod.rs:85
+msgid "The sound server refused: {}"
+msgstr "Ses sunucusu reddetti: {}"
+
+#: crates/ubikitd/src/features/keep_awake.rs:26
 msgid "Keep Awake is on"
 msgstr "Uyanık Tut açık"
 
-#: crates/ubikitd/src/features/keep_awake.rs:94
+#: crates/ubikitd/src/features/keep_awake.rs:90
 msgid "{} must be a non-negative integer"
 msgstr "{} negatif olmayan bir tam sayı olmalıdır"
 
-#: crates/ubikitd/src/features/keep_awake.rs:100
+#: crates/ubikitd/src/features/keep_awake.rs:96
 msgid "{} must be at most {}"
 msgstr "{} en çok {} olabilir"
 
-#: crates/ubikitd/src/features/keep_awake.rs:128
+#: crates/ubikitd/src/features/keep_awake.rs:124
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
@@ -833,7 +851,7 @@ msgstr ""
 "Engellenecek bir şey yok: Uyanık Tut ayarlarında ekranın kararmasını veya "
 "askıya almayı engellemeyi açın."
 
-#: crates/ubikitd/src/features/gnome.rs:55
+#: crates/ubikitd/src/features/gnome.rs:50
 msgid "GNOME did not accept the request"
 msgstr "GNOME isteği kabul etmedi"
 

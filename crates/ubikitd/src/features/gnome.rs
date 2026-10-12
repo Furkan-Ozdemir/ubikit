@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Real implementations of Keep Awake's ports: org.gnome.SessionManager and a
-//! GLib timer that reports back through the daemon's message loop.
-
-use std::time::Duration;
+//! Real implementation of Keep Awake's inhibitor port: org.gnome.SessionManager.
 
 use async_trait::async_trait;
 use gettextrs::gettext;
-use serde_json::json;
 
-use super::keep_awake::{Inhibitor, Scheduler};
-use crate::app::Msg;
+use super::keep_awake::Inhibitor;
 
 #[zbus::proxy(
     interface = "org.gnome.SessionManager",
@@ -61,33 +56,5 @@ impl Inhibitor for GnomeInhibitor {
             .uninhibit(cookie)
             .await
             .map_err(|e| e.to_string())
-    }
-}
-
-pub struct GlibScheduler {
-    tx: async_channel::Sender<Msg>,
-    feature: &'static str,
-}
-
-impl GlibScheduler {
-    pub fn new(tx: async_channel::Sender<Msg>, feature: &'static str) -> Self {
-        GlibScheduler { tx, feature }
-    }
-}
-
-impl Scheduler for GlibScheduler {
-    fn schedule(&self, after: Duration, token: u64) {
-        let tx = self.tx.clone();
-        let feature = self.feature;
-        glib::spawn_future_local(async move {
-            glib::timeout_future(after).await;
-            let _ = tx
-                .send(Msg::Internal {
-                    feature,
-                    action: "expire",
-                    args: json!({ "token": token }),
-                })
-                .await;
-        });
     }
 }

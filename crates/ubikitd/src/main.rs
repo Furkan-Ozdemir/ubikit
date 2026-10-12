@@ -3,6 +3,8 @@
 
 mod api;
 mod app;
+#[allow(dead_code)] // Task 11 wires the sound features up
+mod audio;
 mod features;
 mod gio_backend;
 mod i18n;

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:26+0300\n"
+"POT-Creation-Date: 2026-10-13 01:33+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -776,25 +776,41 @@ msgstr ""
 msgid "Cannot open settings: {}"
 msgstr ""
 
-#: crates/ubikitd/src/features/keep_awake.rs:25
+#: crates/ubikitd/src/audio/mod.rs:82
+msgid "Not connected to the sound server"
+msgstr ""
+
+#: crates/ubikitd/src/audio/mod.rs:83
+msgid "The sound server did not answer in time"
+msgstr ""
+
+#: crates/ubikitd/src/audio/mod.rs:84
+msgid "No such device or stream: {}"
+msgstr ""
+
+#: crates/ubikitd/src/audio/mod.rs:85
+msgid "The sound server refused: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/keep_awake.rs:26
 msgid "Keep Awake is on"
 msgstr ""
 
-#: crates/ubikitd/src/features/keep_awake.rs:94
+#: crates/ubikitd/src/features/keep_awake.rs:90
 msgid "{} must be a non-negative integer"
 msgstr ""
 
-#: crates/ubikitd/src/features/keep_awake.rs:100
+#: crates/ubikitd/src/features/keep_awake.rs:96
 msgid "{} must be at most {}"
 msgstr ""
 
-#: crates/ubikitd/src/features/keep_awake.rs:128
+#: crates/ubikitd/src/features/keep_awake.rs:124
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
 msgstr ""
 
-#: crates/ubikitd/src/features/gnome.rs:55
+#: crates/ubikitd/src/features/gnome.rs:50
 msgid "GNOME did not accept the request"
 msgstr ""
 

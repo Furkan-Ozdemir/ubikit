@@ -3,6 +3,10 @@
 
 pub mod gnome;
 pub mod keep_awake;
+#[cfg(test)]
+#[allow(dead_code)] // the sound features' tests (Tasks 8-11) use the rest
+pub mod test_support;
+pub mod timer;
 
 use ubikit_core::feature::Feature;
 
@@ -11,6 +15,6 @@ use crate::app::Msg;
 pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Vec<Box<dyn Feature>> {
     vec![Box::new(keep_awake::KeepAwake::new(
         gnome::GnomeInhibitor::new(conn.clone()),
-        gnome::GlibScheduler::new(tx.clone(), keep_awake::ID),
+        timer::GlibScheduler::new(tx.clone(), keep_awake::ID),
     ))]
 }

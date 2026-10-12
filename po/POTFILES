@@ -1,6 +1,7 @@
 crates/ubikit-core/src/catalog.rs
 crates/ubikit-core/src/presets.rs
 crates/ubikitd/src/api.rs
+crates/ubikitd/src/audio/mod.rs
 crates/ubikitd/src/features/keep_awake.rs
 crates/ubikitd/src/features/gnome.rs
 crates/ubikit-settings/src/client.rs

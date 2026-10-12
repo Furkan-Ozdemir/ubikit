@@ -4,6 +4,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use super::timer::Scheduler;
 use crate::i18n::fill;
 use async_trait::async_trait;
 use gettextrs::gettext;
@@ -28,11 +29,6 @@ const REASON: &str = n_("Keep Awake is on");
 pub trait Inhibitor {
     async fn inhibit(&self, reason: &str, flags: u32) -> Result<u32, String>;
     async fn uninhibit(&self, cookie: u32) -> Result<(), String>;
-}
-
-/// Delivers `expire {token}` back to this feature once `after` has passed.
-pub trait Scheduler {
-    fn schedule(&self, after: Duration, token: u64);
 }
 
 pub struct KeepAwake<I, S> {
@@ -139,7 +135,8 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
         self.token += 1;
         self.until = duration.map(|d| (self.now)().saturating_add(d));
         if let Some(d) = duration {
-            self.scheduler.schedule(Duration::from_secs(d), self.token);
+            self.scheduler
+                .schedule(Duration::from_secs(d), "expire", self.token);
         }
         Ok(())
     }
@@ -275,7 +272,8 @@ mod tests {
     struct FakeScheduler(Timers);
 
     impl Scheduler for FakeScheduler {
-        fn schedule(&self, after: Duration, token: u64) {
+        fn schedule(&self, after: Duration, action: &'static str, token: u64) {
+            assert_eq!(action, "expire");
             self.0.borrow_mut().push((after.as_secs(), token));
         }
     }
