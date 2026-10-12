@@ -2,6 +2,8 @@
 //! UI- and D-Bus-independent core of Ubikit.
 
 pub mod catalog;
+pub mod feature;
 pub mod paths;
 pub mod presets;
+pub mod runtime;
 pub mod settings;

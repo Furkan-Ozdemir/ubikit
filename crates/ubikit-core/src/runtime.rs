@@ -1,0 +1,648 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::BTreeMap;
+
+use serde_json::{json, Map, Value};
+
+use crate::catalog::{self, Group, CATALOG, ROOT_SCHEMA};
+use crate::feature::{Feature, FeatureCtx, InvokeError};
+use crate::presets::{self, PRESETS};
+use crate::settings::{
+    self, SettingValue, SettingsBackend, SettingsError, KEY_INSTALLED, KEY_LAST_PRESET,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Status {
+    Stopped,
+    Running,
+    Error,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Status::Stopped => "stopped",
+            Status::Running => "running",
+            Status::Error => "error",
+        }
+    }
+}
+
+struct Slot {
+    feature: Box<dyn Feature>,
+    status: Status,
+    message: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    StateChanged { feature: String, state: Value },
+    CatalogChanged,
+}
+
+#[derive(Debug, PartialEq, thiserror::Error)]
+pub enum RuntimeError {
+    #[error("unknown feature: {0}")]
+    UnknownFeature(String),
+    #[error("feature is not available yet: {0}")]
+    NotImplemented(String),
+    #[error("feature is not running: {0}")]
+    NotRunning(String),
+    #[error("{0}")]
+    InvalidArgs(String),
+    #[error("{0}")]
+    InvalidImport(String),
+    #[error("{0}")]
+    Failed(String),
+    #[error(transparent)]
+    Settings(#[from] SettingsError),
+}
+
+/// Installed ids plus every feature's enabled flag: when this changes, clients
+/// must reload the catalog.
+type Fingerprint = (Vec<String>, Vec<bool>);
+
+pub struct Runtime<B: SettingsBackend + 'static> {
+    backend: B,
+    slots: BTreeMap<&'static str, Slot>,
+    fingerprint: Fingerprint,
+}
+
+impl<B: SettingsBackend + 'static> Runtime<B> {
+    pub fn new(backend: B, features: Vec<Box<dyn Feature>>) -> Self {
+        let slots = features
+            .into_iter()
+            .map(|feature| {
+                (
+                    feature.id(),
+                    Slot {
+                        feature,
+                        status: Status::Stopped,
+                        message: None,
+                    },
+                )
+            })
+            .collect();
+        let mut rt = Runtime {
+            backend,
+            slots,
+            fingerprint: (Vec::new(), Vec::new()),
+        };
+        rt.fingerprint = rt.fingerprint();
+        rt
+    }
+
+    pub fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    #[cfg(test)]
+    pub(crate) fn backend_mut_for_tests(&mut self) -> &mut B {
+        &mut self.backend
+    }
+
+    fn installable(&self, id: &str) -> bool {
+        catalog::find(id).is_some_and(|e| e.implemented) && self.slots.contains_key(id)
+    }
+
+    fn fingerprint(&self) -> Fingerprint {
+        (
+            settings::installed(&self.backend),
+            CATALOG
+                .iter()
+                .map(|e| settings::feature_enabled(&self.backend, e.id))
+                .collect(),
+        )
+    }
+
+    fn desired(&self, id: &str) -> bool {
+        settings::installed(&self.backend).iter().any(|i| i == id)
+            && settings::feature_enabled(&self.backend, id)
+    }
+
+    fn state_of(slot: &Slot) -> Value {
+        let mut map = if slot.status == Status::Running {
+            slot.feature.state()
+        } else {
+            Map::new()
+        };
+        map.insert("status".into(), json!(slot.status.as_str()));
+        if let Some(message) = &slot.message {
+            map.insert("message".into(), json!(message));
+        }
+        Value::Object(map)
+    }
+
+    fn snapshot(&self) -> BTreeMap<&'static str, Value> {
+        self.slots
+            .iter()
+            .map(|(id, slot)| (*id, Self::state_of(slot)))
+            .collect()
+    }
+
+    fn diff(&self, before: BTreeMap<&'static str, Value>) -> Vec<Event> {
+        self.slots
+            .iter()
+            .filter_map(|(id, slot)| {
+                let now = Self::state_of(slot);
+                (before.get(id) != Some(&now)).then(|| Event::StateChanged {
+                    feature: (*id).to_string(),
+                    state: now,
+                })
+            })
+            .collect()
+    }
+
+    async fn reconcile_inner(&mut self) {
+        let ids: Vec<&'static str> = self.slots.keys().copied().collect();
+        for id in ids {
+            let desired = self.desired(id);
+            let ctx = FeatureCtx {
+                settings: &self.backend,
+            };
+            let slot = self.slots.get_mut(id).expect("slot exists");
+            match (desired, slot.status) {
+                (true, Status::Stopped) => match slot.feature.start(&ctx).await {
+                    Ok(()) => {
+                        slot.status = Status::Running;
+                        slot.message = None;
+                    }
+                    Err(message) => {
+                        slot.status = Status::Error;
+                        slot.message = Some(message);
+                    }
+                },
+                (true, Status::Running) => slot.feature.settings_changed(&ctx).await,
+                (false, Status::Running) => {
+                    slot.feature.stop().await;
+                    slot.status = Status::Stopped;
+                }
+                (false, Status::Error) => {
+                    slot.status = Status::Stopped;
+                    slot.message = None;
+                }
+                (true, Status::Error) | (false, Status::Stopped) => {}
+            }
+        }
+    }
+
+    pub async fn reconcile(&mut self) -> Vec<Event> {
+        let before = self.snapshot();
+        self.reconcile_inner().await;
+        self.diff(before)
+    }
+
+    /// Call after any setting changed outside the runtime.
+    pub async fn settings_changed(&mut self) -> Vec<Event> {
+        let mut events = self.reconcile().await;
+        let fingerprint = self.fingerprint();
+        if fingerprint != self.fingerprint {
+            self.fingerprint = fingerprint;
+            events.push(Event::CatalogChanged);
+        }
+        events
+    }
+
+    fn write_installed(&mut self, ids: &[String]) -> Result<(), RuntimeError> {
+        // Catalog order keeps the stored list stable.
+        let ordered: Vec<String> = CATALOG
+            .iter()
+            .filter(|e| ids.iter().any(|i| i == e.id))
+            .map(|e| e.id.to_string())
+            .collect();
+        self.backend
+            .set(ROOT_SCHEMA, KEY_INSTALLED, SettingValue::StrList(ordered))?;
+        Ok(())
+    }
+
+    async fn after_catalog_write(&mut self) -> Vec<Event> {
+        let mut events = self.reconcile().await;
+        self.fingerprint = self.fingerprint();
+        events.push(Event::CatalogChanged);
+        events
+    }
+
+    pub async fn set_installed(
+        &mut self,
+        id: &str,
+        installed: bool,
+    ) -> Result<Vec<Event>, RuntimeError> {
+        if catalog::find(id).is_none() {
+            return Err(RuntimeError::UnknownFeature(id.into()));
+        }
+        if installed && !self.installable(id) {
+            return Err(RuntimeError::NotImplemented(id.into()));
+        }
+        let mut list = settings::installed(&self.backend);
+        if list.iter().any(|i| i == id) == installed {
+            return Ok(Vec::new());
+        }
+        if installed {
+            list.push(id.to_string());
+        } else {
+            list.retain(|i| i != id);
+        }
+        self.write_installed(&list)?;
+        Ok(self.after_catalog_write().await)
+    }
+
+    pub async fn apply_preset(&mut self, id: &str) -> Result<Vec<Event>, RuntimeError> {
+        let preset = presets::find(id)
+            .ok_or_else(|| RuntimeError::InvalidArgs(format!("unknown preset: {id}")))?;
+        let list: Vec<String> = preset
+            .features
+            .iter()
+            .filter(|f| self.installable(f))
+            .map(|f| f.to_string())
+            .collect();
+        self.write_installed(&list)?;
+        self.backend.set(
+            ROOT_SCHEMA,
+            KEY_LAST_PRESET,
+            SettingValue::Str(id.to_string()),
+        )?;
+        Ok(self.after_catalog_write().await)
+    }
+
+    pub async fn invoke(
+        &mut self,
+        id: &str,
+        action: &str,
+        args: Value,
+    ) -> Result<(Value, Vec<Event>), RuntimeError> {
+        if catalog::find(id).is_none() {
+            return Err(RuntimeError::UnknownFeature(id.into()));
+        }
+        if !self.installable(id) {
+            return Err(RuntimeError::NotImplemented(id.into()));
+        }
+        let before = self.snapshot();
+        if action == "retry" {
+            if let Some(slot) = self.slots.get_mut(id) {
+                if slot.status == Status::Error {
+                    slot.status = Status::Stopped;
+                    slot.message = None;
+                }
+            }
+            self.reconcile_inner().await;
+            let events = self.diff(before);
+            return Ok((self.state(id)?, events));
+        }
+        let ctx = FeatureCtx {
+            settings: &self.backend,
+        };
+        let slot = self.slots.get_mut(id).expect("installable implies a slot");
+        if slot.status != Status::Running {
+            return Err(RuntimeError::NotRunning(id.into()));
+        }
+        let result = slot
+            .feature
+            .invoke(&ctx, action, args)
+            .await
+            .map_err(|e| match e {
+                InvokeError::UnknownAction(a) => {
+                    RuntimeError::InvalidArgs(format!("unknown action: {a}"))
+                }
+                InvokeError::InvalidArgs(m) => RuntimeError::InvalidArgs(m),
+                InvokeError::Failed(m) => RuntimeError::Failed(m),
+            })?;
+        Ok((result, self.diff(before)))
+    }
+
+    pub fn state(&self, id: &str) -> Result<Value, RuntimeError> {
+        if catalog::find(id).is_none() {
+            return Err(RuntimeError::UnknownFeature(id.into()));
+        }
+        Ok(match self.slots.get(id) {
+            Some(slot) if self.installable(id) => Self::state_of(slot),
+            _ => json!({ "status": "stopped" }),
+        })
+    }
+
+    /// The full catalog for clients, with names translated by `tr`.
+    pub fn catalog_json(&self, tr: &dyn Fn(&str) -> String) -> Value {
+        let installed = settings::installed(&self.backend);
+        let groups: Vec<Value> = Group::ALL
+            .iter()
+            .map(|g| json!({ "id": g, "name": tr(g.name()) }))
+            .collect();
+        let presets: Vec<Value> = PRESETS
+            .iter()
+            .map(|p| json!({ "id": p.id, "name": tr(p.name), "description": tr(p.description), "features": p.features }))
+            .collect();
+        let features: Vec<Value> = CATALOG
+            .iter()
+            .map(|e| {
+                json!({
+                    "id": e.id,
+                    "group": e.group,
+                    "side": e.side,
+                    "energy": e.energy,
+                    "permissions": e.permissions,
+                    "support": e.support,
+                    "phase": e.phase,
+                    "implemented": self.installable(e.id),
+                    "panel_tab": e.panel_tab,
+                    "name": tr(e.name),
+                    "description": tr(e.description),
+                    "installed": installed.iter().any(|i| i == e.id),
+                    "enabled": settings::feature_enabled(&self.backend, e.id),
+                    "state": self.state(e.id).unwrap_or(Value::Null),
+                })
+            })
+            .collect();
+        json!({ "groups": groups, "presets": presets, "features": features })
+    }
+
+    pub async fn stop_all(&mut self) -> Vec<Event> {
+        let before = self.snapshot();
+        for slot in self.slots.values_mut() {
+            if slot.status == Status::Running {
+                slot.feature.stop().await;
+            }
+            slot.status = Status::Stopped;
+            slot.message = None;
+        }
+        self.diff(before)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{self, MemoryBackend, KEY_ENABLED};
+    use futures_executor::block_on;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    #[derive(Default)]
+    struct Probe {
+        log: RefCell<Vec<String>>,
+        fail_start: Cell<bool>,
+    }
+
+    struct Fake {
+        id: &'static str,
+        probe: Rc<Probe>,
+        count: u32,
+    }
+
+    #[async_trait::async_trait(?Send)]
+    impl Feature for Fake {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+        async fn start(&mut self, _ctx: &FeatureCtx<'_>) -> Result<(), String> {
+            self.probe.log.borrow_mut().push("start".into());
+            if self.probe.fail_start.get() {
+                return Err("boom".into());
+            }
+            Ok(())
+        }
+        async fn stop(&mut self) {
+            self.probe.log.borrow_mut().push("stop".into());
+        }
+        async fn invoke(
+            &mut self,
+            _ctx: &FeatureCtx<'_>,
+            action: &str,
+            _args: Value,
+        ) -> Result<Value, InvokeError> {
+            match action {
+                "bump" => {
+                    self.count += 1;
+                    Ok(json!({ "count": self.count }))
+                }
+                "fail" => Err(InvokeError::Failed("nope".into())),
+                other => Err(InvokeError::UnknownAction(other.into())),
+            }
+        }
+        async fn settings_changed(&mut self, _ctx: &FeatureCtx<'_>) {
+            self.probe.log.borrow_mut().push("settings".into());
+        }
+        fn state(&self) -> Map<String, Value> {
+            let mut m = Map::new();
+            m.insert("count".into(), json!(self.count));
+            m
+        }
+    }
+
+    fn runtime() -> (Runtime<MemoryBackend>, Rc<Probe>) {
+        let probe = Rc::new(Probe::default());
+        let features: Vec<Box<dyn Feature>> = vec![
+            Box::new(Fake {
+                id: "keep_awake",
+                probe: probe.clone(),
+                count: 0,
+            }),
+            // In the catalog but not implemented: must never become installable.
+            Box::new(Fake {
+                id: "mixer",
+                probe: Rc::new(Probe::default()),
+                count: 0,
+            }),
+        ];
+        (
+            Runtime::new(MemoryBackend::with_defaults(), features),
+            probe,
+        )
+    }
+
+    fn status(rt: &Runtime<MemoryBackend>, id: &str) -> String {
+        rt.state(id).unwrap()["status"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn nothing_runs_before_install() {
+        let (mut rt, probe) = runtime();
+        assert!(block_on(rt.reconcile()).is_empty());
+        assert_eq!(status(&rt, "keep_awake"), "stopped");
+        assert!(probe.log.borrow().is_empty());
+    }
+
+    #[test]
+    fn install_starts_and_uninstall_stops() {
+        let (mut rt, probe) = runtime();
+        let events = block_on(rt.set_installed("keep_awake", true)).unwrap();
+        assert_eq!(
+            events,
+            vec![
+                Event::StateChanged {
+                    feature: "keep_awake".into(),
+                    state: json!({"status": "running", "count": 0})
+                },
+                Event::CatalogChanged,
+            ]
+        );
+        assert_eq!(settings::installed(rt.backend()), vec!["keep_awake"]);
+        assert!(block_on(rt.set_installed("keep_awake", true))
+            .unwrap()
+            .is_empty());
+
+        let events = block_on(rt.set_installed("keep_awake", false)).unwrap();
+        assert_eq!(events.last(), Some(&Event::CatalogChanged));
+        assert_eq!(status(&rt, "keep_awake"), "stopped");
+        assert_eq!(*probe.log.borrow(), vec!["start", "stop"]);
+    }
+
+    #[test]
+    fn install_rejects_unknown_and_unimplemented() {
+        let (mut rt, _) = runtime();
+        assert_eq!(
+            block_on(rt.set_installed("nope", true)),
+            Err(RuntimeError::UnknownFeature("nope".into()))
+        );
+        assert_eq!(
+            block_on(rt.set_installed("mixer", true)),
+            Err(RuntimeError::NotImplemented("mixer".into()))
+        );
+        assert_eq!(
+            block_on(rt.set_installed("switcher", true)),
+            Err(RuntimeError::NotImplemented("switcher".into()))
+        );
+        assert_eq!(block_on(rt.set_installed("mixer", false)), Ok(vec![]));
+    }
+
+    #[test]
+    fn disabled_feature_waits_until_enabled() {
+        let (mut rt, probe) = runtime();
+        let ka = crate::catalog::schema_id("keep_awake");
+        rt.backend_mut_for_tests()
+            .set(&ka, KEY_ENABLED, SettingValue::Bool(false))
+            .unwrap();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        assert_eq!(status(&rt, "keep_awake"), "stopped");
+
+        rt.backend_mut_for_tests()
+            .set(&ka, KEY_ENABLED, SettingValue::Bool(true))
+            .unwrap();
+        let events = block_on(rt.settings_changed());
+        assert_eq!(status(&rt, "keep_awake"), "running");
+        assert_eq!(events.last(), Some(&Event::CatalogChanged));
+        assert_eq!(*probe.log.borrow(), vec!["start"]);
+
+        // A change that does not touch installed/enabled only notifies the feature.
+        let events = block_on(rt.settings_changed());
+        assert!(events.is_empty());
+        assert_eq!(*probe.log.borrow(), vec!["start", "settings"]);
+    }
+
+    #[test]
+    fn start_failure_is_isolated_and_retryable() {
+        let (mut rt, probe) = runtime();
+        probe.fail_start.set(true);
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "error", "message": "boom"})
+        );
+        assert_eq!(
+            block_on(rt.invoke("keep_awake", "bump", json!({}))),
+            Err(RuntimeError::NotRunning("keep_awake".into()))
+        );
+
+        probe.fail_start.set(false);
+        let (state, events) = block_on(rt.invoke("keep_awake", "retry", json!({}))).unwrap();
+        assert_eq!(state["status"], "running");
+        assert_eq!(events.len(), 1);
+    }
+
+    #[test]
+    fn invoke_routes_actions_and_reports_changes() {
+        let (mut rt, _) = runtime();
+        assert_eq!(
+            block_on(rt.invoke("nope", "bump", json!({}))),
+            Err(RuntimeError::UnknownFeature("nope".into()))
+        );
+        assert_eq!(
+            block_on(rt.invoke("switcher", "bump", json!({}))),
+            Err(RuntimeError::NotImplemented("switcher".into()))
+        );
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+
+        let (result, events) = block_on(rt.invoke("keep_awake", "bump", json!({}))).unwrap();
+        assert_eq!(result, json!({"count": 1}));
+        assert_eq!(
+            events,
+            vec![Event::StateChanged {
+                feature: "keep_awake".into(),
+                state: json!({"status": "running", "count": 1})
+            }]
+        );
+        assert_eq!(
+            block_on(rt.invoke("keep_awake", "dance", json!({}))),
+            Err(RuntimeError::InvalidArgs("unknown action: dance".into()))
+        );
+        assert_eq!(
+            block_on(rt.invoke("keep_awake", "fail", json!({}))),
+            Err(RuntimeError::Failed("nope".into()))
+        );
+    }
+
+    #[test]
+    fn presets_install_only_implemented_features() {
+        let (mut rt, _) = runtime();
+        let events = block_on(rt.apply_preset("essential")).unwrap();
+        assert_eq!(events.last(), Some(&Event::CatalogChanged));
+        assert_eq!(settings::installed(rt.backend()), vec!["keep_awake"]);
+        assert_eq!(
+            rt.backend().get(
+                crate::catalog::ROOT_SCHEMA,
+                crate::settings::KEY_LAST_PRESET
+            ),
+            Some(SettingValue::Str("essential".into()))
+        );
+        block_on(rt.apply_preset("battery")).unwrap();
+        assert!(settings::installed(rt.backend()).is_empty());
+        assert_eq!(status(&rt, "keep_awake"), "stopped");
+        assert_eq!(
+            block_on(rt.apply_preset("nope")),
+            Err(RuntimeError::InvalidArgs("unknown preset: nope".into()))
+        );
+    }
+
+    #[test]
+    fn catalog_json_describes_everything() {
+        let (mut rt, _) = runtime();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        let tr = |s: &str| format!("tr:{s}");
+        let c = rt.catalog_json(&tr);
+        assert_eq!(c["groups"].as_array().unwrap().len(), 8);
+        assert_eq!(
+            c["groups"][0],
+            json!({"id": "windows_dock", "name": "tr:Windows and Dock"})
+        );
+        assert_eq!(c["presets"].as_array().unwrap().len(), 3);
+        let features = c["features"].as_array().unwrap();
+        assert_eq!(features.len(), crate::catalog::CATALOG.len());
+        let ka = features.iter().find(|f| f["id"] == "keep_awake").unwrap();
+        assert_eq!(ka["implemented"], true);
+        assert_eq!(ka["installed"], true);
+        assert_eq!(ka["enabled"], true);
+        assert_eq!(ka["panel_tab"], "controls");
+        assert_eq!(ka["name"], "tr:Keep Awake");
+        assert_eq!(ka["state"]["status"], "running");
+        let mixer = features.iter().find(|f| f["id"] == "mixer").unwrap();
+        assert_eq!(mixer["implemented"], false);
+        assert_eq!(mixer["state"], json!({"status": "stopped"}));
+        let maximizer = features
+            .iter()
+            .find(|f| f["id"] == "window_maximizer")
+            .unwrap();
+        assert_eq!(maximizer["support"], "none");
+        assert_eq!(maximizer["panel_tab"], Value::Null);
+    }
+
+    #[test]
+    fn stop_all_stops_running_features() {
+        let (mut rt, probe) = runtime();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        let events = block_on(rt.stop_all());
+        assert_eq!(events.len(), 1);
+        assert_eq!(status(&rt, "keep_awake"), "stopped");
+        assert_eq!(*probe.log.borrow(), vec!["start", "stop"]);
+    }
+}
