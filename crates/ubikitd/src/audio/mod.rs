@@ -6,13 +6,13 @@ pub mod hub;
 pub mod pulse;
 #[cfg(test)]
 mod smoke;
+pub mod testing;
 
 use async_trait::async_trait;
 use gettextrs::gettext;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[allow(unused_imports)] // the sound features (Tasks 8-11) import these from here
 pub use ubikit_core::sound::{
     Availability, Device, DeviceId, Direction, Port, PortType, Snapshot, Stream, StreamId,
 };

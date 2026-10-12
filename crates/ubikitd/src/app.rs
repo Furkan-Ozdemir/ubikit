@@ -43,8 +43,18 @@ pub enum Call {
     },
 }
 
+pub enum TestingCall {
+    Apply {
+        ops: String,
+        reply: oneshot::Sender<Result<String, String>>,
+    },
+    Calls(oneshot::Sender<String>),
+}
+
 pub enum Msg {
     Call(Call),
+    /// Drives the fake audio backend (only with UBIKIT_AUDIO_BACKEND=fake).
+    Testing(TestingCall),
     SettingsChanged,
     /// Sent by a feature's own timers back to itself.
     Internal {
@@ -80,7 +90,17 @@ async fn serve() -> anyhow::Result<()> {
         .await?;
     tracing::info!("serving {} on the session bus", api::BUS_NAME);
 
-    let mut runtime = Runtime::new(backend, features::all(&conn, &tx));
+    let built = features::all(&conn, &tx);
+    let fake = built.fake.clone();
+    if fake.is_some() {
+        conn.object_server()
+            .at(
+                crate::audio::testing::PATH,
+                crate::audio::testing::Testing::new(tx.clone()),
+            )
+            .await?;
+    }
+    let mut runtime = Runtime::new(backend, built.features);
     emit(&conn, runtime.reconcile().await).await;
     launcher::maybe_start_wizard(runtime.backend());
     for signum in [SIGINT, SIGTERM] {
@@ -94,6 +114,7 @@ async fn serve() -> anyhow::Result<()> {
     while let Ok(msg) = rx.recv().await {
         match msg {
             Msg::Call(call) => handle_call(&mut runtime, &conn, call).await,
+            Msg::Testing(call) => handle_testing(fake.as_deref(), call),
             Msg::SettingsChanged => {
                 let events = runtime.settings_changed().await;
                 emit(&conn, events).await;
@@ -116,6 +137,22 @@ async fn serve() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+fn handle_testing(fake: Option<&crate::audio::fake::FakeBackend>, call: TestingCall) {
+    let Some(fake) = fake else { return };
+    match call {
+        TestingCall::Apply { ops, reply } => {
+            let result = serde_json::from_str::<Value>(&ops)
+                .map_err(|e| e.to_string())
+                .and_then(|ops| fake.apply_ops(&ops))
+                .map(|()| fake.snapshot_json().to_string());
+            let _ = reply.send(result);
+        }
+        TestingCall::Calls(reply) => {
+            let _ = reply.send(serde_json::to_string(&fake.take_calls()).expect("calls serialize"));
+        }
+    }
 }
 
 async fn handle_call(rt: &mut Runtime<GioBackend>, conn: &zbus::Connection, call: Call) {

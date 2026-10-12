@@ -35,8 +35,8 @@ pub struct Harness {
     pub settings: MemoryBackend,
     pub writes: RefCell<Vec<SettingWrite>>,
     pub timers: Timers,
-    pub hub_timer: Rc<ManualTimer>,
-    pub rx: async_channel::Receiver<Msg>,
+    /// Keeps the hub's channel open.
+    _rx: async_channel::Receiver<Msg>,
 }
 
 impl Harness {
@@ -44,15 +44,14 @@ impl Harness {
         let fake = FakeBackend::new(snap);
         let hub_timer = Rc::new(ManualTimer::default());
         let (tx, rx) = async_channel::unbounded();
-        let hub = AudioHub::new(fake.clone(), tx, hub_timer.clone());
+        let hub = AudioHub::new(fake.clone(), tx, hub_timer);
         Harness {
             fake,
             hub,
             settings: MemoryBackend::with_defaults(),
             writes: RefCell::new(Vec::new()),
             timers: Rc::new(RefCell::new(Vec::new())),
-            hub_timer,
-            rx,
+            _rx: rx,
         }
     }
 

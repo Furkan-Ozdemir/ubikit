@@ -46,7 +46,6 @@ pub trait Timer {
     fn after(&self, delay: Duration, f: Box<dyn FnOnce()>);
 }
 
-#[allow(dead_code)] // constructed in Task 11
 pub struct GlibTimer;
 
 impl Timer for GlibTimer {
