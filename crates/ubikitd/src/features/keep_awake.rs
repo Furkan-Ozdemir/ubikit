@@ -5,8 +5,9 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use gettextrs::gettext;
 use serde_json::{json, Map, Value};
-use ubikit_core::catalog::schema_id;
+use ubikit_core::catalog::{n_, schema_id};
 use ubikit_core::feature::{Feature, FeatureCtx, InvokeError};
 use ubikit_core::settings::{
     get_bool, get_u32, KEEP_AWAKE_DURATION, KEEP_AWAKE_PREVENT_IDLE, KEEP_AWAKE_PREVENT_SUSPEND,
@@ -16,7 +17,7 @@ pub const ID: &str = "keep_awake";
 /// org.gnome.SessionManager.Inhibit flags.
 pub const FLAG_SUSPEND: u32 = 4;
 pub const FLAG_IDLE: u32 = 8;
-const REASON: &str = "Keep Awake is on";
+const REASON: &str = n_("Keep Awake is on");
 
 #[async_trait(?Send)]
 pub trait Inhibitor {
@@ -106,13 +107,13 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
         if self.cookie.is_none() {
             let flags = Self::wanted_flags(ctx);
             if flags == 0 {
-                return Err(InvokeError::Failed(
-                    "Nothing to prevent: turn on screen or suspend prevention in Keep Awake settings.".into(),
-                ));
+                return Err(InvokeError::Failed(gettext(
+                    "Nothing to prevent: turn on screen or suspend prevention in Keep Awake settings.",
+                )));
             }
             self.cookie = Some(
                 self.inhibitor
-                    .inhibit(REASON, flags)
+                    .inhibit(&gettext(REASON), flags)
                     .await
                     .map_err(InvokeError::Failed)?,
             );
@@ -195,7 +196,7 @@ impl<I: Inhibitor, S: Scheduler> Feature for KeepAwake<I, S> {
             return;
         }
         // Take the new inhibitor before dropping the old one: no gap.
-        match self.inhibitor.inhibit(REASON, flags).await {
+        match self.inhibitor.inhibit(&gettext(REASON), flags).await {
             Ok(cookie) => {
                 self.cookie = Some(cookie);
                 self.flags = flags;

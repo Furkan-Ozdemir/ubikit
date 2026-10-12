@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use gettextrs::gettext;
 use serde_json::json;
 
 use super::keep_awake::{Inhibitor, Scheduler};
@@ -51,7 +52,7 @@ impl Inhibitor for GnomeInhibitor {
             .await?
             .inhibit("io.github.furkan.Ubikit", 0, reason, flags)
             .await
-            .map_err(|e| format!("GNOME did not accept the request: {e}"))
+            .map_err(|e| format!("{}: {e}", gettext("GNOME did not accept the request")))
     }
 
     async fn uninhibit(&self, cookie: u32) -> Result<(), String> {

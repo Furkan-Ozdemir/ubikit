@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension install uninstall nested-shell
+.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall nested-shell
 
 build:
 	cargo build --release
@@ -24,9 +24,38 @@ lint: node_modules
 test-extension:
 	gjs -m tests/extension/run.js
 
-check: lint test test-extension
+check: lint test test-extension check-po
 
-install: build
+RUST_I18N := $(filter %.rs,$(shell cat po/POTFILES))
+JS_I18N := $(filter %.js,$(shell cat po/POTFILES))
+DESKTOP_I18N := $(filter %.desktop.in,$(shell cat po/POTFILES))
+LINGUAS := $(shell cat po/LINGUAS)
+
+# Ubuntu 24.04 ships gettext 0.21 without a Rust parser; the C lexer reads
+# our simple string literals correctly.
+pot:
+	xgettext --from-code=UTF-8 --package-name=ubikit --language=C \
+		--keyword=gettext --keyword=n_ -o po/ubikit.pot $(RUST_I18N)
+	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot $(JS_I18N)
+	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot $(DESKTOP_I18N)
+
+locale:
+	for lang in $(LINGUAS); do \
+		mkdir -p target/locale/$$lang/LC_MESSAGES && \
+		msgfmt --check -o target/locale/$$lang/LC_MESSAGES/ubikit.mo po/$$lang.po || exit 1; \
+	done
+	msgfmt --desktop --template=data/io.github.furkan.Ubikit.desktop.in -d po \
+		-o target/locale/io.github.furkan.Ubikit.desktop.in
+
+check-po: pot
+	for lang in $(LINGUAS); do \
+		msgmerge --quiet --update --backup=none po/$$lang.po po/ubikit.pot || exit 1; \
+		stats="$$(LC_ALL=C msgfmt --check --statistics -o /dev/null po/$$lang.po 2>&1)"; \
+		echo "$$lang: $$stats"; \
+		case "$$stats" in *untranslated*|*fuzzy*) echo "po/$$lang.po is incomplete" >&2; exit 1;; esac; \
+	done
+
+install: build locale
 	./packaging/install.sh
 
 uninstall:
