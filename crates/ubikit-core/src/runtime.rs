@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//! Starts and stops features so that "running" always equals
+//! "installed and enabled", and reports every observable change as an Event.
 
 use std::collections::BTreeMap;
 
@@ -118,6 +120,7 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
     fn desired(&self, id: &str) -> bool {
         settings::installed(&self.backend).iter().any(|i| i == id)
             && settings::feature_enabled(&self.backend, id)
+            && self.installable(id)
     }
 
     fn state_of(slot: &Slot) -> Value {
@@ -644,5 +647,21 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(status(&rt, "keep_awake"), "stopped");
         assert_eq!(*probe.log.borrow(), vec!["start", "stop"]);
+    }
+
+    #[test]
+    fn externally_installed_unimplemented_features_never_start() {
+        let (mut rt, _) = runtime();
+        rt.backend_mut_for_tests()
+            .set(
+                crate::catalog::ROOT_SCHEMA,
+                crate::settings::KEY_INSTALLED,
+                SettingValue::StrList(vec!["mixer".into()]),
+            )
+            .unwrap();
+        assert!(block_on(rt.settings_changed())
+            .iter()
+            .all(|e| !matches!(e, Event::StateChanged { .. })));
+        assert_eq!(status(&rt, "mixer"), "stopped");
     }
 }
