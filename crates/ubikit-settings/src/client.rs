@@ -42,6 +42,7 @@ pub struct PresetInfo {
     pub id: String,
     pub name: String,
     pub description: String,
+    pub features: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -80,6 +81,26 @@ impl Catalog {
         self.features
             .iter()
             .filter(|f| f.installed && f.implemented && has_page(&f.id))
+    }
+
+    /// Permissions the preset's implemented features need, catalog order, no repeats.
+    pub fn preset_permissions(&self, preset: &str) -> Vec<String> {
+        let Some(preset) = self.presets.iter().find(|p| p.id == preset) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = Vec::new();
+        for feature in self
+            .features
+            .iter()
+            .filter(|f| f.implemented && preset.features.contains(&f.id))
+        {
+            for permission in &feature.permissions {
+                if !out.contains(permission) {
+                    out.push(permission.clone());
+                }
+            }
+        }
+        out
     }
 }
 
@@ -186,5 +207,23 @@ mod tests {
         assert_eq!(ka.error_message(), Some("boom"));
         let mixer = c.features.iter().find(|f| f.id == "mixer").unwrap();
         assert_eq!(mixer.error_message(), None);
+    }
+
+    #[test]
+    fn preset_permissions_come_from_implemented_features() {
+        let mut v = core_catalog();
+        for f in v["features"].as_array_mut().unwrap() {
+            if f["id"] == "keep_awake" {
+                f["implemented"] = json!(true);
+                f["permissions"] = json!(["polkit", "camera", "polkit"]);
+            }
+            if f["id"] == "mixer" {
+                f["permissions"] = json!(["i2c"]);
+            }
+        }
+        let c = Catalog::parse(&v.to_string()).unwrap();
+        assert_eq!(c.preset_permissions("essential"), ["polkit", "camera"]);
+        assert!(c.preset_permissions("battery").is_empty());
+        assert!(c.preset_permissions("nope").is_empty());
     }
 }

@@ -10,6 +10,7 @@ mod labels;
 mod request;
 mod schemas;
 mod window;
+mod wizard;
 
 use adw::prelude::*;
 
@@ -31,8 +32,7 @@ fn main() -> glib::ExitCode {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         match Request::parse(&args) {
-            // Shown as the hub until the wizard exists.
-            Request::Wizard => window::present(app, "hub"),
+            Request::Wizard => wizard::present(app),
             Request::Page(page) => window::present(app, &page),
         }
         glib::ExitCode::SUCCESS
