@@ -4,8 +4,8 @@
 //! `cargo test` skips them so it never touches the desktop session.
 
 use std::path::Path;
-use std::process::{Child, Command};
-use std::sync::Mutex;
+use std::process::{Child, Command, ExitStatus};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -38,6 +38,19 @@ trait Ubikit {
 
 struct Daemon {
     child: Child,
+}
+
+impl Daemon {
+    /// Sends SIGTERM and waits for a clean exit.
+    fn terminate(&mut self) -> ExitStatus {
+        let status = Command::new("kill")
+            .arg("-TERM")
+            .arg(self.child.id().to_string())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        self.child.wait().unwrap()
+    }
 }
 
 impl Drop for Daemon {
@@ -191,4 +204,126 @@ fn export_import_round_trip() {
         again["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
         90
     );
+}
+
+/// Records calls a fake org.gnome.SessionManager receives.
+struct FakeSessionManager {
+    log: Arc<Mutex<Vec<String>>>,
+    next: u32,
+}
+
+#[zbus::interface(name = "org.gnome.SessionManager")]
+impl FakeSessionManager {
+    fn inhibit(&mut self, app_id: String, _toplevel_xid: u32, _reason: String, flags: u32) -> u32 {
+        self.next += 1;
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("inhibit {app_id} {flags}"));
+        self.next
+    }
+
+    fn uninhibit(&self, cookie: u32) {
+        self.log.lock().unwrap().push(format!("uninhibit {cookie}"));
+    }
+}
+
+fn fake_session_manager() -> (zbus::blocking::Connection, Arc<Mutex<Vec<String>>>) {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let conn = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("org.gnome.SessionManager")
+        .unwrap()
+        .serve_at(
+            "/org/gnome/SessionManager",
+            FakeSessionManager {
+                log: log.clone(),
+                next: 0,
+            },
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+    (conn, log)
+}
+
+fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !ok() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn log_of(log: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+    log.lock().unwrap().clone()
+}
+
+#[test]
+fn keep_awake_inhibits_and_expires() {
+    guard!();
+    let (_sm, log) = fake_session_manager();
+    let (_daemon, conn) = start();
+    let p = proxy(&conn);
+    assert_eq!(feature(&catalog(&p), "keep_awake")["implemented"], true);
+
+    p.set_installed("keep_awake", true).unwrap();
+    assert_eq!(
+        state(&p, "keep_awake"),
+        json!({"status": "running", "active": false, "until": null})
+    );
+
+    let result = parse(
+        p.invoke("keep_awake", "activate", r#"{"seconds": 1}"#)
+            .unwrap(),
+    );
+    assert_eq!(result["active"], true);
+    assert!(result["until"].as_u64().is_some());
+    assert_eq!(log_of(&log), vec!["inhibit io.github.furkan.Ubikit 12"]);
+
+    wait_until("expiry", || state(&p, "keep_awake")["active"] == false);
+    assert_eq!(
+        log_of(&log),
+        vec!["inhibit io.github.furkan.Ubikit 12", "uninhibit 1"]
+    );
+}
+
+#[test]
+fn keep_awake_needs_install_and_signals_state() {
+    guard!();
+    let (_sm, _log) = fake_session_manager();
+    let (_daemon, conn) = start();
+    let p = proxy(&conn);
+    assert_eq!(
+        error_name(p.invoke("keep_awake", "toggle", "{}").unwrap_err()),
+        format!("{ERR}.NotRunning")
+    );
+
+    p.set_installed("keep_awake", true).unwrap();
+    let mut signals = p.receive_feature_state_changed().unwrap();
+    p.invoke("keep_awake", "toggle", "{}").unwrap();
+    let signal = signals.next().expect("a FeatureStateChanged signal");
+    let args = signal.args().unwrap();
+    assert_eq!(args.feature(), "keep_awake");
+    assert_eq!(parse(args.state().clone())["active"], true);
+}
+
+#[test]
+fn uninstall_and_shutdown_release_the_inhibitor() {
+    guard!();
+    let (_sm, log) = fake_session_manager();
+    let (mut daemon, conn) = start();
+    let p = proxy(&conn);
+    p.set_installed("keep_awake", true).unwrap();
+    p.invoke("keep_awake", "toggle", "{}").unwrap();
+    p.set_installed("keep_awake", false).unwrap();
+    assert_eq!(log_of(&log).last().unwrap(), "uninhibit 1");
+
+    p.set_installed("keep_awake", true).unwrap();
+    p.invoke("keep_awake", "toggle", "{}").unwrap();
+    assert!(
+        daemon.terminate().success(),
+        "ubikitd must exit cleanly on SIGTERM"
+    );
+    assert_eq!(log_of(&log).last().unwrap(), "uninhibit 2");
 }

@@ -47,7 +47,6 @@ pub enum Msg {
     Call(Call),
     SettingsChanged,
     /// Sent by a feature's own timers back to itself.
-    #[allow(dead_code)] // first constructed by Keep Awake's timer (Task 6)
     Internal {
         feature: &'static str,
         action: &'static str,
