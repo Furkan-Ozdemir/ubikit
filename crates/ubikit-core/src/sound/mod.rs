@@ -2,9 +2,12 @@
 //! Sound rules shared by ubikitd and ubikit-settings. Pure functions over
 //! plain data; nothing here talks to a sound server.
 
+pub mod apps;
 pub mod arrangement;
 pub mod percent;
 pub mod prefs;
+pub mod priority;
+pub mod switcher;
 
 use std::collections::BTreeMap;
 
