@@ -39,6 +39,12 @@ make deb
 sudo apt install ./target/debian/ubikit_*.deb
 ```
 
+After installing the package, enable the extension and log out and back in:
+
+```bash
+gnome-extensions enable ubikit@furkan.github.io
+```
+
 Do not mix both installs: run `make uninstall` before installing the package.
 
 ## How it fits together

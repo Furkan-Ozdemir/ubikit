@@ -1,6 +1,6 @@
 [package]
 name = "ubikitd"
-description = "Ubikit session service"
+description = "Ubikit: one top bar menu for the utilities you choose"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -53,6 +53,8 @@ render "$desktop_in" "$tmp/app.desktop"
 install -Dm644 "$tmp/app.desktop" "$DATADIR/applications/$APP_ID.desktop"
 install -Dm644 "$ROOT/data/icons/$APP_ID.svg" "$DATADIR/icons/hicolor/scalable/apps/$APP_ID.svg"
 install -Dm644 "$ROOT/data/icons/ubikit-symbolic.svg" "$DATADIR/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
+gtk-update-icon-cache -qtf "$DATADIR/icons/hicolor" 2>/dev/null || true
+update-desktop-database -q "$DATADIR/applications" 2>/dev/null || true
 
 systemctl --user daemon-reload
 # Pick up a new binary if an older one is running.

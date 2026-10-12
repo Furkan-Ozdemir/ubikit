@@ -5,6 +5,6 @@ Comment=Install and configure Ubikit features
 Exec=@BINDIR@/ubikit-settings
 Icon=io.github.furkan.Ubikit
 Terminal=false
-Categories=Settings;Utility;GTK;
+Categories=Settings;GTK;
 Keywords=utilities;mixer;monitor;keep awake;
 StartupNotify=true
