@@ -4,6 +4,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::i18n::fill;
 use async_trait::async_trait;
 use gettextrs::gettext;
 use serde_json::{json, Map, Value};
@@ -89,11 +90,15 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
                 None | Some(Value::Null) => Ok(None),
                 Some(v) => {
                     let n = v.as_u64().ok_or_else(|| {
-                        InvokeError::InvalidArgs(format!("{name} must be a non-negative integer"))
+                        InvokeError::InvalidArgs(fill(
+                            &gettext("{} must be a non-negative integer"),
+                            &[name],
+                        ))
                     })?;
                     if n > limit {
-                        return Err(InvokeError::InvalidArgs(format!(
-                            "{name} must be at most {limit}"
+                        return Err(InvokeError::InvalidArgs(fill(
+                            &gettext("{} must be at most {}"),
+                            &[name, &limit.to_string()],
                         )));
                     }
                     Ok(Some(n))

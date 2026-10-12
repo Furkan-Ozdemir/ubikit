@@ -8,11 +8,13 @@ export const DEFAULT_TAB = 'controls';
  * @param {object|null} catalog parsed GetCatalog() result
  * @param {Map<string, object>} states live feature states from signals
  * @param {string} activeTab the tab the user picked
- * @param {{serviceDown: boolean, versionMismatch: boolean}} health
+ * @param {{loading: boolean, serviceDown: boolean, versionMismatch: boolean}} health
  */
 export function buildPanelModel(catalog, states, activeTab, health) {
     if (health.versionMismatch)
         return {kind: 'version-mismatch'};
+    if (health.loading)
+        return {kind: 'loading'};
     if (health.serviceDown || !catalog)
         return {kind: 'service-down'};
 

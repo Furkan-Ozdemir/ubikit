@@ -97,7 +97,7 @@ export class UbikitClient {
 
     _setHealth(serviceDown, versionMismatch) {
         if (!this._destroyed)
-            this._callbacks.onHealth({serviceDown, versionMismatch});
+            this._callbacks.onHealth({loading: false, serviceDown, versionMismatch});
     }
 
     _versionMismatch() {

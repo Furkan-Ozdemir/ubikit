@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-12 23:53+0300\n"
+"POT-Creation-Date: 2026-10-13 01:22+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -738,71 +738,95 @@ msgstr "Pil"
 msgid "A lean monitor with nothing that listens to input."
 msgstr "Girişi dinleyen hiçbir şey içermeyen yalın bir izleyici."
 
-#: crates/ubikitd/src/api.rs:49
+#: crates/ubikitd/src/api.rs:36
 msgid "a boolean"
 msgstr "bir mantıksal değer"
 
-#: crates/ubikitd/src/api.rs:50
+#: crates/ubikitd/src/api.rs:37
 msgid "an unsigned integer"
 msgstr "işaretsiz bir tam sayı"
 
-#: crates/ubikitd/src/api.rs:51
+#: crates/ubikitd/src/api.rs:38
 msgid "a string"
 msgstr "bir metin"
 
-#: crates/ubikitd/src/api.rs:52
+#: crates/ubikitd/src/api.rs:39
 msgid "a list of strings"
 msgstr "bir metin listesi"
 
-#: crates/ubikitd/src/api.rs:58
+#: crates/ubikitd/src/api.rs:45
 msgid "Not valid JSON: {}"
 msgstr "Geçerli bir JSON değil: {}"
 
-#: crates/ubikitd/src/api.rs:59
+#: crates/ubikitd/src/api.rs:46
 msgid "Not a Ubikit settings file"
 msgstr "Bir Ubikit ayar dosyası değil"
 
-#: crates/ubikitd/src/api.rs:60
+#: crates/ubikitd/src/api.rs:47
 msgid "Unsupported settings file version"
 msgstr "Desteklenmeyen ayar dosyası sürümü"
 
-#: crates/ubikitd/src/api.rs:61
+#: crates/ubikitd/src/api.rs:48
 msgid "The file has no \"keys\" section"
 msgstr "Dosyada \"keys\" bölümü yok"
 
-#: crates/ubikitd/src/api.rs:63
+#: crates/ubikitd/src/api.rs:50
 msgid "{}: expected {}"
 msgstr "{}: {} bekleniyordu"
 
-#: crates/ubikitd/src/api.rs:66
+#: crates/ubikitd/src/api.rs:53
 msgid "{}: value out of range"
 msgstr "{}: değer aralık dışında"
 
-#: crates/ubikitd/src/api.rs:73
+#: crates/ubikitd/src/api.rs:66
 msgid "Unknown feature: {}"
 msgstr "Bilinmeyen özellik: {}"
 
-#: crates/ubikitd/src/api.rs:75
+#: crates/ubikitd/src/api.rs:68
 msgid "This feature is not available yet: {}"
 msgstr "Bu özellik henüz kullanılamıyor: {}"
 
-#: crates/ubikitd/src/api.rs:77
+#: crates/ubikitd/src/api.rs:70
 msgid "This feature is not turned on: {}"
 msgstr "Bu özellik açık değil: {}"
 
-#: crates/ubikitd/src/api.rs:108
+#: crates/ubikitd/src/api.rs:71 crates/ubikitd/src/api.rs:150
+msgid "Unknown action: {}"
+msgstr "Bilinmeyen eylem: {}"
+
+#: crates/ubikitd/src/api.rs:72
+msgid "Unknown preset: {}"
+msgstr "Bilinmeyen ön ayar: {}"
+
+#: crates/ubikitd/src/api.rs:75
+msgid "Could not save the setting: {}"
+msgstr "Ayar kaydedilemedi: {}"
+
+#: crates/ubikitd/src/api.rs:110
 msgid "The service is shutting down"
 msgstr "Servis kapanıyor"
 
-#: crates/ubikitd/src/api.rs:168
+#: crates/ubikitd/src/api.rs:159
+msgid "Arguments are not valid JSON: {}"
+msgstr "Argümanlar geçerli JSON değil: {}"
+
+#: crates/ubikitd/src/api.rs:180
 msgid "Cannot open settings: {}"
 msgstr "Ayarlar açılamıyor: {}"
 
-#: crates/ubikitd/src/features/keep_awake.rs:24
+#: crates/ubikitd/src/features/keep_awake.rs:25
 msgid "Keep Awake is on"
 msgstr "Uyanık Tut açık"
 
-#: crates/ubikitd/src/features/keep_awake.rs:123
+#: crates/ubikitd/src/features/keep_awake.rs:94
+msgid "{} must be a non-negative integer"
+msgstr "{} negatif olmayan bir tam sayı olmalıdır"
+
+#: crates/ubikitd/src/features/keep_awake.rs:100
+msgid "{} must be at most {}"
+msgstr "{} en çok {} olabilir"
+
+#: crates/ubikitd/src/features/keep_awake.rs:128
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
@@ -1149,26 +1173,30 @@ msgid "Ubikit"
 msgstr "Ubikit"
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:96
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:100
 msgid "Ubikit service is not running"
 msgstr "Ubikit hizmeti çalışmıyor"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:97
+#: extension/ubikit@furkan.github.io/panel/indicator.js:101
 msgid "Restart service"
 msgstr "Hizmeti yeniden başlat"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:101
+#: extension/ubikit@furkan.github.io/panel/indicator.js:105
 msgid "Version mismatch: update Ubikit"
 msgstr "Sürüm uyuşmazlığı: Ubikit'i güncelleyin"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:122
+#: extension/ubikit@furkan.github.io/panel/indicator.js:126
 msgid "Install features from the Features hub…"
 msgstr "Özellikleri Özellik Merkezi'nden kurun…"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:160
+#: extension/ubikit@furkan.github.io/panel/indicator.js:164
 msgid "Try again"
 msgstr "Yeniden dene"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:167
+#: extension/ubikit@furkan.github.io/panel/indicator.js:171
 #, javascript-format
 msgid "until %s"
 msgstr "%s saatine kadar"

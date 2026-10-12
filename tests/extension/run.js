@@ -40,6 +40,15 @@ test('version mismatch wins', () => {
         {kind: 'version-mismatch'});
 });
 
+test('loading until the first catalog or error', () => {
+    eq(buildPanelModel(null, new Map(), 'controls', {loading: true, serviceDown: false, versionMismatch: false}),
+        {kind: 'loading'});
+    eq(buildPanelModel(null, new Map(), 'controls', {loading: true, serviceDown: false, versionMismatch: true}),
+        {kind: 'version-mismatch'});
+    eq(buildPanelModel(null, new Map(), 'controls', {loading: false, serviceDown: true, versionMismatch: false}).kind,
+        'service-down');
+});
+
 test('service down or no catalog', () => {
     eq(buildPanelModel(catalog, new Map(), 'controls', {serviceDown: true, versionMismatch: false}).kind,
         'service-down');

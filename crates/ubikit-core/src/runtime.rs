@@ -51,6 +51,10 @@ pub enum RuntimeError {
     NotImplemented(String),
     #[error("feature is not running: {0}")]
     NotRunning(String),
+    #[error("unknown action: {0}")]
+    UnknownAction(String),
+    #[error("unknown preset: {0}")]
+    UnknownPreset(String),
     #[error("{0}")]
     InvalidArgs(String),
     #[error("{0}")]
@@ -251,8 +255,7 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
     }
 
     pub async fn apply_preset(&mut self, id: &str) -> Result<Vec<Event>, RuntimeError> {
-        let preset = presets::find(id)
-            .ok_or_else(|| RuntimeError::InvalidArgs(format!("unknown preset: {id}")))?;
+        let preset = presets::find(id).ok_or_else(|| RuntimeError::UnknownPreset(id.into()))?;
         let list: Vec<String> = preset
             .features
             .iter()
@@ -326,9 +329,7 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
             .invoke(&ctx, action, args)
             .await
             .map_err(|e| match e {
-                InvokeError::UnknownAction(a) => {
-                    RuntimeError::InvalidArgs(format!("unknown action: {a}"))
-                }
+                InvokeError::UnknownAction(a) => RuntimeError::UnknownAction(a),
                 InvokeError::InvalidArgs(m) => RuntimeError::InvalidArgs(m),
                 InvokeError::Failed(m) => RuntimeError::Failed(m),
             })?;
@@ -600,7 +601,7 @@ mod tests {
         );
         assert_eq!(
             block_on(rt.invoke("keep_awake", "dance", json!({}))),
-            Err(RuntimeError::InvalidArgs("unknown action: dance".into()))
+            Err(RuntimeError::UnknownAction("dance".into()))
         );
         assert_eq!(
             block_on(rt.invoke("keep_awake", "fail", json!({}))),
@@ -626,7 +627,7 @@ mod tests {
         assert_eq!(status(&rt, "keep_awake"), "stopped");
         assert_eq!(
             block_on(rt.apply_preset("nope")),
-            Err(RuntimeError::InvalidArgs("unknown preset: nope".into()))
+            Err(RuntimeError::UnknownPreset("nope".into()))
         );
     }
 

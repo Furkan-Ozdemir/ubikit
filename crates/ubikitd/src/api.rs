@@ -10,6 +10,7 @@ use ubikit_core::settings::KeyType;
 use ubikit_core::transfer::ImportError;
 
 use crate::app::{Call, Msg, Reply};
+use crate::i18n::fill;
 use crate::launcher;
 
 pub const BUS_NAME: &str = "io.github.furkan.Ubikit1";
@@ -28,20 +29,6 @@ pub enum ApiError {
     InvalidArgs(String),
     InvalidImport(String),
     Failed(String),
-}
-
-/// Replaces each `{}` in a translated template with the next argument. One
-/// pass over the template, so an argument that contains `{}` is left alone.
-fn fill(template: &str, args: &[&str]) -> String {
-    let mut args = args.iter();
-    let mut out = String::new();
-    for (i, part) in template.split("{}").enumerate() {
-        if i > 0 {
-            out.push_str(args.next().copied().unwrap_or("{}"));
-        }
-        out.push_str(part);
-    }
-    out
 }
 
 fn key_type_description(kind: KeyType) -> String {
@@ -68,6 +55,12 @@ fn import_message(e: &ImportError) -> String {
 }
 
 /// The text users see for a runtime error.
+/// Actions starting with `_` are sent by the service to itself (timers,
+/// audio events) and are never accepted from D-Bus.
+fn is_internal_action(action: &str) -> bool {
+    action.starts_with('_')
+}
+
 fn runtime_message(e: &RuntimeError) -> String {
     match e {
         RuntimeError::UnknownFeature(id) => fill(&gettext("Unknown feature: {}"), &[id]),
@@ -75,8 +68,15 @@ fn runtime_message(e: &RuntimeError) -> String {
             fill(&gettext("This feature is not available yet: {}"), &[id])
         }
         RuntimeError::NotRunning(id) => fill(&gettext("This feature is not turned on: {}"), &[id]),
+        RuntimeError::UnknownAction(action) => fill(&gettext("Unknown action: {}"), &[action]),
+        RuntimeError::UnknownPreset(id) => fill(&gettext("Unknown preset: {}"), &[id]),
         RuntimeError::InvalidImport(e) => import_message(e),
-        _ => e.to_string(),
+        RuntimeError::Settings(e) => fill(
+            &gettext("Could not save the setting: {}"),
+            &[&e.to_string()],
+        ),
+        // Features translate these where they create them.
+        RuntimeError::InvalidArgs(m) | RuntimeError::Failed(m) => m.clone(),
     }
 }
 
@@ -87,7 +87,9 @@ impl From<RuntimeError> for ApiError {
             RuntimeError::UnknownFeature(_) => ApiError::UnknownFeature(message),
             RuntimeError::NotImplemented(_) => ApiError::NotImplemented(message),
             RuntimeError::NotRunning(_) => ApiError::NotRunning(message),
-            RuntimeError::InvalidArgs(_) => ApiError::InvalidArgs(message),
+            RuntimeError::UnknownAction(_)
+            | RuntimeError::UnknownPreset(_)
+            | RuntimeError::InvalidArgs(_) => ApiError::InvalidArgs(message),
             RuntimeError::InvalidImport(_) => ApiError::InvalidImport(message),
             RuntimeError::Failed(_) | RuntimeError::Settings(_) => ApiError::Failed(message),
         }
@@ -143,11 +145,21 @@ impl Api {
         action: String,
         args_json: String,
     ) -> Result<String, ApiError> {
+        if is_internal_action(&action) {
+            return Err(ApiError::InvalidArgs(fill(
+                &gettext("Unknown action: {}"),
+                &[&action],
+            )));
+        }
         let args = if args_json.trim().is_empty() {
             Value::Object(Default::default())
         } else {
-            serde_json::from_str(&args_json)
-                .map_err(|e| ApiError::InvalidArgs(format!("arguments are not valid JSON: {e}")))?
+            serde_json::from_str(&args_json).map_err(|e| {
+                ApiError::InvalidArgs(fill(
+                    &gettext("Arguments are not valid JSON: {}"),
+                    &[&e.to_string()],
+                ))
+            })?
         };
         self.call(|reply| Call::Invoke {
             feature,
@@ -190,29 +202,50 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fill_substitutes_in_order_and_once() {
-        assert_eq!(fill("{}: expected {}", &["a", "b"]), "a: expected b");
-        assert_eq!(fill("Unknown: {}", &["{}"]), "Unknown: {}");
-        assert_eq!(fill("no placeholders", &["x"]), "no placeholders");
-        assert_eq!(fill("{} {}", &["only"]), "only {}");
-    }
-
-    #[test]
-    fn runtime_errors_read_naturally() {
+    fn every_runtime_error_has_a_translated_message() {
+        use ubikit_core::settings::SettingsError;
         let msg = |e| runtime_message(&e);
         assert_eq!(
             msg(RuntimeError::UnknownFeature("nope".into())),
             "Unknown feature: nope"
         );
         assert_eq!(
-            msg(RuntimeError::NotImplemented("mixer".into())),
-            "This feature is not available yet: mixer"
+            msg(RuntimeError::NotImplemented("music_block".into())),
+            "This feature is not available yet: music_block"
         );
         assert_eq!(
             msg(RuntimeError::NotRunning("keep_awake".into())),
             "This feature is not turned on: keep_awake"
         );
+        assert_eq!(
+            msg(RuntimeError::UnknownAction("dance".into())),
+            "Unknown action: dance"
+        );
+        assert_eq!(
+            msg(RuntimeError::UnknownPreset("nope".into())),
+            "Unknown preset: nope"
+        );
+        assert_eq!(
+            msg(RuntimeError::InvalidArgs("already translated".into())),
+            "already translated"
+        );
         assert_eq!(msg(RuntimeError::Failed("boom".into())), "boom");
+        assert_eq!(
+            msg(RuntimeError::InvalidImport(ImportError::NotUbikitFile)),
+            "Not a Ubikit settings file"
+        );
+        assert_eq!(
+            msg(RuntimeError::Settings(SettingsError::Backend(
+                "disk full".into()
+            ))),
+            "Could not save the setting: settings backend: disk full"
+        );
+    }
+
+    #[test]
+    fn internal_actions_are_not_callable() {
+        assert!(is_internal_action("_audio"));
+        assert!(!is_internal_action("toggle"));
     }
 
     #[test]

@@ -35,7 +35,7 @@ class UbikitIndicator extends PanelMenu.Button {
         this._activeTab = DEFAULT_TAB;
         this._catalog = null;
         this._states = new Map();
-        this._health = {serviceDown: false, versionMismatch: false};
+        this._health = {loading: true, serviceDown: false, versionMismatch: false};
         this._renderId = 0;
 
         const gicon = Gio.icon_new_for_string(`${extension.path}/icons/ubikit-symbolic.svg`);
@@ -92,6 +92,10 @@ class UbikitIndicator extends PanelMenu.Button {
         this._content.removeAll();
         this._tabItem.visible = model.kind === 'ok';
 
+        if (model.kind === 'loading') {
+            this._addInfo(_('Loading…'));
+            return;
+        }
         if (model.kind === 'service-down') {
             this._addInfo(_('Ubikit service is not running'));
             this._content.addAction(_('Restart service'), () => this._restartService());
