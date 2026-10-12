@@ -10,6 +10,7 @@ schemas:
 
 test: schemas
 	cargo test --workspace
+	UBIKIT_TEST_BUS=1 dbus-run-session -- cargo test -p ubikitd --test dbus_api -- --test-threads=1
 
 lint:
 	cargo fmt --all --check
