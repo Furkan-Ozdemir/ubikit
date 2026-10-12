@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The Features hub: presets and an install switch for every feature.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gettextrs::gettext;
+
+use crate::client::{self, Catalog, FeatureInfo, UbikitProxy};
+use crate::labels;
+
+type Installed = Rc<RefCell<HashMap<String, bool>>>;
+
+pub struct Hub {
+    page: adw::PreferencesPage,
+    rows: HashMap<String, (adw::ActionRow, gtk::Switch)>,
+    /// What the service last reported (or what we just asked for). Switch
+    /// handlers ignore changes that only mirror it.
+    installed: Installed,
+}
+
+impl Hub {
+    pub fn new(
+        catalog: &Catalog,
+        proxy: UbikitProxy<'static>,
+        toast: &adw::ToastOverlay,
+        reload: Rc<dyn Fn()>,
+    ) -> Hub {
+        let page = adw::PreferencesPage::new();
+        page.add(&presets_group(catalog, &proxy, toast));
+        let installed: Installed = Rc::new(RefCell::new(HashMap::new()));
+        let mut rows = HashMap::new();
+        for group in &catalog.groups {
+            let section = adw::PreferencesGroup::builder()
+                .title(glib::markup_escape_text(&group.name).as_str())
+                .build();
+            for feature in catalog.features.iter().filter(|f| f.group == group.id) {
+                let row = adw::ActionRow::builder()
+                    .title(feature.name.as_str())
+                    .subtitle(feature.description.as_str())
+                    .use_markup(false)
+                    .build();
+                if feature.support == "none" {
+                    row.set_sensitive(false);
+                    row.add_suffix(&badge(&gettext("Not available on Ubuntu"), "dim-label"));
+                } else {
+                    row.add_suffix(&badges(feature));
+                    if feature.implemented {
+                        let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
+                        connect_install(&switch, &feature.id, &proxy, toast, &installed, &reload);
+                        row.add_suffix(&switch);
+                        row.set_activatable_widget(Some(&switch));
+                        rows.insert(feature.id.clone(), (row.clone(), switch));
+                    } else {
+                        row.add_suffix(&badge(&labels::phase(feature.phase), "accent"));
+                    }
+                }
+                section.add(&row);
+            }
+            page.add(&section);
+        }
+        let hub = Hub {
+            page,
+            rows,
+            installed,
+        };
+        hub.update(catalog);
+        hub
+    }
+
+    pub fn widget(&self) -> gtk::Widget {
+        self.page.clone().upcast()
+    }
+
+    /// Mirrors installed states and start errors without rebuilding the page,
+    /// so the scroll position survives.
+    pub fn update(&self, catalog: &Catalog) {
+        for feature in &catalog.features {
+            let Some((row, switch)) = self.rows.get(&feature.id) else {
+                continue;
+            };
+            self.installed
+                .borrow_mut()
+                .insert(feature.id.clone(), feature.installed);
+            switch.set_active(feature.installed);
+            match feature.error_message() {
+                Some(message) => row.set_subtitle(&format!("{} — {message}", feature.description)),
+                None => row.set_subtitle(&feature.description),
+            }
+        }
+    }
+}
+
+fn connect_install(
+    switch: &gtk::Switch,
+    id: &str,
+    proxy: &UbikitProxy<'static>,
+    toast: &adw::ToastOverlay,
+    installed: &Installed,
+    reload: &Rc<dyn Fn()>,
+) {
+    let (id, proxy, toast, installed, reload) = (
+        id.to_string(),
+        proxy.clone(),
+        toast.clone(),
+        installed.clone(),
+        reload.clone(),
+    );
+    switch.connect_state_set(move |_, on| {
+        if installed.borrow().get(&id) == Some(&on) {
+            return glib::Propagation::Proceed;
+        }
+        installed.borrow_mut().insert(id.clone(), on);
+        let (id, proxy, toast, reload) = (id.clone(), proxy.clone(), toast.clone(), reload.clone());
+        glib::spawn_future_local(async move {
+            // Success arrives as CatalogChanged; on failure, show why and resync.
+            if let Err(e) = proxy.set_installed(&id, on).await {
+                toast.add_toast(adw::Toast::new(&glib::markup_escape_text(
+                    &client::error_text(&e),
+                )));
+                reload();
+            }
+        });
+        glib::Propagation::Proceed
+    });
+}
+
+fn presets_group(
+    catalog: &Catalog,
+    proxy: &UbikitProxy<'static>,
+    toast: &adw::ToastOverlay,
+) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title(gettext("Presets"))
+        .description(gettext(
+            "A starting point. Applying one installs its features and uninstalls the rest; their settings are kept.",
+        ))
+        .build();
+    for preset in &catalog.presets {
+        let row = adw::ActionRow::builder()
+            .title(preset.name.as_str())
+            .subtitle(preset.description.as_str())
+            .use_markup(false)
+            .build();
+        let apply = gtk::Button::builder()
+            .label(gettext("Apply"))
+            .valign(gtk::Align::Center)
+            .build();
+        let (id, proxy, toast) = (preset.id.clone(), proxy.clone(), toast.clone());
+        apply.connect_clicked(move |_| {
+            let (id, proxy, toast) = (id.clone(), proxy.clone(), toast.clone());
+            glib::spawn_future_local(async move {
+                let text = match proxy.apply_preset(&id).await {
+                    Ok(()) => gettext("Preset applied"),
+                    Err(e) => client::error_text(&e),
+                };
+                toast.add_toast(adw::Toast::new(&glib::markup_escape_text(&text)));
+            });
+        });
+        row.add_suffix(&apply);
+        group.add(&row);
+    }
+    group
+}
+
+fn badge(text: &str, class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .css_classes(["caption", class])
+        .valign(gtk::Align::Center)
+        .build()
+}
+
+fn badges(feature: &FeatureInfo) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.set_valign(gtk::Align::Center);
+    row.append(&badge(&labels::energy(&feature.energy), "dim-label"));
+    for permission in &feature.permissions {
+        row.append(&badge(&labels::permission(permission), "warning"));
+    }
+    row
+}

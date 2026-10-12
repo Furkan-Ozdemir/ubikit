@@ -1,0 +1,19 @@
+[package]
+name = "ubikit-settings"
+description = "Ubikit settings and Features hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ubikit-core.workspace = true
+adw.workspace = true
+futures-util.workspace = true
+gettext-rs.workspace = true
+gio.workspace = true
+glib.workspace = true
+gtk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zbus.workspace = true

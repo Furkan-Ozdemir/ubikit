@@ -1,0 +1,50 @@
+[package]
+name = "ubikitd"
+description = "Ubikit: one top bar menu for the utilities you choose"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ubikit-core.workspace = true
+anyhow.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+futures-channel.workspace = true
+gettext-rs.workspace = true
+gio.workspace = true
+glib.workspace = true
+glib-unix.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-journald.workspace = true
+tracing-subscriber.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+futures-executor.workspace = true
+
+[package.metadata.deb]
+name = "ubikit"
+maintainer = "Furkan Ozdemir <ozthefur@gmail.com>"
+copyright = "2026, Furkan Ozdemir"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Ubikit puts the utilities you choose behind one GNOME top bar menu. \
+Phase 0 ships the Features hub and Keep Awake."""
+depends = "$auto, gnome-shell (>= 46)"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/ubikitd", "usr/bin/", "755"],
+    ["target/release/ubikit-settings", "usr/bin/", "755"],
+    ["../../data/io.github.furkan.Ubikit.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
+    ["../../target/deb/io.github.furkan.Ubikit1.service", "usr/share/dbus-1/services/", "644"],
+    ["../../target/deb/ubikitd.service", "usr/lib/systemd/user/", "644"],
+    ["../../target/deb/io.github.furkan.Ubikit.desktop", "usr/share/applications/", "644"],
+    ["../../data/icons/io.github.furkan.Ubikit.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../data/icons/ubikit-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/io.github.furkan.Ubikit-symbolic.svg", "644"],
+    ["../../target/deb/extension/**/*", "usr/share/gnome-shell/extensions/ubikit@furkan.github.io/", "644"],
+    ["../../target/deb/locale/**/*", "usr/share/locale/", "644"],
+]

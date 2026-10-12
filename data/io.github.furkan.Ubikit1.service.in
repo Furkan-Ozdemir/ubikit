@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[D-BUS Service]
+Name=io.github.furkan.Ubikit1
+Exec=@BINDIR@/ubikitd
+SystemdService=ubikitd.service

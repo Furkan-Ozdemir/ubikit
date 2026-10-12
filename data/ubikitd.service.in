@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Ubikit service
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=dbus
+BusName=io.github.furkan.Ubikit1
+ExecStart=@BINDIR@/ubikitd
+# "always": a clean SIGTERM exit (systemctl kill) must also bring it back.
+Restart=always
+RestartSec=1

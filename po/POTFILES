@@ -1,0 +1,14 @@
+crates/ubikit-core/src/catalog.rs
+crates/ubikit-core/src/presets.rs
+crates/ubikitd/src/api.rs
+crates/ubikitd/src/features/keep_awake.rs
+crates/ubikitd/src/features/gnome.rs
+crates/ubikit-settings/src/client.rs
+crates/ubikit-settings/src/general.rs
+crates/ubikit-settings/src/hub.rs
+crates/ubikit-settings/src/keep_awake.rs
+crates/ubikit-settings/src/labels.rs
+crates/ubikit-settings/src/window.rs
+crates/ubikit-settings/src/wizard.rs
+extension/ubikit@furkan.github.io/panel/indicator.js
+data/io.github.furkan.Ubikit.desktop.in

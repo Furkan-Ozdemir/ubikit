@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! D-Bus client for ubikitd and the catalog it returns.
+
+use gettextrs::gettext;
+use serde::Deserialize;
+use serde_json::Value;
+
+pub const API_VERSION: u32 = 1;
+
+#[zbus::proxy(
+    interface = "io.github.furkan.Ubikit1",
+    default_service = "io.github.furkan.Ubikit1",
+    default_path = "/io/github/furkan/Ubikit"
+)]
+pub trait Ubikit {
+    fn get_catalog(&self) -> zbus::Result<String>;
+    fn set_installed(&self, id: &str, installed: bool) -> zbus::Result<()>;
+    fn apply_preset(&self, preset: &str) -> zbus::Result<()>;
+    fn export_settings(&self) -> zbus::Result<String>;
+    fn import_settings(&self, json: &str) -> zbus::Result<String>;
+    #[zbus(signal)]
+    fn catalog_changed(&self) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn api_version(&self) -> zbus::Result<u32>;
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Catalog {
+    pub groups: Vec<GroupInfo>,
+    pub presets: Vec<PresetInfo>,
+    pub features: Vec<FeatureInfo>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct GroupInfo {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct PresetInfo {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub features: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct FeatureInfo {
+    pub id: String,
+    pub group: String,
+    pub energy: String,
+    pub permissions: Vec<String>,
+    pub support: String,
+    pub phase: u8,
+    pub implemented: bool,
+    pub name: String,
+    pub description: String,
+    pub installed: bool,
+    pub state: Value,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ImportReport {
+    pub applied: usize,
+    pub skipped: Vec<String>,
+}
+
+impl Catalog {
+    pub fn parse(text: &str) -> Result<Catalog, String> {
+        serde_json::from_str(text).map_err(|e| {
+            format!(
+                "{}: {e}",
+                gettext("Unexpected reply from the Ubikit service")
+            )
+        })
+    }
+
+    /// Installed, implemented features that have their own settings page.
+    pub fn pages(&self) -> impl Iterator<Item = &FeatureInfo> {
+        self.features
+            .iter()
+            .filter(|f| f.installed && f.implemented && has_page(&f.id))
+    }
+
+    /// Permissions the preset's implemented features need, catalog order, no repeats.
+    pub fn preset_permissions(&self, preset: &str) -> Vec<String> {
+        let Some(preset) = self.presets.iter().find(|p| p.id == preset) else {
+            return Vec::new();
+        };
+        let mut out: Vec<String> = Vec::new();
+        for feature in self
+            .features
+            .iter()
+            .filter(|f| f.implemented && preset.features.contains(&f.id))
+        {
+            for permission in &feature.permissions {
+                if !out.contains(permission) {
+                    out.push(permission.clone());
+                }
+            }
+        }
+        out
+    }
+}
+
+impl FeatureInfo {
+    /// The start error the service reported, if any.
+    pub fn error_message(&self) -> Option<&str> {
+        (self.state["status"] == "error")
+            .then(|| self.state["message"].as_str().unwrap_or_default())
+    }
+}
+
+/// Features with a page in this app.
+pub fn has_page(id: &str) -> bool {
+    matches!(id, "keep_awake")
+}
+
+/// Connects to ubikitd (D-Bus activating it) and checks the API version.
+pub async fn connect() -> Result<UbikitProxy<'static>, String> {
+    let unreachable =
+        |e: &dyn std::fmt::Display| format!("{}: {e}", gettext("Cannot reach the Ubikit service"));
+    let conn = zbus::Connection::session()
+        .await
+        .map_err(|e| unreachable(&e))?;
+    let proxy = UbikitProxy::new(&conn).await.map_err(|e| unreachable(&e))?;
+    match proxy.api_version().await {
+        Ok(API_VERSION) => Ok(proxy),
+        Ok(other) => Err(gettext(
+            "The Ubikit service uses API version {}, but this app needs version {}.",
+        )
+        .replacen("{}", &other.to_string(), 1)
+        .replacen("{}", &API_VERSION.to_string(), 1)),
+        Err(e) => Err(unreachable(&error_text(&e))),
+    }
+}
+
+pub async fn load_catalog(proxy: &UbikitProxy<'_>) -> Result<Catalog, String> {
+    let text = proxy.get_catalog().await.map_err(|e| error_text(&e))?;
+    Catalog::parse(&text)
+}
+
+/// The service's own message for D-Bus errors, without the error name.
+pub fn error_text(e: &zbus::Error) -> String {
+    match e {
+        zbus::Error::MethodError(_, Some(message), _) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use ubikit_core::runtime::Runtime;
+    use ubikit_core::settings::MemoryBackend;
+
+    /// The exact JSON ubikitd sends, built by the core itself.
+    fn core_catalog() -> Value {
+        Runtime::new(MemoryBackend::with_defaults(), Vec::new())
+            .catalog_json(&|s: &str| s.to_string())
+    }
+
+    fn edit(id: &str, change: impl Fn(&mut Value)) -> Catalog {
+        let mut v = core_catalog();
+        for f in v["features"].as_array_mut().unwrap() {
+            if f["id"] == id {
+                change(f);
+            }
+        }
+        Catalog::parse(&v.to_string()).unwrap()
+    }
+
+    #[test]
+    fn parses_the_core_catalog() {
+        let c = Catalog::parse(&core_catalog().to_string()).unwrap();
+        assert_eq!(c.groups.len(), 8);
+        assert_eq!(c.presets.len(), 3);
+        assert_eq!(c.features.len(), ubikit_core::catalog::CATALOG.len());
+        assert_eq!(c.pages().count(), 0);
+        assert!(Catalog::parse("[]").is_err());
+    }
+
+    #[test]
+    fn pages_need_install_implementation_and_a_page() {
+        let c = edit("keep_awake", |f| {
+            f["installed"] = json!(true);
+            f["implemented"] = json!(true);
+        });
+        assert_eq!(
+            c.pages().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+            ["keep_awake"]
+        );
+        let c = edit("keep_awake", |f| f["installed"] = json!(true));
+        assert_eq!(c.pages().count(), 0);
+        assert!(has_page("keep_awake"));
+        assert!(!has_page("mixer"));
+    }
+
+    #[test]
+    fn error_message_only_in_error_state() {
+        let c = edit("keep_awake", |f| {
+            f["state"] = json!({"status": "error", "message": "boom"})
+        });
+        let ka = c.features.iter().find(|f| f.id == "keep_awake").unwrap();
+        assert_eq!(ka.error_message(), Some("boom"));
+        let mixer = c.features.iter().find(|f| f.id == "mixer").unwrap();
+        assert_eq!(mixer.error_message(), None);
+    }
+
+    #[test]
+    fn preset_permissions_come_from_implemented_features() {
+        let mut v = core_catalog();
+        for f in v["features"].as_array_mut().unwrap() {
+            if f["id"] == "keep_awake" {
+                f["implemented"] = json!(true);
+                f["permissions"] = json!(["polkit", "camera", "polkit"]);
+            }
+            if f["id"] == "mixer" {
+                f["permissions"] = json!(["i2c"]);
+            }
+        }
+        let c = Catalog::parse(&v.to_string()).unwrap();
+        assert_eq!(c.preset_permissions("essential"), ["polkit", "camera"]);
+        assert!(c.preset_permissions("battery").is_empty());
+        assert!(c.preset_permissions("nope").is_empty());
+    }
+}

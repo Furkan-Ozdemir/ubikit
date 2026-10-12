@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall deb nested-shell
+
+build:
+	cargo build --release
+
+schemas:
+	mkdir -p target/schemas
+	glib-compile-schemas --strict --targetdir=target/schemas data
+
+test: schemas
+	cargo test --workspace
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api -- --test-threads=1'
+
+node_modules: package.json
+	npm install
+	touch node_modules
+
+lint: node_modules
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets -- -D warnings
+	npx --no-install eslint extension tests/extension
+
+test-extension:
+	gjs -m tests/extension/run.js
+
+check: lint test test-extension check-po
+
+RUST_I18N := $(filter %.rs,$(shell cat po/POTFILES))
+JS_I18N := $(filter %.js,$(shell cat po/POTFILES))
+DESKTOP_I18N := $(filter %.desktop.in,$(shell cat po/POTFILES))
+LINGUAS := $(shell cat po/LINGUAS)
+
+# Ubuntu 24.04 ships gettext 0.21 without a Rust parser; the C lexer reads
+# our simple string literals correctly but warns about every Rust lifetime
+# or char literal ("unterminated character constant"). Only that benign
+# warning is filtered; xgettext's exit status is kept, and
+# po/check-extraction.sh guards against silently dropped msgids.
+pot:
+	err="$$(mktemp)"; \
+	xgettext --from-code=UTF-8 --package-name=ubikit --language=C \
+		--keyword=gettext --keyword=n_ -o po/ubikit.pot $(RUST_I18N) 2>"$$err"; \
+	status=$$?; \
+	grep -v 'warning: unterminated character constant' "$$err" >&2 || true; \
+	rm -f "$$err"; \
+	exit $$status
+	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot $(JS_I18N)
+	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot $(DESKTOP_I18N)
+
+locale:
+	for lang in $(LINGUAS); do \
+		mkdir -p target/locale/$$lang/LC_MESSAGES && \
+		msgfmt --check -o target/locale/$$lang/LC_MESSAGES/ubikit.mo po/$$lang.po || exit 1; \
+	done
+	msgfmt --desktop --template=data/io.github.furkan.Ubikit.desktop.in -d po \
+		-o target/locale/io.github.furkan.Ubikit.desktop.in
+
+check-po: pot
+	po/check-extraction.sh
+	for lang in $(LINGUAS); do \
+		msgmerge --quiet --update --backup=none po/$$lang.po po/ubikit.pot || exit 1; \
+		stats="$$(LC_ALL=C msgfmt --check --statistics -o /dev/null po/$$lang.po 2>&1)"; \
+		echo "$$lang: $$stats"; \
+		case "$$stats" in *untranslated*|*fuzzy*) echo "po/$$lang.po is incomplete" >&2; exit 1;; esac; \
+	done
+
+install: build locale
+	./packaging/install.sh
+
+uninstall:
+	./packaging/uninstall.sh
+
+deb: build locale
+	./packaging/deb-assets.sh
+	cargo deb -p ubikitd --no-build
+
+nested-shell:
+	MUTTER_DEBUG_DUMMY_MODE_SPECS=1280x800 dbus-run-session -- sh -c \
+		'echo "Nested session bus: $$DBUS_SESSION_BUS_ADDRESS"; exec gnome-shell --nested --wayland'
