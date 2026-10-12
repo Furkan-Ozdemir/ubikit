@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall nested-shell
+.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall deb nested-shell
 
 build:
 	cargo build --release
@@ -69,6 +69,10 @@ install: build locale
 
 uninstall:
 	./packaging/uninstall.sh
+
+deb: build locale
+	./packaging/deb-assets.sh
+	cargo deb -p ubikitd --no-build
 
 nested-shell:
 	MUTTER_DEBUG_DUMMY_MODE_SPECS=1280x800 dbus-run-session -- sh -c \
