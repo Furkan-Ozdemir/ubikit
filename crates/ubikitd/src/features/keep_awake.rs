@@ -17,6 +17,10 @@ pub const ID: &str = "keep_awake";
 /// org.gnome.SessionManager.Inhibit flags.
 pub const FLAG_SUSPEND: u32 = 4;
 pub const FLAG_IDLE: u32 = 8;
+/// Longest timed activation: one day. The timer takes milliseconds in a u32
+/// (about 49 days), so larger values would expire early.
+const MAX_MINUTES: u64 = 24 * 60;
+const MAX_SECONDS: u64 = 24 * 60 * 60;
 const REASON: &str = n_("Keep Awake is on");
 
 #[async_trait(?Send)]
@@ -80,15 +84,23 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
     /// Seconds to stay awake, `None` for "until turned off". `seconds` wins
     /// over `minutes`; without either, the default-duration setting applies.
     fn duration(ctx: &FeatureCtx<'_>, args: &Value) -> Result<Option<u64>, InvokeError> {
-        let read = |name: &str| -> Result<Option<u64>, InvokeError> {
+        let read = |name: &str, limit: u64| -> Result<Option<u64>, InvokeError> {
             match args.get(name) {
                 None | Some(Value::Null) => Ok(None),
-                Some(v) => v.as_u64().map(Some).ok_or_else(|| {
-                    InvokeError::InvalidArgs(format!("{name} must be a non-negative integer"))
-                }),
+                Some(v) => {
+                    let n = v.as_u64().ok_or_else(|| {
+                        InvokeError::InvalidArgs(format!("{name} must be a non-negative integer"))
+                    })?;
+                    if n > limit {
+                        return Err(InvokeError::InvalidArgs(format!(
+                            "{name} must be at most {limit}"
+                        )));
+                    }
+                    Ok(Some(n))
+                }
             }
         };
-        let seconds = match (read("seconds")?, read("minutes")?) {
+        let seconds = match (read("seconds", MAX_SECONDS)?, read("minutes", MAX_MINUTES)?) {
             (Some(s), _) => s,
             (None, Some(m)) => m.saturating_mul(60),
             (None, None) => {
@@ -322,6 +334,22 @@ mod tests {
         set(&mut b, KEEP_AWAKE_DURATION, SettingValue::U32(30));
         block_on(ka.invoke(&ctx(&b), "toggle", json!({}))).unwrap();
         assert_eq!(timers.borrow().last(), Some(&(1800, 3)));
+    }
+
+    #[test]
+    fn durations_are_bounded_to_one_day() {
+        let (mut ka, _calls, timers, b) = setup();
+        for (arg, limit, secs) in [("minutes", 1440, 86_400), ("seconds", 86_400, 86_400)] {
+            block_on(ka.invoke(&ctx(&b), "activate", json!({ arg: limit }))).unwrap();
+            assert_eq!(timers.borrow().last().map(|t| t.0), Some(secs));
+            let err = block_on(ka.invoke(&ctx(&b), "activate", json!({ arg: limit + 1 })));
+            match err {
+                Err(InvokeError::InvalidArgs(msg)) => {
+                    assert!(msg.contains(&limit.to_string()), "{msg}")
+                }
+                other => panic!("expected InvalidArgs for {arg}, got {other:?}"),
+            }
+        }
     }
 
     #[test]
