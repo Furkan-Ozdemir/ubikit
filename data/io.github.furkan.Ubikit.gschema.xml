@@ -15,6 +15,11 @@
       <default>''</default>
       <summary>Last applied preset</summary>
     </key>
+    <key name="preset-offered" type="as">
+      <default>[]</default>
+      <summary>Features already offered from the last preset</summary>
+      <description>Features of the last applied preset that were installed or offered once. Written by ubikitd (ApplyPreset) and ubikit-settings (offer row).</description>
+    </key>
   </schema>
   <schema id="io.github.furkan.Ubikit.keep-awake" path="/io/github/furkan/Ubikit/features/keep-awake/">
     <key name="enabled" type="b">
@@ -34,6 +39,114 @@
     <key name="prevent-suspend" type="b">
       <default>true</default>
       <summary>Prevent automatic suspend</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.mixer" path="/io/github/furkan/Ubikit/features/mixer/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Volume Mixer is on</summary>
+    </key>
+    <key name="app-volumes" type="s">
+      <default>'{}'</default>
+      <summary>Per-app volume</summary>
+      <description>JSON object: app key → linear gain 0–2. 1 (100%) is never stored.</description>
+    </key>
+    <key name="app-outputs" type="s">
+      <default>'{}'</default>
+      <summary>Per-app output</summary>
+      <description>JSON object: app key → sink name.</description>
+    </key>
+    <key name="hide-inactive-apps" type="b">
+      <default>false</default>
+      <summary>Hide inactive apps</summary>
+    </key>
+    <key name="hidden-apps" type="s">
+      <default>'{}'</default>
+      <summary>Apps hidden from the list</summary>
+      <description>JSON object: app key → display name.</description>
+    </key>
+    <key name="arrangement" type="s">
+      <default>'{}'</default>
+      <summary>App order and pins</summary>
+      <description>JSON object {"order": [keys], "pinned": [keys]}.</description>
+    </key>
+    <key name="lower-volume-on-headphones-disconnect" type="b">
+      <default>false</default>
+      <summary>Lower volume when headphones disconnect</summary>
+    </key>
+    <key name="headphones-disconnect-volume-percent" type="u">
+      <range min="10" max="100"/>
+      <default>25</default>
+      <summary>Volume after headphones disconnect</summary>
+    </key>
+    <key name="preferred-input" type="s">
+      <default>''</default>
+      <summary>Preferred microphone</summary>
+      <description>Source name; empty follows the system default.</description>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.sound-output-switcher" path="/io/github/furkan/Ubikit/features/sound-output-switcher/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Output Switcher is on</summary>
+    </key>
+    <key name="shortcut-enabled" type="b">
+      <default>false</default>
+      <summary>Switch outputs with shortcut</summary>
+    </key>
+    <key name="ubikit-output-switcher-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Alt&gt;&lt;Super&gt;s']</default>
+      <summary>Output switcher shortcut</summary>
+    </key>
+    <key name="devices" type="as">
+      <default>[]</default>
+      <summary>Outputs in cycle</summary>
+      <description>Sink names, in cycle order.</description>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.audio-priority" path="/io/github/furkan/Ubikit/features/audio-priority/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Audio Device Priority is on</summary>
+    </key>
+    <key name="output-enabled" type="b">
+      <default>true</default>
+      <summary>Switch to the highest-priority output automatically</summary>
+    </key>
+    <key name="input-enabled" type="b">
+      <default>true</default>
+      <summary>Switch to the highest-priority microphone automatically</summary>
+    </key>
+    <key name="output-devices" type="as">
+      <default>[]</default>
+      <summary>Output priority list</summary>
+    </key>
+    <key name="input-devices" type="as">
+      <default>[]</default>
+      <summary>Microphone priority list</summary>
+    </key>
+    <key name="device-names" type="s">
+      <default>'{}'</default>
+      <summary>Last known device names</summary>
+      <description>JSON object: device name → description.</description>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.mic-mute" path="/io/github/furkan/Ubikit/features/mic-mute/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Mute Microphone is on</summary>
+    </key>
+    <key name="shortcut-enabled" type="b">
+      <default>false</default>
+      <summary>Global shortcut</summary>
+    </key>
+    <key name="ubikit-mic-mute-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Alt&gt;&lt;Super&gt;m']</default>
+      <summary>Microphone mute shortcut</summary>
+    </key>
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show in the top bar while muted</summary>
     </key>
   </schema>
 </schemalist>

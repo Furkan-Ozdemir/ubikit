@@ -294,7 +294,10 @@ mod tests {
     }
 
     fn ctx(b: &MemoryBackend) -> FeatureCtx<'_> {
-        FeatureCtx { settings: b }
+        FeatureCtx {
+            settings: b,
+            writes: Box::leak(Box::default()),
+        }
     }
 
     fn set(b: &mut MemoryBackend, key: &str, value: SettingValue) {

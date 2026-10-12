@@ -51,6 +51,7 @@ fn import_message(e: &ImportError) -> String {
             &[name, &key_type_description(*expected)],
         ),
         ImportError::OutOfRange(name) => fill(&gettext("{}: value out of range"), &[name]),
+        ImportError::InvalidValue(name) => fill(&gettext("{}: invalid value"), &[name]),
     }
 }
 
@@ -260,6 +261,10 @@ mod tests {
         assert_eq!(
             import_message(&ImportError::OutOfRange("s/k".into())),
             "s/k: value out of range"
+        );
+        assert_eq!(
+            import_message(&ImportError::InvalidValue("s/k".into())),
+            "s/k: invalid value"
         );
         assert_eq!(
             import_message(&ImportError::NotJson("eof".into())),

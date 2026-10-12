@@ -229,7 +229,7 @@ fn export_import_round_trip() {
     let mut edited = exported.clone();
     edited["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"] = json!(90);
     let report = parse(p.import_settings(&edited.to_string()).unwrap());
-    assert_eq!(report["applied"], 7);
+    assert_eq!(report["applied"], 31);
     assert_eq!(report["skipped"], json!([]));
 
     let again = parse(p.export_settings().unwrap());
