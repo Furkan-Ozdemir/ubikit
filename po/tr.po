@@ -97,7 +97,7 @@ msgstr "Kapatınca Çık"
 
 #: crates/ubikit-core/src/catalog.rs:268
 msgid "Quit selected apps when their last window closes."
-msgstr "Seçili uygulamalardan, son pencereleri kapandığında çıkın."
+msgstr "Son pencereleri kapandığında seçili uygulamalardan çıkın."
 
 #: crates/ubikit-core/src/catalog.rs:279
 msgid "Fixed Workspace Order"
@@ -705,7 +705,7 @@ msgstr "Uyanık Tut açık"
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
-msgstr "Engellenecek bir şey yok: Uyanık Tut ayarlarından ekran ya da askıya alma engellemeyi açın."
+msgstr "Engellenecek bir şey yok: Uyanık Tut ayarlarında ekranın kararmasını veya askıya almayı engellemeyi açın."
 
 #: crates/ubikitd/src/features/gnome.rs:55
 msgid "GNOME did not accept the request"
@@ -805,7 +805,7 @@ msgstr "Ön ayarlar"
 msgid ""
 "A starting point. Applying one installs its features and uninstalls the "
 "rest; their settings are kept."
-msgstr "Bir başlangıç noktası. Bir ön ayarı uygulamak onun özelliklerini kurar, diğerlerini kaldırır; ayarlar korunur."
+msgstr "Bir başlangıç noktası. Bir ön ayarı uygulamak onun özelliklerini kurar, diğer özellikleri kaldırır; ayarlar korunur."
 
 #: crates/ubikit-settings/src/hub.rs:148
 msgid "Apply"
@@ -941,7 +941,7 @@ msgstr "Hoş geldiniz"
 
 #: crates/ubikit-settings/src/wizard.rs:172
 msgid "Get Started"
-msgstr "Başlayın"
+msgstr "Başla"
 
 #: crates/ubikit-settings/src/wizard.rs:195
 msgid "I'll Choose Myself"
@@ -988,7 +988,7 @@ msgstr "Hazırsınız"
 msgid ""
 "Ubikit lives in the top bar. Open its menu to use your features, or open "
 "Ubikit Settings to install more."
-msgstr "Ubikit üst çubukta yaşar. Özelliklerinizi kullanmak için menüsünü açın ya da daha fazlasını kurmak için Ubikit Ayarları'nı açın."
+msgstr "Ubikit üst çubukta durur. Özelliklerinizi kullanmak için menüsünü açın ya da daha fazlasını kurmak için Ubikit Ayarları'nı açın."
 
 #: crates/ubikit-settings/src/wizard.rs:317
 msgid "Finish"

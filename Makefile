@@ -32,10 +32,18 @@ DESKTOP_I18N := $(filter %.desktop.in,$(shell cat po/POTFILES))
 LINGUAS := $(shell cat po/LINGUAS)
 
 # Ubuntu 24.04 ships gettext 0.21 without a Rust parser; the C lexer reads
-# our simple string literals correctly.
+# our simple string literals correctly but warns about every Rust lifetime
+# or char literal ("unterminated character constant"). Only that benign
+# warning is filtered; xgettext's exit status is kept, and
+# po/check-extraction.sh guards against silently dropped msgids.
 pot:
+	err="$$(mktemp)"; \
 	xgettext --from-code=UTF-8 --package-name=ubikit --language=C \
-		--keyword=gettext --keyword=n_ -o po/ubikit.pot $(RUST_I18N)
+		--keyword=gettext --keyword=n_ -o po/ubikit.pot $(RUST_I18N) 2>"$$err"; \
+	status=$$?; \
+	grep -v 'warning: unterminated character constant' "$$err" >&2 || true; \
+	rm -f "$$err"; \
+	exit $$status
 	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot $(JS_I18N)
 	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot $(DESKTOP_I18N)
 
@@ -48,6 +56,7 @@ locale:
 		-o target/locale/io.github.furkan.Ubikit.desktop.in
 
 check-po: pot
+	po/check-extraction.sh
 	for lang in $(LINGUAS); do \
 		msgmerge --quiet --update --backup=none po/$$lang.po po/ubikit.pot || exit 1; \
 		stats="$$(LC_ALL=C msgfmt --check --statistics -o /dev/null po/$$lang.po 2>&1)"; \
