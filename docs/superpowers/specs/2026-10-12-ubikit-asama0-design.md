@@ -35,7 +35,7 @@ Hibrit yapı: GNOME Shell eklentisi + Rust servis + ayrı Rust ayarlar uygulamas
 └───────────────┬──────────────────────────────────┬───────────────┘
                 │ D-Bus (session)                  │ GSettings (okur)
 ┌───────────────▼──────────────┐   ┌───────────────▼───────────────┐
-│ ubikitd (Rust, tokio + zbus) │   │ ubikit-settings (Rust, GTK4/   │
+│ ubikitd (Rust, glib + zbus)  │   │ ubikit-settings (Rust, GTK4/   │
 │  • katalog, runtime          │◄──┤ libadwaita 1.5)                │
 │  • daemon tarafı özellikler  │   │  • Ayarlar, Özellik Merkezi,   │
 │  • GSettings yazar/dinler    │   │    ilk kurulum sihirbazı       │
@@ -50,6 +50,9 @@ Gerekçeler:
 - **Rust**: sürekli açık servis için düşük bellek (~10 MB), Aşama 4'teki evdev/uinput giriş yolunda
   düşük gecikme, uzun soluklu projede tip güvenliği, tek ikili dağıtım.
 - **Ayarlar ayrı ikili**: pencere kapalıyken GTK belleğe yüklenmez; servis hafif kalır.
+- **Servis GLib ana döngüsünde çalışır** (tokio yok): GSettings değişiklik bildirimleri zaten GLib
+  döngüsü ister; zbus (`async-io`) çalıştırıcıdan bağımsızdır. D-Bus çağrıları zbus'ın iç
+  iş parçacığında alınır, kanal üzerinden ana iş parçacığındaki runtime'a iletilir.
 - GNOME Shell eklentileri yalnızca GJS ile yazılabildiği için eklenti JavaScript'tir.
 
 ## 3. Yol haritası
@@ -130,12 +133,12 @@ ubikit/
 ├─ crates/
 │  ├─ ubikit-core/                  saf Rust, UI ve D-Bus bağımsız
 │  │  └─ src/{catalog,presets,runtime,settings,export}.rs
-│  ├─ ubikitd/                      servis: tokio + zbus + tracing(journald)
-│  │  └─ src/{main,dbus,settings_gio}.rs, src/features/keep_awake.rs
+│  ├─ ubikitd/                      servis: glib ana döngüsü + zbus (async-io) + tracing(journald)
+│  │  └─ src/{main,app,api,gio_backend,launcher,logging,i18n}.rs, src/features/keep_awake.rs
 │  └─ ubikit-settings/              gtk4-rs + libadwaita-rs (feature v1_5)
 │     └─ src/{main,hub,wizard,pages/keep_awake}.rs
 ├─ extension/ubikit@furkan.github.io/
-│  ├─ metadata.json  extension.js  prefs.js (ubikit-settings'i açar)
+│  ├─ metadata.json  extension.js  stylesheet.css
 │  ├─ panel/{indicator,tabs,model}.js
 │  └─ dbus/client.js
 ├─ data/
@@ -196,7 +199,8 @@ Bus adı / arayüz `io.github.furkan.Ubikit1`, nesne `/io/github/furkan/Ubikit`.
 
 ```
 Methods
-  GetCatalog()                              → s   JSON dizi: katalog girdileri + installed, enabled, status
+  GetCatalog()                              → s   JSON nesne: { groups, presets, features } — features:
+                                                  katalog girdileri + installed, enabled, state
   SetInstalled(s id, b installed)                 bilinmeyen/uygulanmamış id → D-Bus hatası
   ApplyPreset(s preset)
   Invoke(s feature, s action, s args_json)  → s   özellik kurulu+çalışır değilse → hata
@@ -211,7 +215,7 @@ Properties
   ApiVersion  u  (=1)
 ```
 
-Hata adları `io.github.furkan.Ubikit1.Error.{UnknownFeature,NotImplemented,NotRunning,InvalidArgs,InvalidImport}`.
+Hata adları `io.github.furkan.Ubikit1.Error.{UnknownFeature,NotImplemented,NotRunning,InvalidArgs,InvalidImport,Failed}`.
 
 Ortak durum JSON'u: `{ "status": "stopped" | "running" | "error", "message"?: string, ... }` +
 özelliğe özgü alanlar. Keep Awake: `{ "active": bool, "until": unix_seconds | null }`.
@@ -219,13 +223,14 @@ Ortak durum JSON'u: `{ "status": "stopped" | "running" | "error", "message"?: st
 ## 8. Çalışma zamanı
 
 ```rust
-#[async_trait]
-pub trait Feature: Send {
-    fn id(&self) -> FeatureId;
-    async fn start(&mut self, ctx: &Ctx) -> anyhow::Result<()>;
+#[async_trait(?Send)]   // her şey ana iş parçacığında
+pub trait Feature {
+    fn id(&self) -> &'static str;
+    async fn start(&mut self, ctx: &FeatureCtx<'_>) -> Result<(), String>;
     async fn stop(&mut self);
-    async fn invoke(&mut self, action: &str, args: serde_json::Value) -> anyhow::Result<serde_json::Value>;
-    fn state(&self) -> serde_json::Value;
+    async fn invoke(&mut self, ctx: &FeatureCtx<'_>, action: &str, args: Value) -> Result<Value, InvokeError>;
+    async fn settings_changed(&mut self, _ctx: &FeatureCtx<'_>) {}
+    fn state(&self) -> serde_json::Map<String, Value>;
 }
 ```
 
@@ -244,7 +249,8 @@ pub trait Feature: Send {
 - Aktifleşince `org.gnome.SessionManager.Inhibit(app_id="io.github.furkan.Ubikit",
   toplevel_xid=0, reason, flags)` çağrılır; flags = `prevent-suspend`→4 (suspend) | `prevent-idle`→8 (idle).
   Dönen cookie saklanır; kapatılınca `Uninhibit(cookie)`.
-- Süreli kullanımda tokio zamanlayıcısı süre dolunca `deactivate` çağırır.
+- Süreli kullanımda GLib zamanlayıcısı süre dolunca `expire {token}` gönderir; eski token'lar yok sayılır.
+- `activate` ayrıca test amaçlı `seconds` argümanı kabul eder (`minutes`'tan önceliklidir).
 - Servis çökerse D-Bus bağlantısı kopar ve GNOME engeli kendiliğinden kaldırır.
 - Inhibit ayarları aktifken değişirse engel yeni bayraklarla yenilenir.
 
@@ -285,7 +291,7 @@ pub trait Feature: Send {
 
 | Durum | Davranış |
 |---|---|
-| Servis yok / çöktü | Panelde hata satırı + yeniden başlat. systemd `Restart=on-failure`, `StartLimitBurst=5`, `StartLimitIntervalSec=60`. |
+| Servis yok / çöktü | Panelde hata satırı + yeniden başlat. systemd `Restart=always`, `RestartSec=1`, `StartLimitBurst=5`, `StartLimitIntervalSec=60` (`on-failure` temiz SIGTERM çıkışında yeniden başlatmaz). |
 | Tek özellik hatası | Yalnızca o özellik `error`; hub + panelde mesaj ve "Tekrar dene". |
 | API sürüm uyuşmazlığı | Panelde uyarı, çağrı yapılmaz. |
 | Bozuk içe aktarma | Hiçbir şey değişmez; hata diyaloğu. |
@@ -306,7 +312,7 @@ Eklenti: `this.initTranslations('ubikit')`. Tek `po/` dizini, `xgettext` ile `ub
 | Katman | Ne | Nasıl |
 |---|---|---|
 | `ubikit-core` | Katalog bütünlüğü (benzersiz ID, geçerli grup/sekme, ön ayarlar yalnızca var olan ID'leri içerir, `implemented ⇒ support ≠ none`), ön ayar uygulama, runtime durum makinesi (kurulu × açık, hata yalıtımı, retry), dışa/içe aktarma gidiş-dönüş + reddetme durumları | `cargo test`, bellek içi `SettingsBackend` |
-| `ubikitd` | `GetCatalog`, `SetInstalled`, `Invoke`, sinyaller, hata adları; Keep Awake'in `Inhibit`/`Uninhibit` çağrıları ve zamanlayıcı | `dbus-run-session` içinde gerçek bus + sahte `org.gnome.SessionManager` (zbus ile test içinde), `GSETTINGS_BACKEND=memory`, tokio sanal zamanı |
+| `ubikitd` | `GetCatalog`, `SetInstalled`, `Invoke`, sinyaller, hata adları; Keep Awake'in `Inhibit`/`Uninhibit` çağrıları ve zamanlayıcı | `dbus-run-session` içinde gerçek bus + sahte `org.gnome.SessionManager` (zbus ile test içinde), `GSETTINGS_BACKEND=memory`, kısa gerçek süre (`seconds` argümanı) |
 | Eklenti | Lint; `panel/model.js` birim testleri | `eslint`, `gjs -m tests/extension/run.js` |
 | Elle kabul | Panel, sihirbaz, Keep Awake | `make nested-shell` → `dbus-run-session gnome-shell --nested --wayland` |
 
