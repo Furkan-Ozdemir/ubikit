@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check
+.PHONY: build test lint check schemas
 
 build:
 	cargo build --release
 
-test:
+schemas:
+	mkdir -p target/schemas
+	glib-compile-schemas --strict --targetdir=target/schemas data
+
+test: schemas
 	cargo test --workspace
 
 lint:

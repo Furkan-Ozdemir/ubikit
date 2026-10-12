@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<schemalist gettext-domain="ubikit">
+  <schema id="io.github.furkan.Ubikit" path="/io/github/furkan/Ubikit/">
+    <key name="installed-features" type="as">
+      <default>[]</default>
+      <summary>Installed features</summary>
+      <description>Feature IDs installed from the Features hub. Written only by ubikitd.</description>
+    </key>
+    <key name="has-onboarded" type="b">
+      <default>false</default>
+      <summary>First-run setup finished</summary>
+    </key>
+    <key name="last-preset" type="s">
+      <default>''</default>
+      <summary>Last applied preset</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.keep-awake" path="/io/github/furkan/Ubikit/features/keep-awake/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Keep Awake is on</summary>
+    </key>
+    <key name="default-duration-minutes" type="u">
+      <range min="0" max="1440"/>
+      <default>0</default>
+      <summary>Default duration in minutes</summary>
+      <description>Used when Keep Awake is turned on from the panel. 0 keeps it on until turned off.</description>
+    </key>
+    <key name="prevent-idle" type="b">
+      <default>true</default>
+      <summary>Prevent screen dimming and locking</summary>
+    </key>
+    <key name="prevent-suspend" type="b">
+      <default>true</default>
+      <summary>Prevent automatic suspend</summary>
+    </key>
+  </schema>
+</schemalist>
