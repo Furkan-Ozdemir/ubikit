@@ -10,7 +10,7 @@ schemas:
 
 test: schemas
 	cargo test --workspace
-	UBIKIT_TEST_BUS=1 dbus-run-session -- cargo test -p ubikitd --test dbus_api -- --test-threads=1
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api -- --test-threads=1'
 
 node_modules: package.json
 	npm install

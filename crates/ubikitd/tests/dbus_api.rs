@@ -60,10 +60,39 @@ impl Drop for Daemon {
     }
 }
 
+/// Why these tests must not run, or `None` on a private bus. The Makefile
+/// exports the address of the bus it created in `UBIKIT_TEST_BUS`; running
+/// against any other session bus (the desktop's) could start or replace the
+/// user's real service.
+fn skip_reason(test_bus: Option<&str>, session_bus: Option<&str>) -> Option<&'static str> {
+    match (test_bus, session_bus) {
+        (None | Some(""), _) => Some("UBIKIT_TEST_BUS is not set; run through `make test`"),
+        (_, None | Some("")) => Some("DBUS_SESSION_BUS_ADDRESS is not set"),
+        (Some(a), Some(b)) if a != b => {
+            Some("UBIKIT_TEST_BUS differs from DBUS_SESSION_BUS_ADDRESS, so this is not the private test bus")
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn only_a_private_bus_is_accepted() {
+    assert!(skip_reason(None, Some("unix:path=/run/user/1000/bus")).is_some());
+    assert!(skip_reason(Some("1"), Some("unix:path=/run/user/1000/bus")).is_some());
+    assert!(skip_reason(Some("unix:abstract=a"), None).is_some());
+    assert!(skip_reason(Some("unix:abstract=a"), Some("unix:abstract=b")).is_some());
+    assert_eq!(
+        skip_reason(Some("unix:abstract=a"), Some("unix:abstract=a")),
+        None
+    );
+}
+
 macro_rules! guard {
     () => {
-        if std::env::var_os("UBIKIT_TEST_BUS").is_none() {
-            eprintln!("skipped: run through `make test`");
+        let test_bus = std::env::var("UBIKIT_TEST_BUS").ok();
+        let session_bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
+        if let Some(reason) = skip_reason(test_bus.as_deref(), session_bus.as_deref()) {
+            eprintln!("skipped: {reason}");
             return;
         }
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -83,7 +112,8 @@ fn start() -> (Daemon, zbus::blocking::Connection) {
         .env("UBIKIT_LOG", "debug")
         .spawn()
         .expect("spawn ubikitd");
-    let daemon = Daemon { child };
+    // Dropping `daemon` kills the child, including on the panics below.
+    let mut daemon = Daemon { child };
     let conn = zbus::blocking::Connection::session().expect("session bus");
     let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -91,6 +121,9 @@ fn start() -> (Daemon, zbus::blocking::Connection) {
         .name_has_owner("io.github.furkan.Ubikit1".try_into().unwrap())
         .unwrap()
     {
+        if let Some(status) = daemon.child.try_wait().expect("poll ubikitd") {
+            panic!("ubikitd exited early with {status}");
+        }
         assert!(
             Instant::now() < deadline,
             "ubikitd did not appear on the bus"
