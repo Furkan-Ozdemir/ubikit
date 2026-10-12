@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every daemon-side feature this build ships.
 
+#[allow(dead_code)]
+pub mod args;
 pub mod gnome;
 pub mod keep_awake;
+#[allow(dead_code)]
+pub mod mixer;
 #[cfg(test)]
 #[allow(dead_code)] // the sound features' tests (Tasks 8-11) use the rest
 pub mod test_support;

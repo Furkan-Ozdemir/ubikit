@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:40+0300\n"
+"POT-Creation-Date: 2026-10-13 01:44+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -776,7 +776,7 @@ msgstr ""
 msgid "Cannot open settings: {}"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:85
+#: crates/ubikitd/src/audio/mod.rs:85 crates/ubikitd/src/features/args.rs:44
 msgid "Not connected to the sound server"
 msgstr ""
 
@@ -790,6 +790,10 @@ msgstr ""
 
 #: crates/ubikitd/src/audio/mod.rs:88
 msgid "The sound server refused: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/args.rs:11
+msgid "Missing or invalid argument: {}"
 msgstr ""
 
 #: crates/ubikitd/src/features/keep_awake.rs:26
@@ -808,6 +812,47 @@ msgstr ""
 msgid ""
 "Nothing to prevent: turn on screen or suspend prevention in Keep Awake "
 "settings."
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:44
+msgid "Could not switch: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:48
+msgid "This app is no longer in the list"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:52
+msgid "This app cannot be customized"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:582
+#: crates/ubikitd/src/features/mixer.rs:716
+msgid "This output is no longer available"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:610
+msgid "Output unavailable"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:625
+msgid "This microphone is no longer available"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:648
+msgid "The level cannot change while the microphone is muted"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:658
+msgid "Microphone unavailable"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:929
+msgid "Cannot connect to the sound server: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/mixer.rs:1025
+msgid "Unknown app"
 msgstr ""
 
 #: crates/ubikitd/src/features/gnome.rs:50

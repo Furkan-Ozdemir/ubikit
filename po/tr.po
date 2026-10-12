@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:40+0300\n"
+"POT-Creation-Date: 2026-10-13 01:43+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -815,7 +815,7 @@ msgstr "Argümanlar geçerli JSON değil: {}"
 msgid "Cannot open settings: {}"
 msgstr "Ayarlar açılamıyor: {}"
 
-#: crates/ubikitd/src/audio/mod.rs:85
+#: crates/ubikitd/src/audio/mod.rs:85 crates/ubikitd/src/features/args.rs:44
 msgid "Not connected to the sound server"
 msgstr "Ses sunucusuna bağlı değil"
 
@@ -830,6 +830,10 @@ msgstr "Böyle bir cihaz veya akış yok: {}"
 #: crates/ubikitd/src/audio/mod.rs:88
 msgid "The sound server refused: {}"
 msgstr "Ses sunucusu reddetti: {}"
+
+#: crates/ubikitd/src/features/args.rs:11
+msgid "Missing or invalid argument: {}"
+msgstr "Eksik veya geçersiz argüman: {}"
 
 #: crates/ubikitd/src/features/keep_awake.rs:26
 msgid "Keep Awake is on"
@@ -850,6 +854,47 @@ msgid ""
 msgstr ""
 "Engellenecek bir şey yok: Uyanık Tut ayarlarında ekranın kararmasını veya "
 "askıya almayı engellemeyi açın."
+
+#: crates/ubikitd/src/features/mixer.rs:44
+msgid "Could not switch: {}"
+msgstr "Geçilemedi: {}"
+
+#: crates/ubikitd/src/features/mixer.rs:48
+msgid "This app is no longer in the list"
+msgstr "Bu uygulama artık listede değil"
+
+#: crates/ubikitd/src/features/mixer.rs:52
+msgid "This app cannot be customized"
+msgstr "Bu uygulama özelleştirilemez"
+
+#: crates/ubikitd/src/features/mixer.rs:582
+#: crates/ubikitd/src/features/mixer.rs:716
+msgid "This output is no longer available"
+msgstr "Bu çıkış artık kullanılamıyor"
+
+#: crates/ubikitd/src/features/mixer.rs:610
+msgid "Output unavailable"
+msgstr "Çıkış kullanılamıyor"
+
+#: crates/ubikitd/src/features/mixer.rs:625
+msgid "This microphone is no longer available"
+msgstr "Bu mikrofon artık kullanılamıyor"
+
+#: crates/ubikitd/src/features/mixer.rs:648
+msgid "The level cannot change while the microphone is muted"
+msgstr "Mikrofon sessizdeyken seviye değiştirilemez"
+
+#: crates/ubikitd/src/features/mixer.rs:658
+msgid "Microphone unavailable"
+msgstr "Mikrofon kullanılamıyor"
+
+#: crates/ubikitd/src/features/mixer.rs:929
+msgid "Cannot connect to the sound server: {}"
+msgstr "Ses sunucusuna bağlanılamadı: {}"
+
+#: crates/ubikitd/src/features/mixer.rs:1025
+msgid "Unknown app"
+msgstr "Bilinmeyen uygulama"
 
 #: crates/ubikitd/src/features/gnome.rs:50
 msgid "GNOME did not accept the request"
