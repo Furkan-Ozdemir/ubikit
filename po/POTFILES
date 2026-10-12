@@ -4,6 +4,7 @@ crates/ubikitd/src/api.rs
 crates/ubikitd/src/audio/mod.rs
 crates/ubikitd/src/features/args.rs
 crates/ubikitd/src/features/keep_awake.rs
+crates/ubikitd/src/features/mic_mute.rs
 crates/ubikitd/src/features/mixer.rs
 crates/ubikitd/src/features/output_switcher.rs
 crates/ubikitd/src/features/audio_priority.rs

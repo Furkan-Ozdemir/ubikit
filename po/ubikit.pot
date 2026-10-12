@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 01:46+0300\n"
+"POT-Creation-Date: 2026-10-13 01:48+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -814,6 +814,13 @@ msgid ""
 "settings."
 msgstr ""
 
+#: crates/ubikitd/src/features/mic_mute.rs:179
+#: crates/ubikitd/src/features/mixer.rs:929
+#: crates/ubikitd/src/features/output_switcher.rs:134
+#: crates/ubikitd/src/features/audio_priority.rs:294
+msgid "Cannot connect to the sound server: {}"
+msgstr ""
+
 #: crates/ubikitd/src/features/mixer.rs:44
 #: crates/ubikitd/src/features/output_switcher.rs:115
 msgid "Could not switch: {}"
@@ -846,12 +853,6 @@ msgstr ""
 
 #: crates/ubikitd/src/features/mixer.rs:658
 msgid "Microphone unavailable"
-msgstr ""
-
-#: crates/ubikitd/src/features/mixer.rs:929
-#: crates/ubikitd/src/features/output_switcher.rs:134
-#: crates/ubikitd/src/features/audio_priority.rs:294
-msgid "Cannot connect to the sound server: {}"
 msgstr ""
 
 #: crates/ubikitd/src/features/mixer.rs:1025

@@ -8,9 +8,13 @@ pub mod audio_priority;
 pub mod gnome;
 pub mod keep_awake;
 #[allow(dead_code)]
+pub mod mic_mute;
+#[allow(dead_code)]
 pub mod mixer;
 #[allow(dead_code)]
 pub mod output_switcher;
+#[allow(dead_code)]
+pub mod state_file;
 #[cfg(test)]
 #[allow(dead_code)] // the sound features' tests (Tasks 8-11) use the rest
 pub mod test_support;
