@@ -24,18 +24,37 @@ static SERIAL: Mutex<()> = Mutex::new(());
 #[derive(Clone, Default)]
 struct Answer(Arc<Mutex<(bool, HashMap<String, String>)>>);
 
-struct FakeAuthority(Answer);
+/// The last request the fake polkit saw: (subject kind, subject name,
+/// action id, flags).
+type Request = (String, String, String, u32);
+
+#[derive(Clone, Default)]
+struct Requests(Arc<Mutex<Option<Request>>>);
+
+impl Requests {
+    fn take(&self) -> Option<Request> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+struct FakeAuthority(Answer, Requests);
 
 #[zbus::interface(name = "org.freedesktop.PolicyKit1.Authority")]
 impl FakeAuthority {
     fn check_authorization(
         &self,
-        _subject: (String, HashMap<String, OwnedValue>),
-        _action_id: String,
+        subject: (String, HashMap<String, OwnedValue>),
+        action_id: String,
         _details: HashMap<String, String>,
-        _flags: u32,
+        flags: u32,
         _cancellation_id: String,
     ) -> (bool, bool, HashMap<String, String>) {
+        let name = subject
+            .1
+            .get("name")
+            .and_then(|v| String::try_from(v.clone()).ok())
+            .unwrap_or_default();
+        *self.1 .0.lock().unwrap() = Some((subject.0, name, action_id, flags));
         let (ok, details) = self.0 .0.lock().unwrap().clone();
         (ok, false, details)
     }
@@ -113,6 +132,22 @@ fn call(
         })
 }
 
+/// `Grant` as ubikitd sends it: with the interactive-authorization flag.
+fn grant_interactive(conn: &zbus::blocking::Connection, cap: &str) -> Result<(), String> {
+    let proxy = zbus::blocking::Proxy::new(conn, BUS, PATH, BUS).unwrap();
+    proxy
+        .call_with_flags::<_, _, ()>(
+            "Grant",
+            zbus::proxy::MethodFlags::AllowInteractiveAuth.into(),
+            &(cap,),
+        )
+        .map(|_| ())
+        .map_err(|e| match e {
+            zbus::Error::MethodError(name, _, _) => name.to_string(),
+            other => panic!("unexpected {other:?}"),
+        })
+}
+
 fn call_unit(conn: &zbus::blocking::Connection, method: &str, cap: &str) -> Result<(), String> {
     let proxy = zbus::blocking::Proxy::new(conn, BUS, PATH, BUS).unwrap();
     proxy
@@ -131,13 +166,14 @@ fn grants_reads_and_revokes_for_the_calling_user() {
     };
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let answer = Answer::default();
+    let requests = Requests::default();
     let _polkit = zbus::blocking::connection::Builder::address(address.as_str())
         .unwrap()
         .name("org.freedesktop.PolicyKit1")
         .unwrap()
         .serve_at(
             "/org/freedesktop/PolicyKit1/Authority",
-            FakeAuthority(answer.clone()),
+            FakeAuthority(answer.clone(), requests.clone()),
         )
         .unwrap()
         .build()
@@ -162,6 +198,17 @@ fn grants_reads_and_revokes_for_the_calling_user() {
         call_unit(&conn, "Grant", "system_power"),
         Err(format!("{ERR}.NotAuthorized"))
     );
+    // polkit judges the caller's own bus name; no interaction unless asked.
+    let me = conn.unique_name().unwrap().to_string();
+    assert_eq!(
+        requests.take(),
+        Some((
+            "system-bus-name".to_string(),
+            me.clone(),
+            "io.github.furkan.Ubikit.grant-power-readings".to_string(),
+            0
+        ))
+    );
     *answer.0.lock().unwrap() = (
         false,
         HashMap::from([("polkit.dismissed".to_string(), "true".to_string())]),
@@ -171,11 +218,21 @@ fn grants_reads_and_revokes_for_the_calling_user() {
         Err(format!("{ERR}.Cancelled"))
     );
     *answer.0.lock().unwrap() = (true, HashMap::new());
-    assert_eq!(call_unit(&conn, "Grant", "system_power"), Ok(()));
+    assert_eq!(grant_interactive(&conn, "system_power"), Ok(()));
+    assert_eq!(
+        requests.take(),
+        Some((
+            "system-bus-name".to_string(),
+            me.clone(),
+            "io.github.furkan.Ubikit.grant-power-readings".to_string(),
+            1
+        ))
+    );
     assert_eq!(
         call_unit(&conn, "Grant", "everything"),
         Err(format!("{ERR}.InvalidArgs"))
     );
+    assert_eq!(requests.take(), None);
 
     let grants = fs::read_to_string(dir.join("state/grants.json")).unwrap();
     assert!(grants.contains("system_power"));
@@ -215,7 +272,11 @@ fn grants_reads_and_revokes_for_the_calling_user() {
         call(&conn, "ReadDiskHealth", &("sda",)),
         Err(format!("{ERR}.NotAuthorized"))
     );
-    call_unit(&conn, "Grant", "disk_health").unwrap();
+    grant_interactive(&conn, "disk_health").unwrap();
+    assert_eq!(
+        requests.take().map(|r| (r.2, r.3)),
+        Some(("io.github.furkan.Ubikit.grant-disk-health".to_string(), 1))
+    );
     let smart = call(&conn, "ReadDiskHealth", &("sda",)).unwrap();
     let v: Value = serde_json::from_str(&smart).unwrap();
     assert_eq!(

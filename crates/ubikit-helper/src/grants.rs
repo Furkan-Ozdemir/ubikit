@@ -3,9 +3,9 @@
 //! in a root-owned 0600 file, written atomically.
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, OpenOptions, Permissions};
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -38,15 +38,22 @@ impl Grants {
     }
 
     pub fn has(&self, uid: u32, cap: &str) -> bool {
-        self.load()
-            .grants
+        Self::has_in(&self.load(), uid, cap)
+    }
+
+    fn has_in(f: &GrantsFile, uid: u32, cap: &str) -> bool {
+        f.grants
             .get(&uid.to_string())
             .is_some_and(|c| c.iter().any(|x| x == cap))
     }
 
-    /// Adds or removes one capability of one uid.
+    /// Adds or removes one capability of one uid. Writes nothing when that
+    /// changes nothing (Revoke needs no authentication).
     pub fn set(&self, uid: u32, cap: &str, on: bool) -> std::io::Result<()> {
         let mut f = self.load();
+        if Self::has_in(&f, uid, cap) == on {
+            return Ok(());
+        }
         f.version = 1;
         let caps = f.grants.entry(uid.to_string()).or_default();
         caps.retain(|c| c != cap);
@@ -55,7 +62,7 @@ impl Grants {
             caps.sort();
         }
         f.grants.retain(|_, c| !c.is_empty());
-        fs::create_dir_all(&self.dir)?;
+        crate::install::create_dirs(&self.dir, 0o700)?;
         let tmp = self.dir.join(format!(".{FILE}.tmp"));
         // A leftover temporary file would keep its old mode through `open`.
         let _ = fs::remove_file(&tmp);
@@ -69,6 +76,8 @@ impl Grants {
                 .expect("grants serialize")
                 .as_bytes(),
         )?;
+        // 0600 whatever the umask.
+        file.set_permissions(Permissions::from_mode(0o600))?;
         file.sync_all()?;
         fs::rename(&tmp, self.dir.join(FILE))
     }
@@ -85,6 +94,9 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let g = Grants::new(&dir);
         assert!(!g.has(1000, "system_power"));
+        // Revoking what nobody has creates nothing.
+        g.set(1000, "system_power", false).unwrap();
+        assert!(!dir.exists());
         g.set(1000, "system_power", true).unwrap();
         g.set(1001, "disk_health", true).unwrap();
         assert!(g.has(1000, "system_power"));
@@ -97,6 +109,10 @@ mod tests {
         assert_eq!(
             fs::metadata(dir.join(FILE)).unwrap().permissions().mode() & 0o777,
             0o600
+        );
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
         );
         g.set(1000, "system_power", false).unwrap();
         assert!(!g.has(1000, "system_power"));

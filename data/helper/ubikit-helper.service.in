@@ -39,3 +39,4 @@ DevicePolicy=closed
 DeviceAllow=block-sd r
 DeviceAllow=block-blkext r
 DeviceAllow=char-nvme r
+DeviceAllow=block-virtblk r

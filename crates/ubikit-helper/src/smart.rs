@@ -14,6 +14,8 @@ use serde_json::Value;
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 pub const CACHE: Duration = Duration::from_secs(300);
+/// smartctl's JSON is a few dozen KiB; more than this is refused.
+pub const MAX_OUTPUT: u64 = 1 << 20;
 
 /// `sd[a-z]+`, `nvme[0-9]+n[0-9]+`, `vd[a-z]+` or `hd[a-z]+`.
 pub fn valid_disk(name: &str) -> bool {
@@ -100,8 +102,11 @@ pub fn run(smartctl: &Path, disk: &str) -> Result<Value, String> {
     // otherwise block smartctl until the time limit.
     let mut stdout = child.stdout.take().ok_or("no output")?;
     let reader = std::thread::spawn(move || {
-        let mut out = String::new();
-        stdout.read_to_string(&mut out).map(|_| out)
+        let mut out = Vec::new();
+        (&mut stdout)
+            .take(MAX_OUTPUT + 1)
+            .read_to_end(&mut out)
+            .map(|_| out)
     });
     let started = Instant::now();
     loop {
@@ -119,26 +124,31 @@ pub fn run(smartctl: &Path, disk: &str) -> Result<Value, String> {
         .join()
         .map_err(|_| "cannot read the output".to_string())?
         .map_err(|e| e.to_string())?;
+    if out.len() as u64 > MAX_OUTPUT {
+        return Err("smartctl output is too large".into());
+    }
     // smartctl sets status bits for warnings; valid JSON is what matters.
-    serde_json::from_str(&out).map_err(|e| e.to_string())
+    serde_json::from_slice(&out).map_err(|e| e.to_string())
 }
 
+/// Failures are cached too: a disk whose smartctl hangs must not block the
+/// helper for 10 s on every call (smartctl runs at most every 300 s a disk).
 #[derive(Debug, Default)]
 pub struct SmartCache {
-    entries: BTreeMap<String, (Instant, Summary)>,
+    entries: BTreeMap<String, (Instant, Result<Summary, String>)>,
 }
 
 impl SmartCache {
     pub fn get(&mut self, smartctl: &Path, disk: &str) -> Result<Summary, String> {
-        if let Some((at, s)) = self.entries.get(disk) {
+        if let Some((at, r)) = self.entries.get(disk) {
             if at.elapsed() < CACHE {
-                return Ok(s.clone());
+                return r.clone();
             }
         }
-        let s = summarize(&run(smartctl, disk)?);
+        let r = run(smartctl, disk).map(|j| summarize(&j));
         self.entries
-            .insert(disk.to_string(), (Instant::now(), s.clone()));
-        Ok(s)
+            .insert(disk.to_string(), (Instant::now(), r.clone()));
+        r
     }
 }
 
@@ -146,6 +156,49 @@ impl SmartCache {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A fake smartctl that logs each run and prints `body`.
+    fn fake(name: &str, body: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ubikit-smart-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("smartctl");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\necho run >> \"$(dirname \"$0\")/runs\"\n{body}\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    #[test]
+    fn failures_are_cached_like_results() {
+        let script = fake("fail", "echo 'not json'");
+        let mut cache = SmartCache::default();
+        assert!(cache.get(&script, "sda").is_err());
+        assert!(cache.get(&script, "sda").is_err());
+        let dir = script.parent().unwrap().to_path_buf();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("runs"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn oversized_output_is_refused() {
+        let script = fake("big", "head -c 2000000 /dev/zero | tr '\\0' ' '");
+        assert_eq!(
+            run(&script, "sda").unwrap_err(),
+            "smartctl output is too large"
+        );
+        std::fs::remove_dir_all(script.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn only_plain_disk_names_pass() {

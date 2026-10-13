@@ -4,9 +4,9 @@
 //! sudo from `make install-helper`): copies this binary to /usr/local and
 //! writes the embedded D-Bus, systemd and polkit files.
 
-use std::fs::{self, OpenOptions, Permissions};
-use std::io::Write;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::fs::{self, DirBuilder, OpenOptions, Permissions};
+use std::io::{ErrorKind, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -65,13 +65,44 @@ pub fn plan() -> Vec<InstallFile> {
 }
 
 pub const GRANTS_PATH: &str = "/var/lib/ubikit-helper/grants.json";
+pub const STATE_DIR: &str = "/var/lib/ubikit-helper";
 
 fn target(root: &Path, path: &str) -> PathBuf {
     root.join(path.trim_start_matches('/'))
 }
 
+/// Creates `dir` and its missing parents whatever the caller's umask (pkexec
+/// keeps it): new parents get 0755 and `dir` itself `mode`. Each is made 0700
+/// first, so none is ever wider than its final mode. Existing directories
+/// are left as they are.
+pub fn create_dirs(dir: &Path, mode: u32) -> std::io::Result<()> {
+    let mut missing = Vec::new();
+    let mut p = Some(dir);
+    while let Some(d) = p.filter(|d| !d.as_os_str().is_empty() && !d.exists()) {
+        missing.push(d);
+        p = d.parent();
+    }
+    for d in missing.into_iter().rev() {
+        match DirBuilder::new().mode(0o700).create(d) {
+            Ok(()) => {
+                let m = if d == dir { mode } else { 0o755 };
+                fs::set_permissions(d, Permissions::from_mode(m))?;
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// [`create_dirs`], then `mode` on `dir` even if it existed (our own dirs).
+fn own_dir(dir: &Path, mode: u32) -> std::io::Result<()> {
+    create_dirs(dir, mode)?;
+    fs::set_permissions(dir, Permissions::from_mode(mode))
+}
+
 fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
-    fs::create_dir_all(path.parent().expect("absolute path"))?;
+    create_dirs(path.parent().expect("absolute path"), 0o755)?;
     let tmp = path.with_extension("ubikit-tmp");
     let _ = fs::remove_file(&tmp);
     let mut f = OpenOptions::new()
@@ -153,17 +184,27 @@ pub fn self_install(args: &[String], cfg: &Config) -> u8 {
         return 0;
     }
     let root = &cfg.install_root;
+    if root == Path::new("/") && cfg!(debug_assertions) {
+        eprintln!("a debug build cannot install itself; use the release build");
+        return 1;
+    }
     if root == Path::new("/") && !is_root() {
         eprintln!("--self-install must run as root (pkexec or sudo)");
         return 1;
     }
-    let me = match std::env::current_exe().and_then(fs::read) {
+    // The running image (the one that was authorized), not whatever its path
+    // holds now.
+    let me = match fs::read("/proc/self/exe") {
         Ok(bytes) => bytes,
         Err(e) => {
             eprintln!("cannot read this program: {e}");
             return 1;
         }
     };
+    if let Err(e) = own_dir(&target(root, LIBEXEC), 0o755) {
+        eprintln!("cannot create {LIBEXEC}: {e}");
+        return 1;
+    }
     for f in plan() {
         let bytes = match &f.content {
             Content::SelfBinary => me.clone(),
@@ -180,11 +221,10 @@ pub fn self_install(args: &[String], cfg: &Config) -> u8 {
             .and_then(|v| v.parse::<u32>().ok());
         match uid {
             Some(uid) => {
-                let dir = target(root, GRANTS_PATH)
-                    .parent()
-                    .expect("has a parent")
-                    .to_path_buf();
-                if let Err(e) = Grants::new(dir).set(uid, cap, true) {
+                let dir = target(root, STATE_DIR);
+                let written =
+                    own_dir(&dir, 0o700).and_then(|()| Grants::new(dir).set(uid, cap, true));
+                if let Err(e) = written {
                     eprintln!("cannot record the grant: {e}");
                     return 1;
                 }
@@ -219,7 +259,7 @@ pub fn self_uninstall(args: &[String], cfg: &Config) -> u8 {
         let _ = fs::remove_file(target(root, f.path));
     }
     let _ = fs::remove_dir(target(root, LIBEXEC));
-    let _ = fs::remove_dir_all(target(root, "/var/lib/ubikit-helper"));
+    let _ = fs::remove_dir_all(target(root, STATE_DIR));
     reload(root);
     0
 }
