@@ -127,3 +127,11 @@ pub fn stream(id: StreamId, app_id: &str, sink: &str) -> Stream {
 pub fn audio(change: Change) -> Value {
     serde_json::to_value(change).expect("change serializes")
 }
+
+/// An ordinary server event: everything changed except the connection.
+pub fn resync() -> Change {
+    Change {
+        connection: false,
+        ..Change::ALL
+    }
+}

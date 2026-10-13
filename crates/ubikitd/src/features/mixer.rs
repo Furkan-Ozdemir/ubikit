@@ -457,6 +457,7 @@ impl<S: Scheduler> Mixer<S> {
                         .and_then(|s| s.sink.clone());
                     if on.as_deref() != Some(sink.as_str()) {
                         self.move_to(snap, *id, &sink).await;
+                        self.touched.insert(*id);
                     }
                 }
             }
@@ -585,8 +586,16 @@ impl<S: Scheduler> Mixer<S> {
                 match self.hub.backend().set_default(Direction::Output, id).await {
                     Ok(()) => {
                         self.output_error = None;
-                        let routed: Vec<AppKey> =
-                            std::mem::take(&mut self.routes).into_keys().collect();
+                        // Hidden apps are left alone: their route stays saved.
+                        let routed: Vec<AppKey> = self
+                            .routes
+                            .keys()
+                            .filter(|k| !self.hidden.contains_key(*k))
+                            .cloned()
+                            .collect();
+                        for key in &routed {
+                            self.routes.remove(key);
+                        }
                         self.save_routes(ctx);
                         for row in self
                             .rows(&snap)
@@ -767,10 +776,13 @@ impl<S: Scheduler> Mixer<S> {
                     return Err(unknown_app());
                 }
                 if hide {
-                    let name = row
-                        .as_ref()
-                        .map_or_else(|| key.clone(), |r| r.label().to_string());
-                    self.hidden.insert(key.clone(), name);
+                    // A hidden app that is not running keeps its stored name.
+                    if row.is_some() || !self.hidden.contains_key(&key) {
+                        let name = row
+                            .as_ref()
+                            .map_or_else(|| key.clone(), |r| r.label().to_string());
+                        self.hidden.insert(key.clone(), name);
+                    }
                     self.save_hidden(ctx);
                     if let Some(row) = &row {
                         for id in &row.streams {
@@ -872,7 +884,8 @@ impl<S: Scheduler> Mixer<S> {
                 for id in &row.streams {
                     match &new {
                         Some(sink) if snap.sink(sink).is_some() => {
-                            self.move_to(&snap, *id, sink).await
+                            self.move_to(&snap, *id, sink).await;
+                            self.touched.insert(*id);
                         }
                         Some(_) => {}
                         None => {
@@ -1098,7 +1111,9 @@ impl<S: Scheduler> Feature for Mixer<S> {
 mod tests {
     use super::*;
     use crate::audio::{Change, Direction, Snapshot, Stream};
-    use crate::features::test_support::{audio, sink, source, stream, Harness, RecordingScheduler};
+    use crate::features::test_support::{
+        audio, resync, sink, source, stream, Harness, RecordingScheduler,
+    };
     use futures_executor::block_on;
     use serde_json::json;
     use ubikit_core::settings::SettingValue;
@@ -1140,15 +1155,7 @@ mod tests {
 
     /// Everything changed except the connection: an ordinary server event.
     fn sync(h: &mut Harness, m: &mut M) {
-        call(
-            h,
-            m,
-            "_audio",
-            audio(Change {
-                connection: false,
-                ..Change::ALL
-            }),
-        );
+        call(h, m, "_audio", audio(resync()));
     }
 
     fn ops(h: &Harness) -> Vec<(String, String, serde_json::Value)> {
@@ -1195,7 +1202,7 @@ mod tests {
             vec![("move_stream".into(), "1".into(), json!("spk"))]
         );
         h.fake.remove_sink("spk");
-        let state = call(&mut h, &mut m, "_audio", audio(Change::ALL));
+        let state = call(&mut h, &mut m, "_audio", audio(resync()));
         assert_eq!(state["apps"][0]["output"], "spk");
         assert_eq!(state["apps"][0]["output_available"], false);
         assert!(ops(&h).is_empty());
@@ -1233,6 +1240,106 @@ mod tests {
         );
         assert_eq!(app_volumes(&h), r#"{"firefox":1.5}"#);
         assert_eq!(state["output"]["error"], json!(null));
+    }
+
+    #[test]
+    fn switching_the_system_output_leaves_hidden_apps_alone() {
+        let (mut h, mut m) = setup(
+            two_outputs(),
+            &[
+                (MIXER_APP_OUTPUTS, r#"{"firefox":"spk","mpv":"spk"}"#),
+                (MIXER_HIDDEN_APPS, r#"{"firefox":"Firefox"}"#),
+            ],
+        );
+        h.fake.add_stream(stream(1, "firefox", "builtin"));
+        h.fake.add_stream(stream(2, "mpv", "builtin"));
+        sync(&mut h, &mut m);
+        h.fake.take_calls();
+        call(&mut h, &mut m, "set_output", json!({"id": "spk"}));
+        assert_eq!(
+            ops(&h),
+            vec![
+                ("set_default".into(), "spk".into(), json!("output")),
+                ("clear_stream_target".into(), "2".into(), json!(null)),
+            ]
+        );
+        assert_eq!(
+            h.get(ID, MIXER_APP_OUTPUTS),
+            Some(SettingValue::Str(r#"{"firefox":"spk"}"#.into()))
+        );
+    }
+
+    #[test]
+    fn streams_returned_to_their_device_are_released_on_stop() {
+        let snap = Snapshot {
+            sinks: vec![sink("builtin", "Built-in Audio")],
+            default_sink: Some("builtin".into()),
+            ..Default::default()
+        };
+        let (mut h, mut m) = setup(snap, &[(MIXER_APP_OUTPUTS, r#"{"firefox":"spk"}"#)]);
+        h.fake.add_stream(stream(1, "firefox", "builtin"));
+        sync(&mut h, &mut m); // the routed device is absent: nothing to move
+        h.fake.add_sink(sink("spk", "Ubikit Test Speakers"));
+        h.fake.take_calls();
+        sync(&mut h, &mut m);
+        assert_eq!(
+            ops(&h),
+            vec![("move_stream".into(), "1".into(), json!("spk"))]
+        );
+        block_on(m.stop());
+        assert_eq!(
+            ops(&h),
+            vec![
+                ("set_stream_gain".into(), "1".into(), json!(1.0)),
+                ("clear_stream_target".into(), "1".into(), json!(null)),
+                ("disconnect".into(), "".into(), json!(null)),
+            ]
+        );
+    }
+
+    #[test]
+    fn streams_moved_by_an_outside_route_change_are_released_on_stop() {
+        let (mut h, mut m) = setup(two_outputs(), &[]);
+        h.fake.add_stream(stream(1, "firefox", "builtin"));
+        sync(&mut h, &mut m);
+        h.set(
+            ID,
+            MIXER_APP_OUTPUTS,
+            SettingValue::Str(r#"{"firefox":"spk"}"#.into()),
+        );
+        h.fake.take_calls();
+        block_on(m.settings_changed(&h.ctx()));
+        assert_eq!(
+            ops(&h),
+            vec![("move_stream".into(), "1".into(), json!("spk"))]
+        );
+        block_on(m.stop());
+        assert_eq!(
+            ops(&h),
+            vec![
+                ("set_stream_gain".into(), "1".into(), json!(1.0)),
+                ("clear_stream_target".into(), "1".into(), json!(null)),
+                ("disconnect".into(), "".into(), json!(null)),
+            ]
+        );
+    }
+
+    #[test]
+    fn hiding_a_hidden_app_that_is_not_running_keeps_its_name() {
+        let (mut h, mut m) = setup(
+            two_outputs(),
+            &[(MIXER_HIDDEN_APPS, r#"{"firefox":"Firefox"}"#)],
+        );
+        let state = call(
+            &mut h,
+            &mut m,
+            "set_app_hidden",
+            json!({"key": "firefox", "hidden": true}),
+        );
+        assert_eq!(
+            state["app_list"],
+            json!([{"key": "firefox", "name": "Firefox", "hidden": true}])
+        );
     }
 
     #[test]
@@ -1549,7 +1656,7 @@ mod tests {
             &("set_default".into(), "usb-mic".into(), json!("input"))
         );
         h.fake.remove_source("usb-mic");
-        let state = call(&mut h, &mut m, "_audio", audio(Change::ALL));
+        let state = call(&mut h, &mut m, "_audio", audio(resync()));
         assert_eq!(state["input"]["preferred_unavailable"], true);
         assert_eq!(state["input"]["selected"], "usb-mic");
         h.fake.add_source(source("usb-mic", "USB Mic"));
@@ -1644,7 +1751,7 @@ mod tests {
     fn state_has_every_documented_field() {
         let (mut h, mut m) = setup(two_outputs(), &[]);
         h.fake.add_stream(stream(1, "firefox", "builtin"));
-        let s = call(&mut h, &mut m, "_audio", audio(Change::ALL));
+        let s = call(&mut h, &mut m, "_audio", audio(resync()));
         for key in ["server", "output", "input", "apps", "app_list", "options"] {
             assert!(s.get(key).is_some(), "{key}");
         }

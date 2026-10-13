@@ -187,19 +187,40 @@ impl<S: Scheduler> AudioPriority<S> {
         let mut new_devices = false;
         for side in &mut self.sides {
             let avail = available(&snap, side.dir);
+            let relevant = change.connection
+                || match side.dir {
+                    Direction::Output => change.sinks,
+                    Direction::Input => change.sources,
+                };
+            // A list that is still empty is seeded from whatever is there
+            // (the baseline, or the first devices to show up), like
+            // Vorssaint's merge; devices a non-empty list lacks wait to be
+            // placed.
+            let seed_now = side.list.is_empty() && !avail.is_empty();
             match &side.settled {
                 None => {
-                    if side.list.is_empty() {
+                    if seed_now {
                         side.list = seed(snap.devices(side.dir), snap.default(side.dir));
-                        seeded = !side.list.is_empty() || seeded;
+                        seeded = true;
+                    } else {
+                        for id in avail.iter().filter(|id| !side.list.contains(*id)) {
+                            if side.unplaced.insert(id.clone()) {
+                                new_devices = true;
+                            }
+                        }
                     }
                     side.settled = Some(avail);
                 }
                 Some(prev) if *prev != avail => {
-                    moved = true;
-                    for id in avail.difference(prev) {
-                        if !side.list.contains(id) && side.unplaced.insert(id.clone()) {
-                            new_devices = true;
+                    moved |= relevant;
+                    if seed_now {
+                        side.list = seed(snap.devices(side.dir), snap.default(side.dir));
+                        seeded = true;
+                    } else {
+                        for id in avail.difference(prev) {
+                            if !side.list.contains(id) && side.unplaced.insert(id.clone()) {
+                                new_devices = true;
+                            }
                         }
                     }
                 }
@@ -333,8 +354,8 @@ impl<S: Scheduler> Feature for AudioPriority<S> {
                     self.sides[i].enabled_key,
                     SettingValue::Bool(on),
                 );
-                self.sides[i].enabled = on;
-                if on {
+                let was_on = std::mem::replace(&mut self.sides[i].enabled, on);
+                if on && !was_on {
                     self.enforce(i).await;
                 }
             }
@@ -379,7 +400,7 @@ impl<S: Scheduler> Feature for AudioPriority<S> {
 mod tests {
     use super::*;
     use crate::audio::{Change, Snapshot};
-    use crate::features::test_support::{audio, sink, source, Harness, RecordingScheduler};
+    use crate::features::test_support::{audio, resync, sink, source, Harness, RecordingScheduler};
     use futures_executor::block_on;
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -404,7 +425,8 @@ mod tests {
         d
     }
 
-    fn setup(snap: Snapshot, outputs: &[&str]) -> (Harness, P) {
+    /// Starts the feature and leaves the timers its baseline scheduled.
+    fn setup_with_timers(snap: Snapshot, outputs: &[&str]) -> (Harness, P) {
         let mut h = Harness::new(snap);
         if !outputs.is_empty() {
             h.set(
@@ -417,6 +439,12 @@ mod tests {
         block_on(p.start(&h.ctx())).unwrap();
         h.commit();
         h.fake.take_calls();
+        (h, p)
+    }
+
+    fn setup(snap: Snapshot, outputs: &[&str]) -> (Harness, P) {
+        let (h, p) = setup_with_timers(snap, outputs);
+        h.take_timers();
         (h, p)
     }
 
@@ -494,25 +522,9 @@ mod tests {
     fn short_disconnects_settle_to_nothing() {
         let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
         h.fake.remove_sink("usb");
-        call(
-            &mut h,
-            &mut p,
-            "_audio",
-            audio(Change {
-                connection: false,
-                ..Change::ALL
-            }),
-        );
+        call(&mut h, &mut p, "_audio", audio(resync()));
         h.fake.add_sink(usb("usb"));
-        call(
-            &mut h,
-            &mut p,
-            "_audio",
-            audio(Change {
-                connection: false,
-                ..Change::ALL
-            }),
-        );
+        call(&mut h, &mut p, "_audio", audio(resync()));
         // The second event matches the settled set again: no second timer.
         assert_eq!(h.take_timers(), vec![(250, "_enforce", 1)]);
         call(&mut h, &mut p, "_enforce", json!({"token": 0})); // stale
@@ -525,15 +537,7 @@ mod tests {
     fn a_higher_device_that_appears_becomes_the_default() {
         let (mut h, mut p) = setup(outputs("builtin"), &["usb2", "builtin"]);
         h.fake.add_sink(usb("usb2"));
-        call(
-            &mut h,
-            &mut p,
-            "_audio",
-            audio(Change {
-                connection: false,
-                ..Change::ALL
-            }),
-        );
+        call(&mut h, &mut p, "_audio", audio(resync()));
         let token = h
             .take_timers()
             .iter()
@@ -548,15 +552,7 @@ mod tests {
     fn new_devices_are_placed_after_2_s() {
         let (mut h, mut p) = setup(outputs("builtin"), &["builtin", "virt"]);
         h.fake.add_sink(usb("usb2"));
-        call(
-            &mut h,
-            &mut p,
-            "_audio",
-            audio(Change {
-                connection: false,
-                ..Change::ALL
-            }),
-        );
+        call(&mut h, &mut p, "_audio", audio(resync()));
         let timers = h.take_timers();
         let place = timers.iter().find(|t| t.1 == "_place").unwrap();
         assert_eq!(place.0, 2000);
@@ -566,7 +562,7 @@ mod tests {
         call(&mut h, &mut p, "_place", json!({"token": place.2}));
         assert_eq!(
             list(&h, PRIORITY_OUTPUT_DEVICES),
-            ["builtin", "usb2", "virt"]
+            ["builtin", "usb", "usb2", "virt"] // usb was present at the baseline
         );
         let names = h.get(ID, PRIORITY_DEVICE_NAMES).unwrap();
         assert!(matches!(names, SettingValue::Str(s) if s.contains("\"usb2\":\"USB Headset\"")));
@@ -577,15 +573,7 @@ mod tests {
         let (mut h, mut p) = setup(outputs("builtin"), &["builtin"]);
         h.fake.add_sink(usb("usb2"));
         h.fake.set_default_external(Direction::Output, "usb2"); // WirePlumber picked it
-        call(
-            &mut h,
-            &mut p,
-            "_audio",
-            audio(Change {
-                connection: false,
-                ..Change::ALL
-            }),
-        );
+        call(&mut h, &mut p, "_audio", audio(resync()));
         let token = h
             .take_timers()
             .iter()
@@ -633,6 +621,7 @@ mod tests {
             "set_enabled",
             json!({"kind": "output", "enabled": true}),
         );
+        assert_eq!(defaults_set(&h), ["builtin"]);
         assert!(block_on(p.invoke(
             &h.ctx(),
             "move",
@@ -651,18 +640,116 @@ mod tests {
             json!({"kind": "output", "id": "builtin", "index": 0}),
         ); // saves names
         h.fake.remove_sink("usb");
+        let state = call(&mut h, &mut p, "_audio", audio(resync()));
+        assert_eq!(
+            state["output"]["devices"][1],
+            json!({"id": "usb", "name": "USB Headset", "rank": 2, "available": false, "current": false})
+        );
+    }
+
+    #[test]
+    fn baseline_devices_missing_from_a_non_empty_list_are_placed() {
+        let (mut h, mut p) = setup_with_timers(outputs("builtin"), &["builtin"]);
+        let timers = h.take_timers();
+        let place = timers.iter().find(|t| t.1 == "_place").unwrap();
+        assert_eq!(place.0, 2000);
+        call(&mut h, &mut p, "_place", json!({"token": place.2}));
+        assert_eq!(
+            list(&h, PRIORITY_OUTPUT_DEVICES),
+            ["builtin", "usb", "virt"]
+        );
+        // The microphone list was seeded, so nothing there waits for placement.
+        assert_eq!(list(&h, PRIORITY_INPUT_DEVICES), ["mic"]);
+    }
+
+    #[test]
+    fn a_list_that_stayed_empty_at_baseline_is_seeded_when_devices_appear() {
+        let snap = Snapshot {
+            sources: vec![source("mic", "Mic")],
+            default_source: Some("mic".into()),
+            ..Default::default()
+        };
+        let (mut h, mut p) = setup_with_timers(snap, &[]);
+        assert!(list(&h, PRIORITY_OUTPUT_DEVICES).is_empty());
+        assert!(h.take_timers().is_empty());
+        h.fake.add_sink(usb("usb"));
+        h.fake.add_sink(builtin());
+        call(&mut h, &mut p, "_audio", audio(resync()));
+        // Seeded at once (builtin before other hardware), not placed one by one.
+        assert_eq!(list(&h, PRIORITY_OUTPUT_DEVICES), ["builtin", "usb"]);
+        assert!(h.take_timers().iter().all(|t| t.1 != "_place"));
+    }
+
+    #[test]
+    fn a_reconnect_starts_a_new_baseline_and_enforces_nothing() {
+        let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
+        h.fake.drop_connection();
         let state = call(
             &mut h,
             &mut p,
             "_audio",
             audio(Change {
-                connection: false,
-                ..Change::ALL
+                connection: true,
+                ..Change::default()
             }),
         );
-        assert_eq!(
-            state["output"]["devices"][1],
-            json!({"id": "usb", "name": "USB Headset", "rank": 2, "available": false, "current": false})
+        assert_eq!(state["server"], "reconnecting");
+        assert!(h.take_timers().is_empty());
+        // A device came and went during the outage.
+        h.fake.remove_sink("usb");
+        h.fake.restore_connection();
+        let state = call(&mut h, &mut p, "_audio", audio(Change::ALL));
+        assert_eq!(state["server"], "connected");
+        assert!(
+            h.take_timers().iter().all(|t| t.1 != "_enforce"),
+            "the reconnect is a baseline, not a change"
         );
+        assert!(defaults_set(&h).is_empty());
+        // The new baseline works: a later change is a trigger again.
+        h.fake.add_sink(usb("usb"));
+        call(&mut h, &mut p, "_audio", audio(resync()));
+        let token = h
+            .take_timers()
+            .iter()
+            .rfind(|t| t.1 == "_enforce")
+            .unwrap()
+            .2;
+        call(&mut h, &mut p, "_enforce", json!({"token": token}));
+        assert_eq!(defaults_set(&h), ["usb"]);
+    }
+
+    #[test]
+    fn unrelated_events_do_not_rearm_the_settle_timer() {
+        let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
+        h.fake.remove_sink("usb");
+        call(&mut h, &mut p, "_audio", audio(resync()));
+        assert_eq!(h.take_timers(), vec![(250, "_enforce", 1)]);
+        call(
+            &mut h,
+            &mut p,
+            "_audio",
+            audio(Change {
+                streams: true,
+                policy: true,
+                ..Change::default()
+            }),
+        );
+        assert!(h.take_timers().is_empty());
+    }
+
+    #[test]
+    fn only_turning_a_side_on_enforces() {
+        let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
+        let off = json!({"kind": "output", "enabled": false});
+        call(&mut h, &mut p, "set_enabled", off.clone());
+        call(&mut h, &mut p, "set_enabled", off);
+        assert!(defaults_set(&h).is_empty());
+        let on = json!({"kind": "output", "enabled": true});
+        call(&mut h, &mut p, "set_enabled", on.clone());
+        assert_eq!(defaults_set(&h), ["usb"]);
+        // Already enabled: no second enforcement, even with the default off the top.
+        h.fake.set_default_external(Direction::Output, "builtin");
+        call(&mut h, &mut p, "set_enabled", on);
+        assert!(defaults_set(&h).is_empty());
     }
 }
