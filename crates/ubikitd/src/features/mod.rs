@@ -3,10 +3,29 @@
 
 pub mod args;
 pub mod audio_priority;
+// Task 13 registers the monitor features.
+#[allow(dead_code)]
+pub mod connected_devices;
 pub mod gnome;
 pub mod keep_awake;
 pub mod mic_mute;
 pub mod mixer;
+#[allow(dead_code)]
+pub mod monitor_access;
+#[allow(dead_code)]
+pub mod monitor_common;
+#[allow(dead_code)]
+pub mod monitor_cpu;
+#[allow(dead_code)]
+pub mod monitor_disk;
+#[allow(dead_code)]
+pub mod monitor_gpu;
+#[allow(dead_code)]
+pub mod monitor_memory;
+#[allow(dead_code)]
+pub mod monitor_network;
+#[allow(dead_code)]
+pub mod monitor_power;
 pub mod output_switcher;
 pub mod state_file;
 #[cfg(test)]

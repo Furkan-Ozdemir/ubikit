@@ -135,3 +135,107 @@ pub fn resync() -> Change {
         ..Change::ALL
     }
 }
+
+// Used by the monitor feature tests of Tasks 10–11; Task 13 drops these allows.
+#[allow(dead_code)]
+/// A monitor test bench: the fake system, a hub on manual timers and a
+/// queue spawner, and the settings a feature reads.
+pub struct MonitorHarness {
+    pub fake: Rc<crate::metrics::fake::FakeSystem>,
+    pub hub: Rc<crate::metrics::hub::MetricsHub>,
+    pub spawner: Rc<crate::metrics::QueueSpawner>,
+    pub settings: MemoryBackend,
+    pub writes: RefCell<Vec<SettingWrite>>,
+    pub rx: async_channel::Receiver<Msg>,
+}
+
+#[allow(dead_code)]
+impl MonitorHarness {
+    /// `patch` is merged into an empty fake snapshot.
+    pub fn new(patch: Value) -> MonitorHarness {
+        use crate::metrics::fake::{FakeSnapshot, FakeSystem};
+        let fake = FakeSystem::new(FakeSnapshot::default());
+        fake.set(&patch).expect("valid fake patch");
+        let ticker = Rc::new(crate::metrics::ManualTicker::default());
+        let spawner = Rc::new(crate::metrics::QueueSpawner::default());
+        let mut src = crate::metrics::Sources::fake(&fake);
+        src.ticker = ticker.clone();
+        src.spawner = spawner.clone();
+        let (tx, rx) = async_channel::unbounded();
+        let hub = crate::metrics::hub::MetricsHub::new(src, tx);
+        MonitorHarness {
+            fake,
+            hub,
+            spawner,
+            settings: MemoryBackend::with_defaults(),
+            writes: RefCell::new(Vec::new()),
+            rx,
+        }
+    }
+
+    pub fn ctx(&self) -> FeatureCtx<'_> {
+        FeatureCtx {
+            settings: &self.settings,
+            writes: &self.writes,
+        }
+    }
+
+    /// Applies staged writes like the runtime does after each call.
+    pub fn commit(&mut self) {
+        for w in self.writes.take() {
+            self.settings
+                .set(&w.schema, &w.key, w.value)
+                .expect("valid write");
+        }
+    }
+
+    /// Sets a key of a feature's schema (`monitor_cpu`) or of `monitor`.
+    pub fn set(&mut self, schema_or_feature: &str, key: &str, value: SettingValue) {
+        let schema = if schema_or_feature == "monitor" {
+            ubikit_core::settings::MONITOR_SCHEMA.to_string()
+        } else {
+            schema_id(schema_or_feature)
+        };
+        self.settings
+            .set(&schema, key, value)
+            .expect("valid setting");
+    }
+
+    pub fn advance(&self, ms: u64) {
+        self.fake.advance(Duration::from_millis(ms));
+    }
+
+    pub fn patch(&self, patch: Value) {
+        self.fake.set(&patch).expect("valid fake patch");
+    }
+
+    /// `(feature, args)` of the internal messages sent so far.
+    pub fn drain(&self) -> Vec<(&'static str, &'static str, Value)> {
+        let mut out = Vec::new();
+        while let Ok(Msg::Internal {
+            feature,
+            action,
+            args,
+        }) = self.rx.try_recv()
+        {
+            out.push((feature, action, args));
+        }
+        out
+    }
+
+    /// Details of the fake calls named `op`, taking every call.
+    pub fn calls(&self, op: &str) -> Vec<Value> {
+        self.fake
+            .take_calls()
+            .into_iter()
+            .filter(|c| c.op == op)
+            .map(|c| c.detail)
+            .collect()
+    }
+}
+
+#[allow(dead_code)]
+/// A /proc/stat with one core and the given busy and idle ticks.
+pub fn proc_stat(busy: u64, idle: u64) -> String {
+    format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 {busy} 0 0 {idle} 0 0 0 0 0 0\n")
+}
