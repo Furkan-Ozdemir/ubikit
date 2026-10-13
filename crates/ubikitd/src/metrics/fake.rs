@@ -575,6 +575,10 @@ impl PrivilegedSource for FakeSystem {
             .cloned()
             .ok_or(SourceError::NotFound)
     }
+
+    fn release(&self) {
+        self.call("helper_release", Value::Null);
+    }
 }
 
 #[async_trait(?Send)]

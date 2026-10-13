@@ -188,6 +188,8 @@ pub trait PrivilegedSource {
     async fn revoke(&self, cap: Capability) -> Result<(), SourceError>;
     async fn read_power(&self) -> Result<PowerDomains, SourceError>;
     async fn read_disk_health(&self, disk: &str) -> Result<SmartView, SourceError>;
+    /// Drops the system bus connection kept for reads; the next call opens one.
+    fn release(&self);
 }
 
 /// One TLS connection of the speed test.
@@ -295,6 +297,19 @@ pub struct ManualTicker {
 impl ManualTicker {
     pub fn pending_once(&self) -> Vec<Duration> {
         self.once.borrow().iter().map(|(d, _)| *d).collect()
+    }
+
+    /// Runs (and forgets) every pending one-shot timer set for `after`.
+    pub fn fire_once(&self, after: Duration) {
+        let due: PendingOnce = {
+            let mut once = self.once.borrow_mut();
+            let (due, rest) = once.drain(..).partition(|(d, _)| *d == after);
+            *once = rest;
+            due
+        };
+        for (_, f) in due {
+            f();
+        }
     }
 }
 

@@ -38,13 +38,16 @@ fn source_error(e: zbus::Error) -> SourceError {
     }
 }
 
+/// Planned reads (power, SMART) keep one system bus connection until the hub
+/// releases it; status, grant and revoke are rare and use a connection that
+/// is dropped after the call, so they never keep the system bus open (§16.3).
 #[derive(Default)]
 pub struct HelperClient {
     conn: RefCell<Option<zbus::Connection>>,
 }
 
 impl HelperClient {
-    async fn connection(&self) -> zbus::Result<zbus::Connection> {
+    async fn kept(&self) -> zbus::Result<zbus::Connection> {
         if let Some(c) = self.conn.borrow().clone() {
             return Ok(c);
         }
@@ -53,14 +56,19 @@ impl HelperClient {
         Ok(c)
     }
 
-    async fn proxy(&self) -> zbus::Result<zbus::Proxy<'static>> {
-        let conn = self.connection().await?;
-        zbus::Proxy::new(&conn, BUS_NAME, OBJECT_PATH, INTERFACE).await
+    async fn transient(&self) -> zbus::Result<zbus::Connection> {
+        if let Some(c) = self.conn.borrow().clone() {
+            return Ok(c);
+        }
+        zbus::Connection::system().await
     }
 
-    async fn present(&self) -> zbus::Result<bool> {
-        let conn = self.connection().await?;
-        let dbus = zbus::fdo::DBusProxy::new(&conn).await?;
+    async fn proxy(conn: &zbus::Connection) -> zbus::Result<zbus::Proxy<'static>> {
+        zbus::Proxy::new(conn, BUS_NAME, OBJECT_PATH, INTERFACE).await
+    }
+
+    async fn present(conn: &zbus::Connection) -> zbus::Result<bool> {
+        let dbus = zbus::fdo::DBusProxy::new(conn).await?;
         let name = zbus::names::BusName::try_from(BUS_NAME)?;
         if dbus.name_has_owner(name).await? {
             return Ok(true);
@@ -74,10 +82,9 @@ impl HelperClient {
         method: &str,
         body: &(impl serde::Serialize + zbus::zvariant::DynamicType),
     ) -> Result<String, SourceError> {
-        let proxy = self
-            .proxy()
-            .await
-            .map_err(|e| SourceError::Unavailable(e.to_string()))?;
+        let unavailable = |e: zbus::Error| SourceError::Unavailable(e.to_string());
+        let conn = self.kept().await.map_err(unavailable)?;
+        let proxy = Self::proxy(&conn).await.map_err(unavailable)?;
         proxy
             .call::<_, _, String>(method, body)
             .await
@@ -88,30 +95,32 @@ impl HelperClient {
 #[async_trait(?Send)]
 impl PrivilegedSource for HelperClient {
     async fn status(&self) -> HelperStatus {
-        match self.present().await {
+        let unreachable = HelperStatus {
+            state: HelperState::Unreachable,
+            ..Default::default()
+        };
+        let Ok(conn) = self.transient().await else {
+            return unreachable;
+        };
+        match Self::present(&conn).await {
             Ok(false) => return HelperStatus::default(),
-            Err(_) => {
-                return HelperStatus {
-                    state: HelperState::Unreachable,
-                    ..Default::default()
-                }
-            }
+            Err(_) => return unreachable,
             Ok(true) => {}
         }
-        match self.call_json("GetStatus", &()).await {
+        let reply = match Self::proxy(&conn).await {
+            Ok(proxy) => proxy.call::<_, _, String>("GetStatus", &()).await,
+            Err(e) => Err(e),
+        };
+        match reply {
             Ok(json) => parse_status(&json),
-            Err(_) => HelperStatus {
-                state: HelperState::Unreachable,
-                ..Default::default()
-            },
+            Err(_) => unreachable,
         }
     }
 
     async fn grant(&self, cap: Capability) -> Result<(), GrantError> {
-        let proxy = self
-            .proxy()
-            .await
-            .map_err(|e| GrantError::Failed(e.to_string()))?;
+        let failed = |e: zbus::Error| GrantError::Failed(e.to_string());
+        let conn = self.transient().await.map_err(failed)?;
+        let proxy = Self::proxy(&conn).await.map_err(failed)?;
         let flags = zbus::proxy::MethodFlags::AllowInteractiveAuth.into();
         let body = (cap.as_str(),);
         let call = proxy.call_with_flags::<_, _, ()>("Grant", flags, &body);
@@ -130,10 +139,9 @@ impl PrivilegedSource for HelperClient {
     }
 
     async fn revoke(&self, cap: Capability) -> Result<(), SourceError> {
-        let proxy = self
-            .proxy()
-            .await
-            .map_err(|e| SourceError::Unavailable(e.to_string()))?;
+        let unavailable = |e: zbus::Error| SourceError::Unavailable(e.to_string());
+        let conn = self.transient().await.map_err(unavailable)?;
+        let proxy = Self::proxy(&conn).await.map_err(unavailable)?;
         proxy
             .call::<_, _, ()>("Revoke", &(cap.as_str(),))
             .await
@@ -148,5 +156,9 @@ impl PrivilegedSource for HelperClient {
     async fn read_disk_health(&self, disk: &str) -> Result<SmartView, SourceError> {
         let json = self.call_json("ReadDiskHealth", &(disk,)).await?;
         serde_json::from_str(&json).map_err(|e| SourceError::Failed(e.to_string()))
+    }
+
+    fn release(&self) {
+        self.conn.borrow_mut().take();
     }
 }

@@ -698,10 +698,11 @@ impl MetricsHub {
     }
 
     /// nvidia-smi runs only while GPU kinds are planned, restarted with the
-    /// new `-lms` period when the interval changes (§4.7); UPower and UDisks
-    /// are released 60 s after the plan stops needing them.
+    /// new `-lms` period when the interval changes (§4.7); UPower, UDisks and
+    /// the helper's connection are released 60 s after the plan stops
+    /// needing them.
     fn manage_connections(&self) {
-        let (gpu_on, interval, need_power, need_disks) = {
+        let (gpu_on, interval, need_power, need_disks, need_helper) = {
             let st = self.st.borrow();
             let p = &st.plan;
             (
@@ -709,6 +710,7 @@ impl MetricsHub {
                 p.interval,
                 p.has(Kind::Power) || p.has(Kind::Peripherals) || p.has(Kind::SystemPower),
                 p.has(Kind::Smart),
+                p.has(Kind::SystemPower) || p.has(Kind::Smart),
             )
         };
         let interval_ms = interval * 1000;
@@ -728,7 +730,7 @@ impl MetricsHub {
         if set_nvidia {
             self.src.system.set_nvidia_active(gpu_on, interval_ms);
         }
-        let release = if need_power && need_disks {
+        let release = if need_power && need_disks && need_helper {
             None
         } else {
             let weak = self.me.clone();
@@ -745,12 +747,13 @@ impl MetricsHub {
     }
 
     fn release_connections(&self) {
-        let (power, disks) = {
+        let (power, disks, helper) = {
             let st = self.st.borrow();
             let p = &st.plan;
             (
                 p.has(Kind::Power) || p.has(Kind::Peripherals) || p.has(Kind::SystemPower),
                 p.has(Kind::Smart),
+                p.has(Kind::SystemPower) || p.has(Kind::Smart),
             )
         };
         if !power && self.src.power.connected() {
@@ -759,6 +762,9 @@ impl MetricsHub {
         }
         if !disks {
             self.src.disks.release();
+        }
+        if !helper {
+            self.src.helper.release();
         }
     }
 
@@ -1722,6 +1728,28 @@ mod tests {
         );
         assert!(!t.hub.plan().has(Kind::SystemPower));
         assert_eq!(t.hub.readings().power.system_watts, None);
+    }
+
+    #[test]
+    fn the_helper_connection_is_released_when_no_reading_needs_it() {
+        let t = setup(json!({
+            "rapl_present": true,
+            "helper": {"installed": true, "caps": {"system_power": {"supported": true, "granted": true}}},
+            "helper_power": {"psys": 18.4},
+            "upower": {"available": true, "devices": [{"kind": 1, "power_supply": true, "online": true}]}
+        }));
+        t.hub.attach(Family::Power);
+        t.spawner.run();
+        t.hub
+            .watch(Family::Power, Client::Panel, needs(&[Need::Power]));
+        t.spawner.run();
+        assert_eq!(t.hub.readings().power.system_watts, Some(18.4));
+        t.hub.unwatch(Family::Power, Client::Panel);
+        t.fake.take_calls();
+        t.ticker.fire_once(RELEASE_DELAY);
+        let ops: Vec<String> = t.fake.take_calls().into_iter().map(|c| c.op).collect();
+        assert!(ops.contains(&"helper_release".to_string()), "{ops:?}");
+        assert!(ops.contains(&"upower_disconnect".to_string()), "{ops:?}");
     }
 
     #[test]

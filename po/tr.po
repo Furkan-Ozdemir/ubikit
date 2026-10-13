@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 16:44+0300\n"
+"POT-Creation-Date: 2026-10-13 16:51+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -1112,7 +1112,7 @@ msgstr "Yönetici yardımcısı yanıt vermiyor"
 msgid "Access was not granted."
 msgstr "Yetki verilmedi."
 
-#: crates/ubikitd/src/metrics/hub.rs:1129
+#: crates/ubikitd/src/metrics/hub.rs:1135
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:31
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:57
 #: extension/ubikit@furkan.github.io/panel/indicator.js:31
@@ -1122,11 +1122,11 @@ msgstr "Yetki verilmedi."
 msgid "System"
 msgstr "Sistem"
 
-#: crates/ubikitd/src/metrics/hub.rs:1129
+#: crates/ubikitd/src/metrics/hub.rs:1135
 msgid "Home"
 msgstr "Ev"
 
-#: crates/ubikitd/src/metrics/hub.rs:1432
+#: crates/ubikitd/src/metrics/hub.rs:1438
 msgid "Kernel"
 msgstr "Çekirdek"
 
