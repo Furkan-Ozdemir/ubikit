@@ -43,6 +43,12 @@ function round1(v) {
     return Math.round(v * 10) / 10;
 }
 
+/** Round half-away-from-zero: ties always round away from zero.
+ * For positive: Math.round behavior. For negative: -(round(abs(v))). */
+function roundHalfAwayZero(v) {
+    return v >= 0 ? Math.floor(v + 0.5) : Math.ceil(v - 0.5);
+}
+
 function scale(value, base, units, firstWhole) {
     let v = finite(value);
     let i = 0;
@@ -71,7 +77,9 @@ export function diskSize(v, precise, loc) {
     const [n, unit] = scale(v, 1000, BYTE_UNITS, true);
     if (precise && (unit === 'TB' || unit === 'PB')) {
         const exact = finite(v) / 1000 ** (unit === 'TB' ? 4 : 5);
-        return radix(`${exact.toFixed(2)} ${unit}`, loc);
+        // Round to 2 decimals using half-away-from-zero, then format
+        const rounded = roundHalfAwayZero(exact * 100) / 100;
+        return radix(`${rounded.toFixed(2)} ${unit}`, loc);
     }
     return radix(`${n} ${unit}`, loc);
 }
@@ -118,11 +126,21 @@ function degrees(c, unit) {
 }
 
 export function temperature(c, unit) {
-    return `${degrees(c, unit).toFixed(0)} ${unit === 'fahrenheit' ? '°F' : '°C'}`;
+    const deg = degrees(c, unit);
+    if (!Number.isFinite(deg)) {
+        return `0 ${unit === 'fahrenheit' ? '°F' : '°C'}`;
+    }
+    const rounded = Math.trunc(roundHalfAwayZero(deg));
+    return `${rounded} ${unit === 'fahrenheit' ? '°F' : '°C'}`;
 }
 
 export function compactTemperature(c, unit) {
-    return `${degrees(c, unit).toFixed(0)}°`;
+    const deg = degrees(c, unit);
+    if (!Number.isFinite(deg)) {
+        return '0°';
+    }
+    const rounded = Math.trunc(roundHalfAwayZero(deg));
+    return `${rounded}°`;
 }
 
 export function uptime(secs, loc) {
@@ -149,10 +167,11 @@ export function mbps(v, loc) {
 
 export function graphCeiling(peak, step) {
     const p = finite(peak);
-    for (let s = 1; Number.isFinite(s); s *= step) {
+    const s = Math.max(step, 2);  // Guard against infinite loops with step <= 1
+    for (let scale = 1; Number.isFinite(scale); scale *= s) {
         for (const m of CEILING_STEPS) {
-            if (m * s >= p)
-                return m * s;
+            if (m * scale >= p)
+                return m * scale;
         }
     }
     return p;

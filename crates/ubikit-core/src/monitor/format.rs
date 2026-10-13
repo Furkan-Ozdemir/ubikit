@@ -77,6 +77,16 @@ fn finite(v: f64) -> f64 {
     }
 }
 
+/// Round half-away-from-zero: ties always round away from zero.
+/// For positive: Math.round behavior. For negative: -(round(abs(v))).
+fn round_half_away_zero(v: f64) -> f64 {
+    if v >= 0.0 {
+        (v + 0.5).floor()
+    } else {
+        (v - 0.5).ceil()
+    }
+}
+
 /// One decimal under 10, none from 10; the unit is promoted on the
 /// *rounded* number (1023.6 B → "1.0 KB", never "1024 B"). The first unit is
 /// always whole when `first_whole`.
@@ -120,7 +130,9 @@ pub fn disk_size(v: f64, precise: bool, loc: &Locale) -> String {
     if precise && (unit == "TB" || unit == "PB") {
         let power = if unit == "TB" { 4 } else { 5 };
         let exact = finite(v) / 1000f64.powi(power);
-        return radix(format!("{exact:.2} {unit}"), loc);
+        // Round to 2 decimals using half-away-from-zero, then format
+        let rounded = round_half_away_zero(exact * 100.0) / 100.0;
+        return radix(format!("{rounded:.2} {unit}"), loc);
     }
     radix(format!("{n} {unit}"), loc)
 }
@@ -189,11 +201,21 @@ pub fn temperature(c: f64, unit: TemperatureUnit) -> String {
         TemperatureUnit::Celsius => "°C",
         TemperatureUnit::Fahrenheit => "°F",
     };
-    format!("{:.0} {symbol}", degrees(c, unit))
+    let deg = degrees(c, unit);
+    if !deg.is_finite() {
+        return format!("0 {symbol}");
+    }
+    let rounded = round_half_away_zero(deg) as i64;
+    format!("{rounded} {symbol}")
 }
 
 pub fn compact_temperature(c: f64, unit: TemperatureUnit) -> String {
-    format!("{:.0}°", degrees(c, unit))
+    let deg = degrees(c, unit);
+    if !deg.is_finite() {
+        return "0°".to_string();
+    }
+    let rounded = round_half_away_zero(deg) as i64;
+    format!("{rounded}°")
 }
 
 pub fn uptime(secs: f64, loc: &Locale) -> String {
@@ -229,6 +251,7 @@ pub fn mbps(v: f64, loc: &Locale) -> String {
 /// The peak rounded up to 1, 2, 5, 10, 20, 50, 100, 200, 500 × step^k.
 pub fn graph_ceiling(peak: f64, step: f64) -> f64 {
     let peak = finite(peak);
+    let step = step.max(2.0); // Guard against infinite loops with step <= 1
     let mut scale = 1.0;
     loop {
         for m in CEILING_STEPS {
