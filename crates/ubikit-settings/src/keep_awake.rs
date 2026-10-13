@@ -24,6 +24,7 @@ pub fn build() -> gtk::Widget {
         .build();
 
     let enabled = adw::SwitchRow::builder()
+        .name("keep-awake-enabled")
         .title(gettext("Enabled"))
         .subtitle(gettext(
             "When off, Keep Awake stays installed but does nothing.",
@@ -32,6 +33,7 @@ pub fn build() -> gtk::Widget {
     settings.bind("enabled", &enabled, "active").build();
 
     let duration = adw::SpinRow::builder()
+        .name("keep-awake-duration")
         .title(gettext("Default Duration"))
         .subtitle(gettext(
             "Minutes. 0 keeps the computer awake until you turn it off.",
@@ -43,12 +45,14 @@ pub fn build() -> gtk::Widget {
         .build();
 
     let idle = adw::SwitchRow::builder()
+        .name("keep-awake-prevent-idle")
         .title(gettext("Prevent Screen Dimming"))
         .subtitle(gettext("Keep the screen on and unlocked."))
         .build();
     settings.bind("prevent-idle", &idle, "active").build();
 
     let suspend = adw::SwitchRow::builder()
+        .name("keep-awake-prevent-suspend")
         .title(gettext("Prevent Suspend"))
         .subtitle(gettext("Keep the computer from going to sleep."))
         .build();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The main window: a sidebar of pages and the selected page.
+//! The main window: a sidebar of pages (or of settings search results) and
+//! the selected page.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -10,7 +11,8 @@ use futures_util::StreamExt;
 use gettextrs::gettext;
 
 use crate::client::{self, Catalog, UbikitProxy};
-use crate::{audio_priority, general, hub, keep_awake, mic_mute, mixer, output_switcher};
+use crate::search::{self, Item};
+use crate::{audio_priority, general, hub, keep_awake, landing, mic_mute, mixer, output_switcher};
 
 thread_local! {
     static WINDOW: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) };
@@ -24,11 +26,33 @@ struct State {
     page: String,
 }
 
+/// Where a search result leads: a page, and on it maybe a row to land on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Target {
+    page: String,
+    row: Option<String>,
+}
+
+impl Target {
+    fn of(item: &Item) -> Target {
+        Target {
+            page: item.page.clone(),
+            row: item.row.clone(),
+        }
+    }
+}
+
 pub struct Ui {
     window: adw::ApplicationWindow,
     toast: adw::ToastOverlay,
     split: adw::NavigationSplitView,
     sidebar: gtk::ListBox,
+    search: gtk::SearchEntry,
+    /// "pages" (the sidebar list), "results" or "empty".
+    sidebar_stack: gtk::Stack,
+    results: gtk::ListBox,
+    /// Where each row of `results` leads, by row index.
+    targets: RefCell<Vec<Target>>,
     content: adw::NavigationPage,
     body: adw::ToolbarView,
     hub: RefCell<Option<hub::Hub>>,
@@ -68,14 +92,42 @@ impl Ui {
         let sidebar = gtk::ListBox::builder()
             .css_classes(["navigation-sidebar"])
             .build();
+        let search = gtk::SearchEntry::builder()
+            .placeholder_text(gettext("Search settings"))
+            .search_delay(100)
+            .margin_start(12)
+            .margin_end(12)
+            .margin_bottom(6)
+            .build();
+        search.update_property(&[gtk::accessible::Property::Label(&gettext(
+            "Search settings",
+        ))]);
+        let results = gtk::ListBox::builder()
+            .css_classes(["navigation-sidebar"])
+            .build();
+        let empty = adw::StatusPage::builder()
+            .title(gettext("No Results"))
+            .css_classes(["compact"])
+            .build();
+        let sidebar_stack = gtk::Stack::new();
+        for (name, child) in [
+            ("pages", sidebar.clone().upcast::<gtk::Widget>()),
+            ("results", results.clone().upcast()),
+        ] {
+            sidebar_stack.add_named(
+                &gtk::ScrolledWindow::builder()
+                    .child(&child)
+                    .hscrollbar_policy(gtk::PolicyType::Never)
+                    .vexpand(true)
+                    .build(),
+                Some(name),
+            );
+        }
+        sidebar_stack.add_named(&empty, Some("empty"));
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&adw::HeaderBar::new());
-        sidebar_view.set_content(Some(
-            &gtk::ScrolledWindow::builder()
-                .child(&sidebar)
-                .vexpand(true)
-                .build(),
-        ));
+        sidebar_view.add_top_bar(&search);
+        sidebar_view.set_content(Some(&sidebar_stack));
         let sidebar_page = adw::NavigationPage::builder()
             .title("Ubikit")
             .child(&sidebar_view)
@@ -116,6 +168,10 @@ impl Ui {
             toast,
             split,
             sidebar,
+            search,
+            sidebar_stack,
+            results,
+            targets: RefCell::new(Vec::new()),
             content,
             body,
             hub: RefCell::new(None),
@@ -129,6 +185,7 @@ impl Ui {
             ui.split.set_show_content(true);
             ui.schedule_render();
         });
+        ui.connect_search();
         ui.window.connect_close_request(|_| {
             WINDOW.with(|w| w.borrow_mut().take());
             glib::Propagation::Proceed
@@ -215,6 +272,8 @@ impl Ui {
             )
         };
         let entries = sidebar_entries(catalog.as_ref());
+        // Pages come and go with the catalog: so do their results.
+        self.update_results(true);
         let page = if entries.iter().any(|(id, _)| *id == requested) {
             requested
         } else {
@@ -302,6 +361,177 @@ impl Ui {
         }
     }
 
+    // ---- settings search ----------------------------------------------
+
+    fn connect_search(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.search.connect_search_changed(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.update_results(false);
+            }
+        });
+        // Esc clears the search; the field keeps the focus.
+        self.search.connect_stop_search(|entry| entry.set_text(""));
+        let weak = Rc::downgrade(self);
+        self.search.connect_activate(move |_| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Some(row) = ui.results.selected_row() {
+                ui.open_result(row.index());
+            }
+        });
+        // Up and Down move through the results while typing goes on.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let step = match key {
+                gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => -1,
+                gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => 1,
+                _ => return glib::Propagation::Proceed,
+            };
+            let Some(ui) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            if !modifiers.is_empty() || ui.targets.borrow().is_empty() {
+                return glib::Propagation::Proceed;
+            }
+            ui.move_selection(step);
+            glib::Propagation::Stop
+        });
+        self.search.add_controller(keys);
+
+        let weak = Rc::downgrade(self);
+        self.results.connect_row_activated(move |_, row| {
+            if let Some(ui) = weak.upgrade() {
+                ui.open_result(row.index());
+            }
+        });
+
+        // Ctrl+F: to the search field, showing the sidebar when folded.
+        let weak = Rc::downgrade(self);
+        let find = gtk::CallbackAction::new(move |_, _| {
+            let Some(ui) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            ui.split.set_show_content(false);
+            ui.search.grab_focus();
+            glib::Propagation::Stop
+        });
+        let shortcuts = gtk::ShortcutController::new();
+        shortcuts.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string("<Control>f"),
+            Some(find),
+        ));
+        self.window.add_controller(shortcuts);
+    }
+
+    /// Rebuilds the results for the current query. With `keep`, the
+    /// selected result stays selected if it is still there; otherwise the
+    /// best match is selected.
+    fn update_results(self: &Rc<Self>, keep: bool) {
+        let query = self.search.text();
+        if search::fold(&query).is_empty() {
+            self.results.remove_all();
+            self.targets.borrow_mut().clear();
+            self.sidebar_stack.set_visible_child_name("pages");
+            return;
+        }
+        let previous = self
+            .results
+            .selected_row()
+            .and_then(|row| self.targets.borrow().get(row.index() as usize).cloned());
+        let items = search::items(self.state.borrow().catalog.as_ref());
+        let found = search::search(&items, &query);
+        self.results.remove_all();
+        let mut targets = Vec::new();
+        let mut select = None;
+        for group in &found.groups {
+            for (i, child) in std::iter::once(group.page)
+                .chain(group.children.iter().copied())
+                .enumerate()
+            {
+                let item = &items[child];
+                let row = result_row(&item.title, i == 0);
+                self.results.append(&row);
+                let target = Target::of(item);
+                let wanted = match (&previous, keep) {
+                    (Some(previous), true) => *previous == target,
+                    _ => found.best == Some(child),
+                };
+                if wanted && select.is_none() {
+                    select = Some(row);
+                }
+                targets.push(target);
+            }
+        }
+        if keep && select.is_none() {
+            select = found
+                .best
+                .and_then(|best| {
+                    let target = Target::of(&items[best]);
+                    targets.iter().position(|t| *t == target)
+                })
+                .and_then(|i| self.results.row_at_index(i as i32));
+        }
+        let empty = targets.is_empty();
+        *self.targets.borrow_mut() = targets;
+        self.results.select_row(select.as_ref());
+        self.sidebar_stack
+            .set_visible_child_name(if empty { "empty" } else { "results" });
+    }
+
+    /// Moves the selected result by `step`, wrapping around the ends.
+    fn move_selection(&self, step: i32) {
+        let count = self.targets.borrow().len() as i32;
+        let current = self.results.selected_row().map(|row| row.index());
+        let next = match current {
+            Some(i) => (i + step).rem_euclid(count),
+            None if step > 0 => 0,
+            None => count - 1,
+        };
+        if let Some(row) = self.results.row_at_index(next) {
+            self.results.select_row(Some(&row));
+            scroll_into_view(&row);
+        }
+    }
+
+    /// Opens the result in row `index` once the current signal is done:
+    /// the search is cleared, which removes the row that was activated.
+    fn open_result(self: &Rc<Self>, index: i32) {
+        let Some(target) = self.targets.borrow().get(index as usize).cloned() else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.open(&target);
+            }
+        });
+    }
+
+    fn open(self: &Rc<Self>, target: &Target) {
+        self.search.set_text("");
+        self.update_results(false);
+        self.state.borrow_mut().page = target.page.clone();
+        self.split.set_show_content(true);
+        self.render();
+        let Some(row) = &target.row else { return };
+        // The page may be gone (the catalog changed meanwhile).
+        let shown = sidebar_entries(self.state.borrow().catalog.as_ref())
+            .iter()
+            .any(|(id, _)| *id == target.page);
+        if !shown {
+            return;
+        }
+        if let Some(widget) = self
+            .body
+            .content()
+            .and_then(|content| landing::find_named(&content, row))
+        {
+            landing::land(&widget, target.page == "hub");
+        }
+    }
+
     fn error_page(self: &Rc<Self>, message: &str) -> gtk::Widget {
         let retry = gtk::Button::builder()
             .label(gettext("Try Again"))
@@ -330,6 +560,47 @@ impl Ui {
             .child(&retry)
             .build()
             .upcast()
+    }
+}
+
+/// A search result: a page in the sidebar's style, or one of its rows,
+/// indented below it.
+fn result_row(title: &str, is_page: bool) -> gtk::ListBoxRow {
+    let label = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .tooltip_text(title)
+        .margin_top(if is_page { 10 } else { 6 })
+        .margin_bottom(if is_page { 10 } else { 6 })
+        .margin_start(if is_page { 6 } else { 24 })
+        .build();
+    if is_page {
+        label.add_css_class("heading");
+    }
+    gtk::ListBoxRow::builder().child(&label).build()
+}
+
+/// Scrolls the smallest distance that shows all of `widget`.
+fn scroll_into_view(widget: &impl IsA<gtk::Widget>) {
+    let Some(scrolled) = widget
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast::<gtk::ScrolledWindow>()
+    else {
+        return;
+    };
+    let Some(bounds) = widget.compute_bounds(&scrolled) else {
+        return;
+    };
+    let adj = scrolled.vadjustment();
+    let (top, bottom) = (
+        f64::from(bounds.y()),
+        f64::from(bounds.y() + bounds.height()),
+    );
+    if top < 0.0 {
+        adj.set_value(adj.value() + top);
+    } else if bottom > adj.page_size() {
+        adj.set_value(adj.value() + bottom - adj.page_size());
     }
 }
 

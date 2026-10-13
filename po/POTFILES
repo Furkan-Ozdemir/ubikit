@@ -25,6 +25,7 @@ crates/ubikit-settings/src/mixer.rs
 crates/ubikit-settings/src/output_switcher.rs
 crates/ubikit-settings/src/preset_offer.rs
 crates/ubikit-settings/src/shortcut_row.rs
+crates/ubikit-settings/src/search.rs
 extension/ubikit@furkan.github.io/panel/indicator.js
 extension/ubikit@furkan.github.io/panel/mixer.js
 extension/ubikit@furkan.github.io/panel/priority.js

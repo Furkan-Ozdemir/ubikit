@@ -13,6 +13,7 @@ pub fn build(
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::builder()
+        .name("general-backup")
         .title(gettext("Back Up Settings"))
         .description(gettext(
             "Move your Ubikit setup to another computer or restore it later.",
@@ -21,6 +22,7 @@ pub fn build(
 
     let export = button_row(
         &group,
+        "general-export",
         &gettext("Export Settings"),
         &gettext("Save every Ubikit setting to a JSON file."),
         &gettext("Export…"),
@@ -34,6 +36,7 @@ pub fn build(
 
     let import = button_row(
         &group,
+        "general-import",
         &gettext("Import Settings"),
         &gettext(
             "Replace your settings with a saved file. A file that is not valid changes nothing.",
@@ -53,11 +56,13 @@ pub fn build(
 
 fn button_row(
     group: &adw::PreferencesGroup,
+    name: &str,
     title: &str,
     subtitle: &str,
     label: &str,
 ) -> gtk::Button {
     let row = adw::ActionRow::builder()
+        .name(name)
         .use_markup(false)
         .title(title)
         .subtitle(subtitle)

@@ -19,6 +19,8 @@ const ID: &str = "audio_priority";
 
 struct SideSpec {
     kind: &'static str,
+    /// Widget name of the group, for settings search.
+    name: &'static str,
     enabled_key: &'static str,
     title: String,
     switch_title: String,
@@ -42,12 +44,16 @@ impl Side {
     ) -> Side {
         let SideSpec {
             kind,
+            name,
             enabled_key,
             title,
             switch_title,
             empty,
         } = spec;
-        let group = adw::PreferencesGroup::builder().title(title).build();
+        let group = adw::PreferencesGroup::builder()
+            .name(name)
+            .title(title)
+            .build();
         let switch = adw::SwitchRow::builder().title(switch_title).build();
         settings.bind(enabled_key, &switch, "active").build();
         group.add(&switch);
@@ -110,7 +116,10 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     };
     let shell = live::shell();
 
-    let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
+    let enabled = adw::SwitchRow::builder()
+        .name("priority-enabled")
+        .title(gettext("Enabled"))
+        .build();
     settings.bind("enabled", &enabled, "active").build();
     let top = adw::PreferencesGroup::builder()
         .title(gettext("Audio Device Priority"))
@@ -127,6 +136,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         &shell.root,
         SideSpec {
             kind: "output",
+            name: "priority-output",
             enabled_key: PRIORITY_OUTPUT_ENABLED,
             title: gettext("Output priority"),
             switch_title: gettext("Switch to the highest-priority output automatically"),
@@ -139,6 +149,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         &shell.root,
         SideSpec {
             kind: "input",
+            name: "priority-input",
             enabled_key: PRIORITY_INPUT_ENABLED,
             title: gettext("Microphone priority"),
             switch_title: gettext("Switch to the highest-priority microphone automatically"),
