@@ -110,7 +110,10 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     };
     let shell = live::shell();
 
-    let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
+    let enabled = adw::SwitchRow::builder()
+        .name("priority-enabled")
+        .title(gettext("Enabled"))
+        .build();
     settings.bind("enabled", &enabled, "active").build();
     let top = adw::PreferencesGroup::builder()
         .title(gettext("Audio Device Priority"))
@@ -145,6 +148,9 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             empty: gettext("No microphones found"),
         },
     );
+    // Widget names for settings search.
+    outputs.group.set_widget_name("priority-output");
+    inputs.group.set_widget_name("priority-input");
     shell.page.add(&outputs.group);
     shell.page.add(&inputs.group);
     outputs.group.set_visible(false);

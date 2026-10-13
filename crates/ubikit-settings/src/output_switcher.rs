@@ -28,7 +28,10 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     };
     let shell = live::shell();
 
-    let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
+    let enabled = adw::SwitchRow::builder()
+        .name("switcher-enabled")
+        .title(gettext("Enabled"))
+        .build();
     settings.bind("enabled", &enabled, "active").build();
     let top = adw::PreferencesGroup::builder()
         .title(gettext("Output Switcher"))
@@ -36,6 +39,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     top.add(&enabled);
 
     let shortcut_on = adw::SwitchRow::builder()
+        .name("switcher-shortcut-enabled")
         .title(gettext("Switch outputs with shortcut"))
         .build();
     settings
@@ -44,6 +48,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     // The service seeds an empty selection when it sees the key turn on.
     top.add(&shortcut_on);
     let shortcut = shortcut_row(&settings, SWITCHER_SHORTCUT, &gettext("Shortcut"), OTHERS);
+    shortcut.set_widget_name("switcher-shortcut");
     // The shortcut and the outputs it cycles only matter while it is on.
     shortcut_on
         .bind_property("active", &shortcut, "visible")
@@ -59,6 +64,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     alerts.set_visible(false);
 
     let outputs = adw::PreferencesGroup::builder()
+        .name("switcher-outputs")
         .title(gettext("Outputs in cycle"))
         .description(gettext(
             "Choose outputs; the shortcut moves to the next available one.",

@@ -13,18 +13,20 @@ pub fn build(
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::builder()
+        .name("general-backup")
         .title(gettext("Back Up Settings"))
         .description(gettext(
             "Move your Ubikit setup to another computer or restore it later.",
         ))
         .build();
 
-    let export = button_row(
+    let (row, export) = button_row(
         &group,
         &gettext("Export Settings"),
         &gettext("Save every Ubikit setting to a JSON file."),
         &gettext("Export…"),
     );
+    row.set_widget_name("general-export");
     let (weak, export_proxy, toast) = (window.downgrade(), proxy.clone(), toast.clone());
     export.connect_clicked(move |_| {
         if let Some(window) = weak.upgrade() {
@@ -32,7 +34,7 @@ pub fn build(
         }
     });
 
-    let import = button_row(
+    let (row, import) = button_row(
         &group,
         &gettext("Import Settings"),
         &gettext(
@@ -40,6 +42,7 @@ pub fn build(
         ),
         &gettext("Import…"),
     );
+    row.set_widget_name("general-import");
     let weak = window.downgrade();
     import.connect_clicked(move |_| {
         if let Some(window) = weak.upgrade() {
@@ -56,7 +59,7 @@ fn button_row(
     title: &str,
     subtitle: &str,
     label: &str,
-) -> gtk::Button {
+) -> (adw::ActionRow, gtk::Button) {
     let row = adw::ActionRow::builder()
         .use_markup(false)
         .title(title)
@@ -68,7 +71,7 @@ fn button_row(
         .build();
     row.add_suffix(&button);
     group.add(&row);
-    button
+    (row, button)
 }
 
 fn json_filter() -> gtk::FileFilter {
