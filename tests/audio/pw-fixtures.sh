@@ -33,8 +33,10 @@ ubk_sink() {
 }
 
 # ubk_source NAME DESC
+# media.class is Audio/Source, not Audio/Source/Virtual: wpctl set-default
+# refuses the latter ("is not a device node").
 ubk_source() {
-    pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=$1 node.description=\"$2\" media.class=Audio/Source/Virtual object.linger=true audio.position=[FL FR] }" >/dev/null
+    pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=$1 node.description=\"$2\" media.class=Audio/Source object.linger=true audio.position=[FL FR] }" >/dev/null
     _ubk_wait_node "$1"
 }
 
@@ -56,18 +58,33 @@ with wave.open(sys.argv[1], "wb") as w:
 PY
 }
 
-# ubk_play APP_ID APP_NAME [TARGET] — 120 s of silence in the background; prints the PID.
+# ubk_play APP_ID APP_NAME [TARGET [ROLE]] — 120 s of silence in the background; prints the PID.
+# The stream gets its own media.role (default: ubikit-test-APP_ID): WirePlumber
+# remembers the volume of the last stream per role ("Music" is pw-play's
+# default) and would hand that to every real stream of the same role, and to
+# the next test stream. Pass another ROLE to start a stream WirePlumber knows
+# nothing about, so only Ubikit can give it a saved gain.
 ubk_play() {
     _ubk_silence
-    local target=()
+    local target=() role="${4:-ubikit-test-$1}"
     [[ -n "${3:-}" ]] && target=(--target "$3")
-    pw-play -P "{ application.id = \"$1\" application.name = \"$2\" }" "${target[@]}" "$UBK_SILENCE" >/dev/null 2>&1 &
+    pw-play -P "{ application.id = \"$1\" application.name = \"$2\" media.role = \"$role\" }" "${target[@]}" "$UBK_SILENCE" >/dev/null 2>&1 &
     echo $! >>"$UBK_PIDS"
     echo $!
 }
 
 _ubk_unwrap() {
     python3 -c 'import ast, sys; print(ast.literal_eval(sys.stdin.read().strip())[0])'
+}
+
+# ubk_sink_of APP_ID → node.name of the sink the app's stream is linked to
+# (pw-link shows every pw-play as "pw-play"; this tells the streams apart).
+ubk_sink_of() {
+    pw-dump | jq -r --arg v "$1" '
+        (map(select(.type == "PipeWire:Interface:Node")) | map({key: (.id | tostring), value: .info.props}) | from_entries) as $n
+        | [.[] | select(.type == "PipeWire:Interface:Link")
+            | select($n[(.info["output-node-id"] | tostring)]["application.id"] == $v)
+            | $n[(.info["input-node-id"] | tostring)]["node.name"]] | unique | .[]'
 }
 
 # ubk_invoke FEATURE ACTION JSON → the result JSON (the error text on stderr and status 1 on failure)
