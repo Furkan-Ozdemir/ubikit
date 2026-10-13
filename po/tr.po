@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 09:31+0300\n"
+"POT-Creation-Date: 2026-10-13 09:35+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -324,7 +324,7 @@ msgstr "Tercih ettiğiniz ses cihazlarını otomatik kullanın."
 #: crates/ubikit-settings/src/mic_mute.rs:26
 #: crates/ubikit-settings/src/mic_mute.rs:35
 #: crates/ubikit-settings/src/mic_mute.rs:97
-#: extension/ubikit@furkan.github.io/panel/indicator.js:238
+#: extension/ubikit@furkan.github.io/panel/indicator.js:240
 msgid "Mute Microphone"
 msgstr "Mikrofonu Sessize Al"
 
@@ -888,7 +888,7 @@ msgstr "Bu çıkış artık kullanılamıyor"
 
 #: crates/ubikitd/src/features/mixer.rs:615
 #: extension/ubikit@furkan.github.io/panel/mixer.js:179
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:475
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:507
 msgid "Output unavailable"
 msgstr "Çıkış kullanılamıyor"
 
@@ -1257,7 +1257,7 @@ msgstr "Otomatik olarak en yüksek öncelikli çıkışa geç"
 #: crates/ubikit-settings/src/output_switcher.rs:103
 #: extension/ubikit@furkan.github.io/panel/mixer.js:179
 #: extension/ubikit@furkan.github.io/panel/priority.js:83
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:476
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:508
 #: extension/ubikit@furkan.github.io/panel/switcher.js:50
 msgid "No outputs found"
 msgstr "Çıkış bulunamadı"
@@ -1284,13 +1284,13 @@ msgstr "Geçerli"
 
 #: crates/ubikit-settings/src/device_list.rs:82
 #: extension/ubikit@furkan.github.io/panel/priority.js:41
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:505
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:543
 msgid "Move Up"
 msgstr "Yukarı Taşı"
 
 #: crates/ubikit-settings/src/device_list.rs:83
 #: extension/ubikit@furkan.github.io/panel/priority.js:43
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:508
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:546
 msgid "Move Down"
 msgstr "Aşağı Taşı"
 
@@ -1305,7 +1305,7 @@ msgid "Turns your microphone off in every app with one click or a shortcut."
 msgstr "Mikrofonunuzu tek tıkla veya kısayolla tüm uygulamalarda kapatır."
 
 #: crates/ubikit-settings/src/mic_mute.rs:41
-#: extension/ubikit@furkan.github.io/panel/indicator.js:252
+#: extension/ubikit@furkan.github.io/panel/indicator.js:254
 #: extension/ubikit@furkan.github.io/shortcuts.js:21
 msgid "Microphone muted"
 msgstr "Mikrofon sessizde"
@@ -1332,7 +1332,7 @@ msgid "Shortcut"
 msgstr "Kısayol"
 
 #: crates/ubikit-settings/src/mic_mute.rs:95
-#: extension/ubikit@furkan.github.io/panel/indicator.js:238
+#: extension/ubikit@furkan.github.io/panel/indicator.js:240
 msgid "Unmute Microphone"
 msgstr "Mikrofonun Sesini Aç"
 
@@ -1352,7 +1352,7 @@ msgid "Choose outputs; the shortcut moves to the next available one."
 msgstr "Çıkışları seçin; kısayol sıradaki kullanılabilir çıkışa geçer."
 
 #: crates/ubikit-settings/src/output_switcher.rs:143
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:176
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:188
 #: extension/ubikit@furkan.github.io/panel/switcher.js:43
 #, c-format, javascript-format
 msgid "%s (current)"
@@ -1427,35 +1427,35 @@ msgstr "Ubikit Ayarları"
 msgid "Ubikit"
 msgstr "Ubikit"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:125
+#: extension/ubikit@furkan.github.io/panel/indicator.js:127
 msgid "Loading…"
 msgstr "Yükleniyor…"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:129
+#: extension/ubikit@furkan.github.io/panel/indicator.js:131
 msgid "Ubikit service is not running"
 msgstr "Ubikit hizmeti çalışmıyor"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:130
+#: extension/ubikit@furkan.github.io/panel/indicator.js:132
 msgid "Restart service"
 msgstr "Hizmeti yeniden başlat"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:134
+#: extension/ubikit@furkan.github.io/panel/indicator.js:136
 msgid "Version mismatch: update Ubikit"
 msgstr "Sürüm uyuşmazlığı: Ubikit'i güncelleyin"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:161
+#: extension/ubikit@furkan.github.io/panel/indicator.js:163
 msgid "Install features from the Features hub…"
 msgstr "Özellikleri Özellik Merkezi'nden kurun…"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:201
-#: extension/ubikit@furkan.github.io/panel/indicator.js:234
+#: extension/ubikit@furkan.github.io/panel/indicator.js:203
+#: extension/ubikit@furkan.github.io/panel/indicator.js:236
 #: extension/ubikit@furkan.github.io/panel/mixer.js:149
 #: extension/ubikit@furkan.github.io/panel/priority.js:68
 #: extension/ubikit@furkan.github.io/panel/switcher.js:19
 msgid "Try again"
 msgstr "Yeniden dene"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:208
+#: extension/ubikit@furkan.github.io/panel/indicator.js:210
 #, javascript-format
 msgid "until %s"
 msgstr "%s saatine kadar"
@@ -1505,16 +1505,24 @@ msgstr "Listedeki uygulamalar"
 msgid "Volume after disconnect"
 msgstr "Ayrıldıktan sonraki ses"
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:342
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:259
+#: extension/ubikit@furkan.github.io/panel/mixer.js:304
+msgid "Decrease"
+msgstr "Azalt"
+
+#: extension/ubikit@furkan.github.io/panel/mixer.js:308
+msgid "Increase"
+msgstr "Artır"
+
+#: extension/ubikit@furkan.github.io/panel/mixer.js:344
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:281
 msgid "{}%"
 msgstr "%{}"
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:346
+#: extension/ubikit@furkan.github.io/panel/mixer.js:348
 msgid "All"
 msgstr "Tümü"
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:346
+#: extension/ubikit@furkan.github.io/panel/mixer.js:348
 #, javascript-format
 msgid "Hidden: %d"
 msgstr "Gizli: %d"
@@ -1537,33 +1545,46 @@ msgstr "Otomatik olarak en yüksek öncelikli çıkışa geç"
 msgid "Switch to the highest-priority microphone automatically"
 msgstr "Otomatik olarak en yüksek öncelikli mikrofona geç"
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:157
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:169
 msgid "Default"
 msgstr "Varsayılan"
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:279
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:302
 msgid "Invalid percent"
 msgstr "Geçersiz yüzde"
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:486
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:503
+msgid "More actions"
+msgstr "Diğer eylemler"
+
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:518
 msgid "Reset to 100%"
 msgstr "%100'e sıfırla"
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:496
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:521
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:594
+msgid "Mute"
+msgstr "Sessize Al"
+
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:528
 msgid "Using default until this device returns."
 msgstr "Bu cihaz geri gelene kadar varsayılan kullanılıyor."
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:503
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:541
 msgid "Unpin"
 msgstr "Sabitlemeyi Kaldır"
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:503
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:541
 msgid "Pin to Top"
 msgstr "Üste Sabitle"
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:511
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:549
 msgid "Hide from the List"
 msgstr "Listeden Gizle"
+
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:594
+msgid "Unmute"
+msgstr "Sesi Aç"
 
 #: extension/ubikit@furkan.github.io/panel/switcher.js:30
 msgid "Settings…"

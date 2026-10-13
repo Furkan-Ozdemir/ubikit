@@ -28,6 +28,18 @@ export function closeOpenPicker() {
     picker?.close();
 }
 
+// The app whose action strip is open; kept by key so it survives a rebuild
+// caused by one of its own actions (Pin, Move, Hide).
+let openStrip = null;
+let openStripKey = null;
+
+export function closeOpenStrip() {
+    const strip = openStrip;
+    openStrip = null;
+    openStripKey = null;
+    strip?.hide();
+}
+
 // Expanded/collapsed state of the collapsibles, kept for the session.
 const expandedState = new Map();
 
@@ -173,7 +185,7 @@ export class Picker {
             const kind = o.kind ?? 'device';
             let text = this._text(kind, o.name);
             if (kind === 'device' && o.current)
-                text = _('%s (current)').replace('%s', o.name);
+                text = _('%s (current)').replace('%s', () => o.name);
             const item = new StayItem(text, () => {
                 closeOpenPicker();
                 this._onSelect(o.id);
@@ -251,12 +263,22 @@ export const PercentLabel = GObject.registerClass({
         this._button.connect('clicked', () => this._edit());
         this.set_style(`width: ${width}em;`);
         this.set_child(this._button);
+        this._finish = null;
+        // An entry that vanishes (menu closed) must not stay "editing" forever.
+        this.connect('notify::mapped', () => {
+            if (!this.mapped && this.editing)
+                this._finish?.(false);
+        });
+        this.connect('destroy', () => {
+            this._finish = null;
+            this.editing = false;
+        });
     }
 
     setValue(value) {
         this._value = value;
         if (!this.editing)
-            this._button.label = _('{}%').replace('{}', String(percentOf(value)));
+            this._button.label = _('{}%').replace('{}', () => String(percentOf(value)));
     }
 
     setEnabled(enabled) {
@@ -274,6 +296,7 @@ export const PercentLabel = GObject.registerClass({
             if (done)
                 return;
             done = true;
+            this._finish = null;
             const parsed = commit ? parsePercent(text.text, this._max) : null;
             if (commit && parsed === null)
                 global.display.get_sound_player().play_from_theme('bell', _('Invalid percent'), null);
@@ -283,6 +306,7 @@ export const PercentLabel = GObject.registerClass({
                 this.emit('committed', parsed);
             this.setValue(parsed ?? this._value);
         };
+        this._finish = finish;
         text.connect('activate', () => finish(true));
         text.connect('key-focus-out', () => finish(true));
         text.connect('key-press-event', (_actor, event) => {
@@ -351,7 +375,15 @@ class UbikitVolumeControl extends St.BoxLayout {
         this.percent.connect('committed', (_label, value) => this._onChange(value, true));
         this.add_child(this.percent);
 
+        // A drag cut short by the menu closing never sends drag-end.
+        this.connect('notify::mapped', () => {
+            if (!this.mapped && this.dragging) {
+                this.dragging = false;
+                this._flush(true);
+            }
+        });
         this.connect('destroy', () => {
+            this.dragging = false;
             if (this._throttleId) {
                 GLib.source_remove(this._throttleId);
                 this._throttleId = 0;
@@ -468,7 +500,7 @@ export class AppRow {
         this._pin.y_align = Clutter.ActorAlign.CENTER;
         top.add_child(this._pin);
         top.add_child(new St.Widget({x_expand: true}));
-        this._more = iconButton('view-more-symbolic');
+        this._more = iconButton('view-more-symbolic', _('More actions'));
         this._more.visible = model.persistent;
         this._more.connect('clicked', () => this._toggleStrip());
         top.add_child(this._more);
@@ -486,7 +518,7 @@ export class AppRow {
         this._reset = iconButton('edit-undo-symbolic', _('Reset to 100%'));
         this._reset.connect('clicked', () => handlers.onReset(key));
         this.control.add_child(this._reset);
-        this._mute = iconButton('audio-volume-high-symbolic');
+        this._mute = iconButton('audio-volume-high-symbolic', _('Mute'));
         this._mute.connect('clicked', () => handlers.onMute(key));
         this.control.add_child(this._mute);
         column.add_child(this.control);
@@ -498,7 +530,13 @@ export class AppRow {
         this.section.addMenuItem(this.picker.options);
 
         this.strip = new PopupMenu.PopupMenuSection();
-        this.strip.actor.hide();
+        this.strip.actor.visible = model.persistent && openStripKey === key;
+        if (this.strip.actor.visible)
+            openStrip = this.strip.actor;
+        this.strip.actor.connect('destroy', () => {
+            if (openStrip === this.strip.actor)
+                openStrip = null;
+        });
         if (model.persistent) {
             this.strip.addMenuItem(new StayItem(model.pinned ? _('Unpin') : _('Pin to Top'),
                 () => handlers.onPin(key, !model.pinned), {style_class: 'ubikit-indent'}));
@@ -523,7 +561,13 @@ export class AppRow {
     }
 
     _toggleStrip() {
-        this.strip.actor.visible = !this.strip.actor.visible;
+        const open = !this.strip.actor.visible;
+        closeOpenStrip();
+        if (open) {
+            this.strip.actor.show();
+            openStrip = this.strip.actor;
+            openStripKey = this.key;
+        }
     }
 
     get busy() {
@@ -547,6 +591,7 @@ export class AppRow {
         this._boostIcon.visible = model.boost;
         this._reset.visible = model.showReset;
         this._mute.child.icon_name = model.muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic';
+        this._mute.accessible_name = model.muted ? _('Unmute') : _('Mute');
         if (model.muted)
             this._mute.add_style_class_name('ubikit-mic-muted');
         else

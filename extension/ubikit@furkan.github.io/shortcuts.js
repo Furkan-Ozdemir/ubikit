@@ -12,7 +12,7 @@ import {wantedKeybindings} from './panel/model.js';
 
 /** GNOME 46: show(monitorIndex, icon, label, level, maxLevel); -1 = every monitor. */
 export function showOsd(iconName, label) {
-    Main.osdWindowManager.show(-1, Gio.ThemedIcon.new(iconName), label, null);
+    Main.osdWindowManager.show(-1, Gio.ThemedIcon.new(iconName), label);
 }
 
 export function showMicOutcome(outcome) {
@@ -52,15 +52,19 @@ export class ShortcutManager {
         this._bound = new Map();     // key → entry
         this._failed = new Set();    // keys Mutter refused; retried when the setting changes
         this._settings = new Map();  // schema id → {settings, ids: []}
+        this._missing = new Set();   // schemas that are not installed (warned about once)
         this._states = new Map();
     }
 
     _settingsFor(entry) {
         let slot = this._settings.get(entry.schema);
         if (!slot) {
+            if (this._missing.has(entry.schema))
+                return null;
             try {
                 slot = {settings: this._extension.getSettings(entry.schema), ids: []};
             } catch (e) {
+                this._missing.add(entry.schema);
                 console.warn(`Ubikit: ${entry.schema} is not installed: ${e.message}`);
                 return null;
             }
@@ -122,8 +126,12 @@ export class ShortcutManager {
         }
     }
 
-    /** Service gone: drop every binding (they come back with the next state). */
+    /**
+     * Service gone: drop every binding. The remembered states go too, so a
+     * settings change cannot bring a binding back before fresh state arrives.
+     */
     removeAll() {
+        this._states = new Map();
         for (const key of this._bound.keys())
             Main.wm.removeKeybinding(key);
         this._bound.clear();

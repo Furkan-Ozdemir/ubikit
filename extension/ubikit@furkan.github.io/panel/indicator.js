@@ -15,7 +15,7 @@ import {UbikitClient} from '../dbus/client.js';
 import {ShortcutManager, showMicOutcome} from '../shortcuts.js';
 import {MixerView} from './mixer.js';
 import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel} from './model.js';
-import {closeOpenPicker} from './sound-widgets.js';
+import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 
 // Functions, so gettext runs after the extension bound its domain.
 const TAB_LABELS = {
@@ -91,10 +91,12 @@ class UbikitIndicator extends PanelMenu.Button {
         this._mixerView = new MixerView({client: this._client, extension, section: this._mixerSection});
         this._shortcuts = new ShortcutManager(extension, this._client);
         this.menu.connect('open-state-changed', (_menu, open) => {
-            if (open)
+            if (open) {
                 this._client?.refresh();
-            else
+            } else {
                 closeOpenPicker();
+                closeOpenStrip();
+            }
         });
         this._render();
     }
@@ -205,7 +207,7 @@ class UbikitIndicator extends PanelMenu.Button {
         const toggle = new PopupMenu.PopupSwitchMenuItem(row.name, active);
         const until = formatUntil(state.until);
         if (active && until)
-            toggle.label.text = `${row.name} · ${_('until %s').replace('%s', until)}`;
+            toggle.label.text = `${row.name} · ${_('until %s').replace('%s', () => until)}`;
         toggle.connect('toggled', (_item, on) =>
             this._client?.invoke('keep_awake', on ? 'activate' : 'deactivate'));
         this._content.addMenuItem(toggle);

@@ -40,7 +40,7 @@ export function buildSwitcherSection(section, state, client) {
     section.addMenuItem(noteRow(_('Outputs in cycle')));
     const devices = state.devices ?? [];
     for (const device of devices) {
-        const text = device.current ? _('%s (current)').replace('%s', device.name) : device.name;
+        const text = device.current ? _('%s (current)').replace('%s', () => device.name) : device.name;
         const item = new StayItem(text, () =>
             client.invoke(FEATURE, 'set_selected', {id: device.id, selected: !device.selected}));
         item.setOrnament(device.selected ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);

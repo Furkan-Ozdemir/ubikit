@@ -11,7 +11,7 @@ import {mixerModel, mixerSections, structureKey} from './mixer-model.js';
 import {buildPrioritySection} from './priority.js';
 import {buildSwitcherSection} from './switcher.js';
 import {
-    AppRow, Collapsible, closeOpenPicker, InlinePicker, noteRow, StayItem, StaySwitchItem, VolumeRow, warningRow,
+    AppRow, Collapsible, closeOpenPicker, closeOpenStrip, InlinePicker, noteRow, StayItem, StaySwitchItem, VolumeRow, warningRow,
 } from './sound-widgets.js';
 
 const RETRY_MS = 300;
@@ -90,10 +90,10 @@ export class MixerView {
             // A rebuild would pull the slider from under the user's hand.
             if (this._busy()) {
                 this._scheduleRetry();
-            } else {
-                this._key = key;
-                this._rebuild(ctx);
+                return;
             }
+            this._key = key;
+            this._rebuild(ctx);
         }
         this._refresh(ctx);
     }
@@ -294,18 +294,18 @@ export class MixerView {
             const percent = Math.min(100, Math.max(10, ui.headphonesPercent + delta));
             this._mixer('set_option', {name: 'headphones_disconnect_volume_percent', value: percent});
         };
-        const button = (iconName, delta) => {
+        const button = (iconName, delta, accessibleName) => {
             const b = new St.Button({style_class: 'icon-button ubikit-icon-button', can_focus: true,
-                y_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.CENTER, accessible_name: accessibleName,
                 child: new St.Icon({icon_name: iconName, style_class: 'popup-menu-icon'})});
             b.connect('clicked', () => step(delta));
             return b;
         };
-        item.add_child(button('list-remove-symbolic', -VOLUME_STEP));
+        item.add_child(button('list-remove-symbolic', -VOLUME_STEP, _('Decrease')));
         ui.headphonesLabel = new St.Label({style_class: 'ubikit-percent', y_align: Clutter.ActorAlign.CENTER,
             x_align: Clutter.ActorAlign.END, style: 'width: 3.2em; text-align: right;'});
         item.add_child(ui.headphonesLabel);
-        item.add_child(button('list-add-symbolic', VOLUME_STEP));
+        item.add_child(button('list-add-symbolic', VOLUME_STEP, _('Increase')));
         ui.headphonesPercent = 25;
         return item;
     }
@@ -315,7 +315,9 @@ export class MixerView {
         const ui = this._ui;
         const {model, reconnecting} = ctx;
 
-        if (ui.output) {
+        // The model is not "ok" while the mixer is off, failing or reconnecting
+        // for the first time; those views have no values to refresh.
+        if (ui.output && model?.kind === 'ok') {
             ui.output.setState(model.output.button, model.output.options, model.output.empty);
             ui.output.setEnabled(!reconnecting);
             ui.outputRow.setValue(model.outputVolume, model.outputMuted);
@@ -339,11 +341,11 @@ export class MixerView {
             ui.lower.setToggleState(model.options.lower_volume_on_headphones_disconnect === true);
             if (ui.headphonesLabel) {
                 ui.headphonesPercent = model.options.headphones_disconnect_volume_percent ?? 25;
-                ui.headphonesLabel.text = _('{}%').replace('{}', String(ui.headphonesPercent));
+                ui.headphonesLabel.text = _('{}%').replace('{}', () => String(ui.headphonesPercent));
             }
             const summary = model.appList.summary;
             ui.appList.status.text = summary.kind === 'all'
-                ? _('All') : _('Hidden: %d').replace('%d', String(summary.count));
+                ? _('All') : _('Hidden: %d').replace('%d', () => String(summary.count));
         }
 
         // The sections without sliders are cheap: refill them when they change.
@@ -375,6 +377,7 @@ export class MixerView {
             this._retryId = 0;
         }
         closeOpenPicker();
+        closeOpenStrip();
         this._args = null;
         this._section.removeAll();
         this._clear();
