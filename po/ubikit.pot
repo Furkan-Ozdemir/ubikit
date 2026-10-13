@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 17:11+0300\n"
+"POT-Creation-Date: 2026-10-13 17:35+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -41,7 +41,7 @@ msgstr ""
 #: crates/ubikit-core/src/catalog.rs:50
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:54
 #: extension/ubikit@furkan.github.io/panel/indicator.js:33
-#: extension/ubikit@furkan.github.io/panel/system.js:846
+#: extension/ubikit@furkan.github.io/panel/system.js:863
 msgid "Tools"
 msgstr ""
 
@@ -645,8 +645,8 @@ msgstr ""
 #: crates/ubikit-settings/src/monitor/topbar.rs:28
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:43
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:340
-#: extension/ubikit@furkan.github.io/panel/system.js:501
-#: extension/ubikit@furkan.github.io/panel/system.js:1079
+#: extension/ubikit@furkan.github.io/panel/system.js:518
+#: extension/ubikit@furkan.github.io/panel/system.js:1096
 msgid "Memory"
 msgstr ""
 
@@ -689,7 +689,7 @@ msgstr ""
 #: crates/ubikit-core/src/catalog.rs:1125
 #: crates/ubikit-settings/src/monitor/topbar.rs:36
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:45
-#: extension/ubikit@furkan.github.io/panel/system.js:567
+#: extension/ubikit@furkan.github.io/panel/system.js:584
 msgid "Connected Devices"
 msgstr ""
 
@@ -728,10 +728,10 @@ msgstr ""
 #: crates/ubikit-settings/src/monitor/topbar.rs:29
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:55
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:356
-#: extension/ubikit@furkan.github.io/panel/system.js:896
-#: extension/ubikit@furkan.github.io/panel/system.js:923
-#: extension/ubikit@furkan.github.io/panel/system.js:1103
-#: extension/ubikit@furkan.github.io/panel/system.js:1110
+#: extension/ubikit@furkan.github.io/panel/system.js:913
+#: extension/ubikit@furkan.github.io/panel/system.js:940
+#: extension/ubikit@furkan.github.io/panel/system.js:1120
+#: extension/ubikit@furkan.github.io/panel/system.js:1127
 msgid "Battery"
 msgstr ""
 
@@ -1077,8 +1077,8 @@ msgstr ""
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:57
 #: extension/ubikit@furkan.github.io/panel/indicator.js:31
 #: extension/ubikit@furkan.github.io/panel/system.js:30
-#: extension/ubikit@furkan.github.io/panel/system.js:955
-#: extension/ubikit@furkan.github.io/panel/system.js:1110
+#: extension/ubikit@furkan.github.io/panel/system.js:972
+#: extension/ubikit@furkan.github.io/panel/system.js:1127
 msgid "System"
 msgstr ""
 
@@ -1968,8 +1968,8 @@ msgstr ""
 #: crates/ubikit-settings/src/search.rs:392
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:41
 #: crates/ubikit-settings/src/monitor/readings.rs:36
-#: extension/ubikit@furkan.github.io/panel/system.js:388
-#: extension/ubikit@furkan.github.io/panel/system.js:1066
+#: extension/ubikit@furkan.github.io/panel/system.js:405
+#: extension/ubikit@furkan.github.io/panel/system.js:1083
 msgid "Temperatures"
 msgstr ""
 
@@ -2130,21 +2130,21 @@ msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:30
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:60
-#: extension/ubikit@furkan.github.io/panel/system.js:899
-#: extension/ubikit@furkan.github.io/panel/system.js:1111
+#: extension/ubikit@furkan.github.io/panel/system.js:916
+#: extension/ubikit@furkan.github.io/panel/system.js:1128
 msgid "Battery time remaining"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:31
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:56
-#: extension/ubikit@furkan.github.io/panel/system.js:889
-#: extension/ubikit@furkan.github.io/panel/system.js:1103
+#: extension/ubikit@furkan.github.io/panel/system.js:906
+#: extension/ubikit@furkan.github.io/panel/system.js:1120
 msgid "Battery temperature"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:32
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:62
-#: extension/ubikit@furkan.github.io/panel/system.js:975
+#: extension/ubikit@furkan.github.io/panel/system.js:992
 msgid "Peripheral battery"
 msgstr ""
 
@@ -2191,8 +2191,8 @@ msgid "Feature not installed"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:227
-#: extension/ubikit@furkan.github.io/panel/system.js:534
-#: extension/ubikit@furkan.github.io/panel/system.js:1076
+#: extension/ubikit@furkan.github.io/panel/system.js:551
+#: extension/ubikit@furkan.github.io/panel/system.js:1093
 msgid "Normal"
 msgstr ""
 
@@ -2221,12 +2221,12 @@ msgid "No readouts on"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:42
-#: extension/ubikit@furkan.github.io/panel/system.js:427
+#: extension/ubikit@furkan.github.io/panel/system.js:444
 msgid "Hardware usage"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:44
-#: extension/ubikit@furkan.github.io/panel/system.js:1067
+#: extension/ubikit@furkan.github.io/panel/system.js:1084
 msgid "Uptime"
 msgstr ""
 
@@ -2235,25 +2235,25 @@ msgid "Speed"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:47
-#: extension/ubikit@furkan.github.io/panel/system.js:616
-#: extension/ubikit@furkan.github.io/panel/system.js:751
-#: extension/ubikit@furkan.github.io/panel/system.js:1088
+#: extension/ubikit@furkan.github.io/panel/system.js:633
+#: extension/ubikit@furkan.github.io/panel/system.js:768
+#: extension/ubikit@furkan.github.io/panel/system.js:1105
 msgid "This session"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:48
-#: extension/ubikit@furkan.github.io/panel/system.js:626
+#: extension/ubikit@furkan.github.io/panel/system.js:643
 msgid "Local IPv4"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:49
-#: extension/ubikit@furkan.github.io/panel/system.js:643
-#: extension/ubikit@furkan.github.io/panel/system.js:657
+#: extension/ubikit@furkan.github.io/panel/system.js:660
+#: extension/ubikit@furkan.github.io/panel/system.js:674
 msgid "Speed test"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:51
-#: extension/ubikit@furkan.github.io/panel/system.js:745
+#: extension/ubikit@furkan.github.io/panel/system.js:762
 msgid "Live activity"
 msgstr ""
 
@@ -2262,13 +2262,13 @@ msgid "SMART"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:53
-#: extension/ubikit@furkan.github.io/panel/system.js:811
+#: extension/ubikit@furkan.github.io/panel/system.js:828
 msgid "External protection"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:58
-#: extension/ubikit@furkan.github.io/panel/system.js:893
-#: extension/ubikit@furkan.github.io/panel/system.js:1110
+#: extension/ubikit@furkan.github.io/panel/system.js:910
+#: extension/ubikit@furkan.github.io/panel/system.js:1127
 msgid "Adapter"
 msgstr ""
 
@@ -2277,8 +2277,8 @@ msgid "Battery flow"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:61
-#: extension/ubikit@furkan.github.io/panel/system.js:903
-#: extension/ubikit@furkan.github.io/panel/system.js:1104
+#: extension/ubikit@furkan.github.io/panel/system.js:920
+#: extension/ubikit@furkan.github.io/panel/system.js:1121
 msgid "Battery health"
 msgstr ""
 
@@ -2579,7 +2579,7 @@ msgid "Version mismatch: update Ubikit"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:249
-#: extension/ubikit@furkan.github.io/panel/system.js:240
+#: extension/ubikit@furkan.github.io/panel/system.js:257
 msgid "Install features from the Features hub…"
 msgstr ""
 
@@ -2588,7 +2588,7 @@ msgstr ""
 #: extension/ubikit@furkan.github.io/panel/mixer.js:158
 #: extension/ubikit@furkan.github.io/panel/priority.js:73
 #: extension/ubikit@furkan.github.io/panel/switcher.js:24
-#: extension/ubikit@furkan.github.io/panel/system.js:295
+#: extension/ubikit@furkan.github.io/panel/system.js:312
 msgid "Try again"
 msgstr ""
 
@@ -2628,337 +2628,337 @@ msgstr ""
 msgid "Settings…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:397
+#: extension/ubikit@furkan.github.io/panel/system.js:414
 msgid "Sensors unavailable on this computer"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:407
-#: extension/ubikit@furkan.github.io/panel/system.js:1072
+#: extension/ubikit@furkan.github.io/panel/system.js:424
+#: extension/ubikit@furkan.github.io/panel/system.js:1089
 msgid "Asleep"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:421
+#: extension/ubikit@furkan.github.io/panel/system.js:438
 msgid "Open System Monitor"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:430
-#: extension/ubikit@furkan.github.io/panel/system.js:1028
+#: extension/ubikit@furkan.github.io/panel/system.js:447
+#: extension/ubikit@furkan.github.io/panel/system.js:1045
 msgid "Apps using CPU"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:431
-#: extension/ubikit@furkan.github.io/panel/system.js:1028
+#: extension/ubikit@furkan.github.io/panel/system.js:448
+#: extension/ubikit@furkan.github.io/panel/system.js:1045
 msgid "Apps using GPU"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:451
+#: extension/ubikit@furkan.github.io/panel/system.js:468
 msgid "Logical CPU cores"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:458
+#: extension/ubikit@furkan.github.io/panel/system.js:475
 msgid ""
 "Each bar is one logical core. Fill height shows usage, not remaining "
 "performance."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:466
-#: extension/ubikit@furkan.github.io/panel/system.js:525
-#: extension/ubikit@furkan.github.io/panel/system.js:1035
+#: extension/ubikit@furkan.github.io/panel/system.js:483
+#: extension/ubikit@furkan.github.io/panel/system.js:542
+#: extension/ubikit@furkan.github.io/panel/system.js:1052
 msgid "No significant use right now"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:466
-#: extension/ubikit@furkan.github.io/panel/system.js:525
-#: extension/ubikit@furkan.github.io/panel/system.js:608
-#: extension/ubikit@furkan.github.io/panel/system.js:755
-#: extension/ubikit@furkan.github.io/panel/system.js:935
-#: extension/ubikit@furkan.github.io/panel/system.js:1036
-#: extension/ubikit@furkan.github.io/panel/system.js:1085
-#: extension/ubikit@furkan.github.io/panel/system.js:1092
+#: extension/ubikit@furkan.github.io/panel/system.js:483
+#: extension/ubikit@furkan.github.io/panel/system.js:542
+#: extension/ubikit@furkan.github.io/panel/system.js:625
+#: extension/ubikit@furkan.github.io/panel/system.js:772
+#: extension/ubikit@furkan.github.io/panel/system.js:952
+#: extension/ubikit@furkan.github.io/panel/system.js:1053
+#: extension/ubikit@furkan.github.io/panel/system.js:1102
+#: extension/ubikit@furkan.github.io/panel/system.js:1109
 msgid "Measuring…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:483
+#: extension/ubikit@furkan.github.io/panel/system.js:500
 msgid "This driver does not report GPU usage. Temperature is shown."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:502
-#: extension/ubikit@furkan.github.io/panel/system.js:1079
+#: extension/ubikit@furkan.github.io/panel/system.js:519
+#: extension/ubikit@furkan.github.io/panel/system.js:1096
 msgid "Pressure"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:514
-#: extension/ubikit@furkan.github.io/panel/system.js:1080
+#: extension/ubikit@furkan.github.io/panel/system.js:531
+#: extension/ubikit@furkan.github.io/panel/system.js:1097
 msgid "Compressed"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:515
-#: extension/ubikit@furkan.github.io/panel/system.js:1080
+#: extension/ubikit@furkan.github.io/panel/system.js:532
+#: extension/ubikit@furkan.github.io/panel/system.js:1097
 msgid "Cached files"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:516
-#: extension/ubikit@furkan.github.io/panel/system.js:1080
+#: extension/ubikit@furkan.github.io/panel/system.js:533
+#: extension/ubikit@furkan.github.io/panel/system.js:1097
 msgid "Swap used"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:522
-#: extension/ubikit@furkan.github.io/panel/system.js:1028
+#: extension/ubikit@furkan.github.io/panel/system.js:539
+#: extension/ubikit@furkan.github.io/panel/system.js:1045
 msgid "Apps using memory"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:534
-#: extension/ubikit@furkan.github.io/panel/system.js:1076
+#: extension/ubikit@furkan.github.io/panel/system.js:551
+#: extension/ubikit@furkan.github.io/panel/system.js:1093
 msgid "Caution"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:534
-#: extension/ubikit@furkan.github.io/panel/system.js:1076
+#: extension/ubikit@furkan.github.io/panel/system.js:551
+#: extension/ubikit@furkan.github.io/panel/system.js:1093
 msgid "Critical"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:558
+#: extension/ubikit@furkan.github.io/panel/system.js:575
 #, javascript-format
 msgid "Up for %s"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:601
-#: extension/ubikit@furkan.github.io/panel/system.js:1087
+#: extension/ubikit@furkan.github.io/panel/system.js:618
+#: extension/ubikit@furkan.github.io/panel/system.js:1104
 msgid "Download"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:602
-#: extension/ubikit@furkan.github.io/panel/system.js:1087
+#: extension/ubikit@furkan.github.io/panel/system.js:619
+#: extension/ubikit@furkan.github.io/panel/system.js:1104
 msgid "Upload"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:632
+#: extension/ubikit@furkan.github.io/panel/system.js:649
 msgid "Wi-Fi"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:632
+#: extension/ubikit@furkan.github.io/panel/system.js:649
 msgid "Ethernet"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:632
+#: extension/ubikit@furkan.github.io/panel/system.js:649
 msgid "Mobile broadband"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:652
+#: extension/ubikit@furkan.github.io/panel/system.js:669
 msgid "Connects to speed.cloudflare.com"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:657
+#: extension/ubikit@furkan.github.io/panel/system.js:674
 msgid "Testing…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:657
+#: extension/ubikit@furkan.github.io/panel/system.js:674
 msgid "Test again"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:661
+#: extension/ubikit@furkan.github.io/panel/system.js:678
 msgid "Test failed"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:662
+#: extension/ubikit@furkan.github.io/panel/system.js:679
 #, javascript-format
 msgid "Latency: %d ms"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:683
+#: extension/ubikit@furkan.github.io/panel/system.js:700
 msgid "No mounted disks found."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:689
+#: extension/ubikit@furkan.github.io/panel/system.js:706
 msgid "Select disk"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:695
-#: extension/ubikit@furkan.github.io/panel/system.js:736
+#: extension/ubikit@furkan.github.io/panel/system.js:712
+#: extension/ubikit@furkan.github.io/panel/system.js:753
 #, javascript-format
 msgid "%s used"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:734
+#: extension/ubikit@furkan.github.io/panel/system.js:751
 msgid "Internal"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:734
+#: extension/ubikit@furkan.github.io/panel/system.js:751
 msgid "External"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:737
+#: extension/ubikit@furkan.github.io/panel/system.js:754
 #, javascript-format
 msgid "%s available"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:746
-#: extension/ubikit@furkan.github.io/panel/system.js:1095
+#: extension/ubikit@furkan.github.io/panel/system.js:763
+#: extension/ubikit@furkan.github.io/panel/system.js:1112
 msgid "Read"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:747
-#: extension/ubikit@furkan.github.io/panel/system.js:1095
+#: extension/ubikit@furkan.github.io/panel/system.js:764
+#: extension/ubikit@furkan.github.io/panel/system.js:1112
 msgid "Write"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:767
+#: extension/ubikit@furkan.github.io/panel/system.js:784
 msgid "Status"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:768
+#: extension/ubikit@furkan.github.io/panel/system.js:785
 msgid "Total written"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:769
+#: extension/ubikit@furkan.github.io/panel/system.js:786
 msgid "Total read"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:770
+#: extension/ubikit@furkan.github.io/panel/system.js:787
 msgid "Temperature"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:771
+#: extension/ubikit@furkan.github.io/panel/system.js:788
 msgid "Health"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:772
+#: extension/ubikit@furkan.github.io/panel/system.js:789
 msgid "Power cycles"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:773
+#: extension/ubikit@furkan.github.io/panel/system.js:790
 msgid "Power on hours"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:777
+#: extension/ubikit@furkan.github.io/panel/system.js:794
 msgid "SMART unavailable for this disk"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:779
-#: extension/ubikit@furkan.github.io/panel/system.js:958
+#: extension/ubikit@furkan.github.io/panel/system.js:796
+#: extension/ubikit@furkan.github.io/panel/system.js:975
 msgid "Access needed · Settings…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:784
+#: extension/ubikit@furkan.github.io/panel/system.js:801
 msgid "Verified"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:784
+#: extension/ubikit@furkan.github.io/panel/system.js:801
 msgid "Failing"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:813
+#: extension/ubikit@furkan.github.io/panel/system.js:830
 msgid "Eject"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:814
+#: extension/ubikit@furkan.github.io/panel/system.js:831
 msgid "Eject all"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:833
+#: extension/ubikit@furkan.github.io/panel/system.js:850
 msgid "Ejecting…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:835
+#: extension/ubikit@furkan.github.io/panel/system.js:852
 msgid "Safe to remove"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:837
+#: extension/ubikit@furkan.github.io/panel/system.js:854
 #, javascript-format
 msgid "Could not eject: %s"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:839
+#: extension/ubikit@furkan.github.io/panel/system.js:856
 msgid "Eject before unplugging."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:839
+#: extension/ubikit@furkan.github.io/panel/system.js:856
 msgid "No external disk ready to eject."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:848
+#: extension/ubikit@furkan.github.io/panel/system.js:865
 msgid "Open"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:863
+#: extension/ubikit@furkan.github.io/panel/system.js:880
 msgid "Storage"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:882
+#: extension/ubikit@furkan.github.io/panel/system.js:899
 msgid "Power metrics unavailable on this computer"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:894
+#: extension/ubikit@furkan.github.io/panel/system.js:911
 msgid "Plugged in"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:894
+#: extension/ubikit@furkan.github.io/panel/system.js:911
 #, javascript-format
 msgid "%s max"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:897
+#: extension/ubikit@furkan.github.io/panel/system.js:914
 msgid "Charging"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:897
+#: extension/ubikit@furkan.github.io/panel/system.js:914
 msgid "On battery"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:901
+#: extension/ubikit@furkan.github.io/panel/system.js:918
 msgid "Calculating…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:901
+#: extension/ubikit@furkan.github.io/panel/system.js:918
 msgid "System estimate"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:904
+#: extension/ubikit@furkan.github.io/panel/system.js:921
 #, javascript-format
 msgid "%d cycle"
 msgid_plural "%d cycles"
 msgstr[0] ""
 msgstr[1] ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:932
-#: extension/ubikit@furkan.github.io/panel/system.js:1028
+#: extension/ubikit@furkan.github.io/panel/system.js:949
+#: extension/ubikit@furkan.github.io/panel/system.js:1045
 msgid "Apps using significant energy"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:935
-#: extension/ubikit@furkan.github.io/panel/system.js:1035
+#: extension/ubikit@furkan.github.io/panel/system.js:952
+#: extension/ubikit@furkan.github.io/panel/system.js:1052
 msgid "No significant energy use"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:967
-#: extension/ubikit@furkan.github.io/panel/system.js:1108
+#: extension/ubikit@furkan.github.io/panel/system.js:984
+#: extension/ubikit@furkan.github.io/panel/system.js:1125
 msgid "CPU package only"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:996
+#: extension/ubikit@furkan.github.io/panel/system.js:1013
 msgid "Back"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1066
+#: extension/ubikit@furkan.github.io/panel/system.js:1083
 msgid "Usage"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1094
+#: extension/ubikit@furkan.github.io/panel/system.js:1111
 msgid "Available"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1116
+#: extension/ubikit@furkan.github.io/panel/system.js:1133
 #, javascript-format
 msgid "%d device connected"
 msgid_plural "%d devices connected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1117
+#: extension/ubikit@furkan.github.io/panel/system.js:1134
 msgid "USB Device"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1118
+#: extension/ubikit@furkan.github.io/panel/system.js:1135
 msgid "No external devices connected"
 msgstr ""
 
