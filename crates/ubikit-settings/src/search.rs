@@ -290,6 +290,13 @@ pub const ENTRIES: &[SearchEntry] = &[
     },
     SearchEntry {
         page: "monitor",
+        row: "monitor-panel-reset",
+        title: n_("Reset"),
+        subtitle: "",
+        keywords: n_("default order, layout"),
+    },
+    SearchEntry {
+        page: "monitor",
         row: "monitor-memory-dot",
         title: n_("Memory pressure dot"),
         subtitle: "",
@@ -416,6 +423,13 @@ pub const ENTRIES: &[SearchEntry] = &[
     },
     SearchEntry {
         page: "monitor",
+        row: "monitor-alert-permission",
+        title: n_("Open Notification Settings"),
+        subtitle: "",
+        keywords: n_("do not disturb, banners"),
+    },
+    SearchEntry {
+        page: "monitor",
         row: "monitor-alert-cpu",
         title: n_("High CPU"),
         subtitle: "",
@@ -472,6 +486,41 @@ pub const ENTRIES: &[SearchEntry] = &[
     },
     SearchEntry {
         page: "monitor",
+        row: "monitor-access-system-power",
+        title: n_("System power"),
+        subtitle: "",
+        keywords: n_("permission, RAPL, watts"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-access-disk-health",
+        title: n_("Disk health (SMART details)"),
+        subtitle: "",
+        keywords: n_("permission, smartctl"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-access-gpu-usage",
+        title: n_("GPU usage"),
+        subtitle: "",
+        keywords: n_("nouveau"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-access-network-apps",
+        title: n_("Network use per app"),
+        subtitle: "",
+        keywords: n_("eBPF"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-access-energy-impact",
+        title: n_("Energy use per app"),
+        subtitle: "",
+        keywords: n_("energy impact"),
+    },
+    SearchEntry {
+        page: "monitor",
         row: "monitor-speed-test-note",
         title: n_("Speed Test"),
         subtitle: n_("The speed test connects to speed.cloudflare.com only when you start it. Cloudflare sees your IP address; Ubikit sends nothing else and keeps no results."),
@@ -490,6 +539,20 @@ pub const ENTRIES: &[SearchEntry] = &[
         title: n_("Administrator Helper"),
         subtitle: n_("Some readings need administrator permission. Ubikit reads them only after you allow it, through a read-only helper."),
         keywords: n_("root, polkit, pkexec, permission"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-helper-status",
+        title: n_("Status"),
+        subtitle: "",
+        keywords: n_("installed, out of date"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-helper-remove",
+        title: n_("Remove Administrator Helper"),
+        subtitle: "",
+        keywords: n_("uninstall"),
     },
 ];
 
@@ -973,12 +1036,9 @@ mod tests {
     fn every_entry_matches_its_page_source() {
         for entry in ENTRIES {
             let source = &page_source(entry.page);
-            let named = [".name(", "set_widget_name("]
-                .iter()
-                .any(|call| source.contains(&format!("{call}\"{}\")", entry.row)));
             assert!(
-                named,
-                "{} does not name a widget {} with .name(\"…\") or set_widget_name(\"…\")",
+                named_widgets(source).contains(entry.row),
+                "{} does not name a widget {} with .name(\"…\"), set_widget_name(\"…\") or a row-name arm",
                 entry.page, entry.row
             );
             let texts = gettext_literals(source);
@@ -987,6 +1047,51 @@ mod tests {
                     msgid.is_empty() || texts.contains(msgid),
                     "{}: {msgid:?} is not a msgid of the page",
                     entry.row
+                );
+            }
+        }
+    }
+
+    /// The literal widget names a source gives with `.name("…")`,
+    /// `set_widget_name("…")` or a row-name match arm (`=> "…"`).
+    fn named_widgets(source: &str) -> HashSet<String> {
+        [".name(", "set_widget_name(", "=> "]
+            .iter()
+            .flat_map(|call| source.split(call).skip(1))
+            .filter_map(|rest| {
+                let rest = rest.trim_start().strip_prefix('"')?;
+                Some(rest[..rest.find('"')?].to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_named_row_of_a_settings_page_has_an_entry() {
+        let pages: Vec<&str> = ENTRIES.iter().fold(Vec::new(), |mut v, e| {
+            if !v.contains(&e.page) {
+                v.push(e.page);
+            }
+            v
+        });
+        for page in pages {
+            let entries: Vec<&SearchEntry> = ENTRIES.iter().filter(|e| e.page == page).collect();
+            // Names in the page's own row id scheme ("monitor-…"); match
+            // arms also return icon names and setting values.
+            let prefixes: HashSet<String> = entries
+                .iter()
+                .filter_map(|e| e.row.split('-').next())
+                .map(|p| format!("{p}-"))
+                .collect();
+            for name in named_widgets(&page_source(page)) {
+                let row_like = name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+                if !row_like || !prefixes.iter().any(|p| name.starts_with(p.as_str())) {
+                    continue;
+                }
+                assert!(
+                    entries.iter().any(|e| e.row == name),
+                    "{page}: the row {name} has no search entry"
                 );
             }
         }

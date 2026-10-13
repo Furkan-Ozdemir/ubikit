@@ -135,6 +135,7 @@ pub fn group(ctx: &Rc<Ctx>) -> Option<adw::PreferencesGroup> {
         .build();
     let status = adw::ActionRow::builder()
         .name("monitor-helper-status")
+        .title(gettext("Status"))
         .build();
     group.add(&status);
 
@@ -177,7 +178,7 @@ pub fn group(ctx: &Rc<Ctx>) -> Option<adw::PreferencesGroup> {
         let helper = super::access::helper_state(&ctx);
         let states: Vec<Value> = ctx.states.borrow().values().cloned().collect();
         group.set_visible(shows_group(&files, &helper, &states));
-        status.set_title(&status_text(&helper, &files));
+        status.set_subtitle(&status_text(&helper, &files));
         remove.set_visible(files == HelperFiles::Local);
     };
     update();

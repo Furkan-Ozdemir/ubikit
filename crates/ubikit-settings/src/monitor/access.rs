@@ -81,6 +81,19 @@ fn unavailable_note(key: &str, reason: Option<&str>) -> String {
     }
 }
 
+/// The widget name of a row (settings search lands on it); only the keys
+/// of `row_model` get a row.
+fn row_name(key: &str) -> &'static str {
+    match key {
+        "system_power" => "monitor-access-system-power",
+        "disk_health" => "monitor-access-disk-health",
+        "gpu_usage" => "monitor-access-gpu-usage",
+        "network_apps" => "monitor-access-network-apps",
+        "energy_impact" => "monitor-access-energy-impact",
+        _ => "",
+    }
+}
+
 /// The capability behind a grantable row and the feature that owns it.
 pub fn capability(key: &str) -> Option<(&'static str, &'static str)> {
     match key {
@@ -121,7 +134,7 @@ fn build_row(ctx: &Rc<Ctx>, key: &str, entry: &Value, model: RowModel) -> adw::A
         model.subtitle
     };
     let row = adw::ActionRow::builder()
-        .name(format!("monitor-access-{}", key.replace('_', "-")))
+        .name(row_name(key))
         .use_markup(false)
         .title(model.title)
         .subtitle(subtitle)
