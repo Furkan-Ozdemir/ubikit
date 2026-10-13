@@ -16,6 +16,11 @@ pub const TIMEOUT: Duration = Duration::from_secs(10);
 pub const CACHE: Duration = Duration::from_secs(300);
 /// smartctl's JSON is a few dozen KiB; more than this is refused.
 pub const MAX_OUTPUT: u64 = 1 << 20;
+/// The exit status smartctl is told to use when it skips a disk in standby
+/// (`-n standby,3`) instead of spinning it up. Bit 0 means a command line
+/// error, which the fixed arguments never cause, so an awake disk cannot
+/// exit with 3.
+pub const ASLEEP_EXIT: i32 = 3;
 
 /// `sd[a-z]+`, `nvme[0-9]+n[0-9]+`, `vd[a-z]+` or `hd[a-z]+`.
 pub fn valid_disk(name: &str) -> bool {
@@ -88,10 +93,13 @@ pub fn summarize(j: &Value) -> Summary {
     s
 }
 
-/// Runs smartctl with fixed arguments and a time limit.
+/// Runs smartctl with fixed arguments and a time limit. A disk in standby
+/// is not woken: its reading is `null`, which summarises as status unknown.
 pub fn run(smartctl: &Path, disk: &str) -> Result<Value, String> {
     let mut child = Command::new(smartctl)
-        .args(["--json=c", "-i", "-H", "-A"])
+        .args(["--json=c", "-n"])
+        .arg(format!("standby,{ASLEEP_EXIT}"))
+        .args(["-i", "-H", "-A"])
         .arg(format!("/dev/{disk}"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -109,9 +117,9 @@ pub fn run(smartctl: &Path, disk: &str) -> Result<Value, String> {
             .map(|_| out)
     });
     let started = Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait().map_err(|e| e.to_string())? {
-            Some(_) => break,
+            Some(status) => break status,
             None if started.elapsed() > TIMEOUT => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -119,13 +127,16 @@ pub fn run(smartctl: &Path, disk: &str) -> Result<Value, String> {
             }
             None => std::thread::sleep(Duration::from_millis(50)),
         }
-    }
+    };
     let out = reader
         .join()
         .map_err(|_| "cannot read the output".to_string())?
         .map_err(|e| e.to_string())?;
     if out.len() as u64 > MAX_OUTPUT {
         return Err("smartctl output is too large".into());
+    }
+    if status.code() == Some(ASLEEP_EXIT) {
+        return Ok(Value::Null);
     }
     // smartctl sets status bits for warnings; valid JSON is what matters.
     serde_json::from_slice(&out).map_err(|e| e.to_string())
@@ -157,6 +168,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Held by every test that writes or runs a fake smartctl: a script
+    /// written while another test forks can fail to run with ETXTBSY.
+    static SCRIPTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn scripts() -> std::sync::MutexGuard<'static, ()> {
+        SCRIPTS.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// A fake smartctl that logs each run and prints `body`.
     fn fake(name: &str, body: &str) -> std::path::PathBuf {
         use std::os::unix::fs::PermissionsExt;
@@ -175,6 +194,7 @@ mod tests {
 
     #[test]
     fn failures_are_cached_like_results() {
+        let _scripts = scripts();
         let script = fake("fail", "echo 'not json'");
         let mut cache = SmartCache::default();
         assert!(cache.get(&script, "sda").is_err());
@@ -191,7 +211,30 @@ mod tests {
     }
 
     #[test]
+    fn a_sleeping_disk_is_not_woken_and_reads_as_unknown() {
+        let _scripts = scripts();
+        let script = fake(
+            "standby",
+            "echo \"$@\" > \"$(dirname \"$0\")/args\"\necho 'Device is in STANDBY mode, exit(3)'\nexit 3",
+        );
+        let dir = script.parent().unwrap().to_path_buf();
+        let mut cache = SmartCache::default();
+        let s = cache.get(&script, "sda").unwrap();
+        assert_eq!(
+            s,
+            Summary {
+                status: "unknown",
+                ..Default::default()
+            }
+        );
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        assert!(args.contains("-n standby,3"), "{args}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn oversized_output_is_refused() {
+        let _scripts = scripts();
         let script = fake("big", "head -c 2000000 /dev/zero | tr '\\0' ' '");
         assert_eq!(
             run(&script, "sda").unwrap_err(),

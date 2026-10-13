@@ -14,6 +14,8 @@ use crate::config::Config;
 use crate::grants::Grants;
 
 pub const LIBEXEC: &str = "/usr/local/libexec/ubikit";
+/// By absolute path, like smartctl: a root process does not search PATH.
+const SYSTEMCTL: &str = "/usr/bin/systemctl";
 const DBUS_SERVICE: &str =
     include_str!("../../../data/helper/io.github.furkan.UbikitHelper1.service.in");
 const DBUS_CONF: &str = include_str!("../../../data/helper/io.github.furkan.UbikitHelper1.conf");
@@ -130,7 +132,7 @@ fn reload(root: &Path) {
     if root != Path::new("/") {
         return;
     }
-    let _ = Command::new("systemctl").arg("daemon-reload").status();
+    let _ = Command::new(SYSTEMCTL).arg("daemon-reload").status();
     let reloaded = zbus::blocking::Connection::system().and_then(|c| {
         let proxy = zbus::blocking::fdo::DBusProxy::new(&c)?;
         proxy.reload_config().map_err(zbus::Error::from)
@@ -253,7 +255,7 @@ pub fn self_uninstall(args: &[String], cfg: &Config) -> u8 {
         return 1;
     }
     if root == Path::new("/") {
-        let _ = Command::new("systemctl")
+        let _ = Command::new(SYSTEMCTL)
             .args(["stop", "ubikit-helper.service"])
             .status();
     }
