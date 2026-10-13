@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall deb nested-shell smoke-audio
+.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall install-helper uninstall-helper deb nested-shell smoke-audio
 
 build:
 	cargo build --release
@@ -11,6 +11,7 @@ schemas:
 test: schemas
 	cargo test --workspace
 	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api -- --test-threads=1'
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikit-helper --test helper_bus -- --test-threads=1'
 
 node_modules: package.json
 	npm install
@@ -77,6 +78,13 @@ install: build locale
 
 uninstall:
 	./packaging/uninstall.sh
+
+# Installs the administrator helper system-wide (/usr/local) without a grant.
+install-helper: build
+	sudo ./target/release/ubikit-privileged-helper --self-install
+
+uninstall-helper:
+	sudo /usr/local/libexec/ubikit/ubikit-privileged-helper --self-uninstall
 
 deb: build locale
 	./packaging/deb-assets.sh

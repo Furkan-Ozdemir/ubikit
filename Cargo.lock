@@ -1498,6 +1498,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubikit-helper"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "ubikit-settings"
 version = "0.1.0"
 dependencies = [
