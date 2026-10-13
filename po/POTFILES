@@ -17,4 +17,9 @@ crates/ubikit-settings/src/labels.rs
 crates/ubikit-settings/src/window.rs
 crates/ubikit-settings/src/wizard.rs
 extension/ubikit@furkan.github.io/panel/indicator.js
+extension/ubikit@furkan.github.io/panel/mixer.js
+extension/ubikit@furkan.github.io/panel/priority.js
+extension/ubikit@furkan.github.io/panel/sound-widgets.js
+extension/ubikit@furkan.github.io/panel/switcher.js
+extension/ubikit@furkan.github.io/shortcuts.js
 data/io.github.furkan.Ubikit.desktop.in

@@ -17,3 +17,24 @@
 .ubikit-indent {
     padding-left: 32px;
 }
+
+.ubikit-mixer { min-width: 24em; }
+.ubikit-secondary { color: rgba(255, 255, 255, 0.6); }
+.ubikit-warning-text { color: #e66100; font-size: 0.9em; }
+.ubikit-boost { color: #e5a50a; }
+.ubikit-boost-slider { -barlevel-overdrive-color: #e5a50a; }
+.ubikit-mic-muted { color: #e01b24; }
+.ubikit-playing-dot { background-color: #2ec27e; border-radius: 4px; width: 8px; height: 8px; }
+.ubikit-percent-button { font-feature-settings: "tnum"; padding: 0 2px; }
+.ubikit-percent-entry { min-width: 3em; }
+.ubikit-current { border: 1px solid -st-accent-color; border-radius: 6px; }
+.ubikit-badge { font-size: 0.8em; padding: 0 6px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.12); }
+
+.ubikit-volume-control { spacing: 8px; }
+.ubikit-app-column { spacing: 4px; }
+.ubikit-app-top { spacing: 6px; }
+.ubikit-app-icon { margin-right: 8px; }
+.ubikit-icon-button { padding: 4px; border-radius: 999px; }
+.ubikit-icon-button:hover { background-color: rgba(255, 255, 255, 0.1); }
+.ubikit-picker-button { padding: 2px 8px; }
+.ubikit-picker-content { spacing: 4px; }
