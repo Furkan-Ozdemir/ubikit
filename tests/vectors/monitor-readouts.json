@@ -1,0 +1,1412 @@
+{
+ "locales": {
+  "en": {
+   "radix": ".",
+   "percent": "{}%",
+   "days_hours": "{}d {}h",
+   "hours_minutes": "{}h {}min",
+   "minutes": "{}min",
+   "remaining": "{}h {}m"
+  },
+  "tr": {
+   "radix": ",",
+   "percent": "%{}",
+   "days_hours": "{}g {}sa",
+   "hours_minutes": "{}sa {}dk",
+   "minutes": "{}dk",
+   "remaining": "{}sa {}dk"
+  }
+ },
+ "cases": [
+  {
+   "name": "everything, values, combined",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "cpu",
+     "cpu-temperature",
+     "gpu",
+     "gpu-temperature",
+     "memory",
+     "battery",
+     "battery-time",
+     "battery-temperature",
+     "peripheral-battery",
+     "network",
+     "disk-usage",
+     "disk-activity",
+     "connected-devices",
+     "power"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "running",
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "monitor_gpu": {
+     "status": "running",
+     "usage": null,
+     "temperature": 69
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": 1000,
+     "used": 610,
+     "app": 300,
+     "pressure": "caution"
+    },
+    "monitor_network": {
+     "status": "running",
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 1048576,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.23,
+      "state": "charging",
+      "time_to_empty": null,
+      "calculating": false,
+      "temperature": 31
+     },
+     "peripherals": [
+      {
+       "kind": "keyboard",
+       "percent": 100
+      },
+      {
+       "kind": "mouse",
+       "percent": 40
+      },
+      {
+       "kind": "audio",
+       "percent": 80
+      }
+     ],
+     "system_watts": 9.4
+    },
+    "connected_devices": {
+     "status": "running",
+     "count": 1
+    }
+   },
+   "values": {
+    "cpu": {
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "gpu": {
+     "usage": null,
+     "temperature": 69
+    },
+    "memory": {
+     "fraction": 0.61,
+     "pressure": "caution"
+    },
+    "battery": {
+     "present": true,
+     "charge": 0.23,
+     "state": "charging",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": 31
+    },
+    "peripherals": [
+     {
+      "kind": "keyboard",
+      "percent": 100
+     },
+     {
+      "kind": "mouse",
+      "percent": 40
+     },
+     {
+      "kind": "audio",
+      "percent": 80
+     }
+    ],
+    "network": {
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "disk": {
+     "used_fraction": 0.63,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 1048576
+    },
+    "usb": {
+     "count": 1
+    },
+    "power": {
+     "watts": 9.4
+    }
+   },
+   "blocks": [
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "icon": null,
+     "lines": [
+      "42% 67°"
+     ],
+     "templates": [
+      "100% 999°"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "gpu",
+     "label": "GPU°C",
+     "icon": null,
+     "lines": [
+      "69°"
+     ],
+     "templates": [
+      "999°"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "memory",
+     "label": "RAM",
+     "icon": null,
+     "lines": [
+      "61%"
+     ],
+     "templates": [
+      "100%"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "battery",
+     "label": null,
+     "icon": "battery-level-20-charging-symbolic",
+     "lines": [
+      "23%"
+     ],
+     "templates": [
+      "100%"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "battery-temperature",
+     "label": "BAT°C",
+     "icon": null,
+     "lines": [
+      "31°"
+     ],
+     "templates": [
+      "999°"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "peripheral-battery",
+     "label": "MOU",
+     "icon": null,
+     "lines": [
+      "40%+2"
+     ],
+     "templates": [
+      "100%+9"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "network",
+     "label": null,
+     "icon": null,
+     "lines": [
+      "↓1.2M",
+      "↑320K"
+     ],
+     "templates": [
+      "↓0000K",
+      "↑0000K"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "disk-usage",
+     "label": "DSK",
+     "icon": null,
+     "lines": [
+      "63%"
+     ],
+     "templates": [
+      "100%"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "disk-activity",
+     "label": null,
+     "icon": null,
+     "lines": [
+      "R0B",
+      "W1.0M"
+     ],
+     "templates": [
+      "R0000K",
+      "W0000K"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "connected-devices",
+     "label": "USB",
+     "icon": null,
+     "lines": [
+      "1"
+     ],
+     "templates": [
+      "99"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "power",
+     "label": "PWR",
+     "icon": null,
+     "lines": [
+      "9W"
+     ],
+     "templates": [
+      "99W"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "turkish percent, fahrenheit, bits, upload first",
+   "loc": "tr",
+   "prefs": {
+    "readouts": [
+     "cpu",
+     "cpu-temperature",
+     "network"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": true,
+    "temperature_unit": "fahrenheit",
+    "speed_unit": "bits",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "running",
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "monitor_gpu": {
+     "status": "running",
+     "usage": null,
+     "temperature": 69
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": 1000,
+     "used": 610,
+     "app": 300,
+     "pressure": "caution"
+    },
+    "monitor_network": {
+     "status": "running",
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 1048576,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.23,
+      "state": "charging",
+      "time_to_empty": null,
+      "calculating": false,
+      "temperature": 31
+     },
+     "peripherals": [
+      {
+       "kind": "keyboard",
+       "percent": 100
+      },
+      {
+       "kind": "mouse",
+       "percent": 40
+      },
+      {
+       "kind": "audio",
+       "percent": 80
+      }
+     ],
+     "system_watts": 9.4
+    },
+    "connected_devices": {
+     "status": "running",
+     "count": 1
+    }
+   },
+   "values": {
+    "cpu": {
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "gpu": {
+     "usage": null,
+     "temperature": 69
+    },
+    "memory": {
+     "fraction": 0.61,
+     "pressure": "caution"
+    },
+    "battery": {
+     "present": true,
+     "charge": 0.23,
+     "state": "charging",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": 31
+    },
+    "peripherals": [
+     {
+      "kind": "keyboard",
+      "percent": 100
+     },
+     {
+      "kind": "mouse",
+      "percent": 40
+     },
+     {
+      "kind": "audio",
+      "percent": 80
+     }
+    ],
+    "network": {
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "disk": {
+     "used_fraction": 0.63,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 1048576
+    },
+    "usb": {
+     "count": 1
+    },
+    "power": {
+     "watts": 9.4
+    }
+   },
+   "blocks": [
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "icon": null,
+     "lines": [
+      "%42 153°"
+     ],
+     "templates": [
+      "%100 999°"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "network",
+     "label": null,
+     "icon": null,
+     "lines": [
+      "↑2,6Mb",
+      "↓10Mb"
+     ],
+     "templates": [
+      "↑0000K",
+      "↓0000K"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "not combined",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "cpu",
+     "cpu-temperature"
+    ],
+    "appearance": "values",
+    "combine": false,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "running",
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "monitor_gpu": {
+     "status": "running",
+     "usage": null,
+     "temperature": 69
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": 1000,
+     "used": 610,
+     "app": 300,
+     "pressure": "caution"
+    },
+    "monitor_network": {
+     "status": "running",
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 1048576,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.23,
+      "state": "charging",
+      "time_to_empty": null,
+      "calculating": false,
+      "temperature": 31
+     },
+     "peripherals": [
+      {
+       "kind": "keyboard",
+       "percent": 100
+      },
+      {
+       "kind": "mouse",
+       "percent": 40
+      },
+      {
+       "kind": "audio",
+       "percent": 80
+      }
+     ],
+     "system_watts": 9.4
+    },
+    "connected_devices": {
+     "status": "running",
+     "count": 1
+    }
+   },
+   "values": {
+    "cpu": {
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "gpu": {
+     "usage": null,
+     "temperature": 69
+    },
+    "memory": {
+     "fraction": 0.61,
+     "pressure": "caution"
+    },
+    "battery": {
+     "present": true,
+     "charge": 0.23,
+     "state": "charging",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": 31
+    },
+    "peripherals": [
+     {
+      "kind": "keyboard",
+      "percent": 100
+     },
+     {
+      "kind": "mouse",
+      "percent": 40
+     },
+     {
+      "kind": "audio",
+      "percent": 80
+     }
+    ],
+    "network": {
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "disk": {
+     "used_fraction": 0.63,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 1048576
+    },
+    "usb": {
+     "count": 1
+    },
+    "power": {
+     "watts": 9.4
+    }
+   },
+   "blocks": [
+    {
+     "id": "cpu",
+     "label": "CPU",
+     "icon": null,
+     "lines": [
+      "42%"
+     ],
+     "templates": [
+      "100%"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "cpu-temperature",
+     "label": "CPU°C",
+     "icon": null,
+     "lines": [
+      "67°"
+     ],
+     "templates": [
+      "999°"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "combined with only a temperature",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "gpu",
+     "gpu-temperature"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "running",
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "monitor_gpu": {
+     "status": "running",
+     "usage": null,
+     "temperature": 69
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": 1000,
+     "used": 610,
+     "app": 300,
+     "pressure": "caution"
+    },
+    "monitor_network": {
+     "status": "running",
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 1048576,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.23,
+      "state": "charging",
+      "time_to_empty": null,
+      "calculating": false,
+      "temperature": 31
+     },
+     "peripherals": [
+      {
+       "kind": "keyboard",
+       "percent": 100
+      },
+      {
+       "kind": "mouse",
+       "percent": 40
+      },
+      {
+       "kind": "audio",
+       "percent": 80
+      }
+     ],
+     "system_watts": 9.4
+    },
+    "connected_devices": {
+     "status": "running",
+     "count": 1
+    }
+   },
+   "values": {
+    "cpu": {
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "gpu": {
+     "usage": null,
+     "temperature": 69
+    },
+    "memory": {
+     "fraction": 0.61,
+     "pressure": "caution"
+    },
+    "battery": {
+     "present": true,
+     "charge": 0.23,
+     "state": "charging",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": 31
+    },
+    "peripherals": [
+     {
+      "kind": "keyboard",
+      "percent": 100
+     },
+     {
+      "kind": "mouse",
+      "percent": 40
+     },
+     {
+      "kind": "audio",
+      "percent": 80
+     }
+    ],
+    "network": {
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "disk": {
+     "used_fraction": 0.63,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 1048576
+    },
+    "usb": {
+     "count": 1
+    },
+    "power": {
+     "watts": 9.4
+    }
+   },
+   "blocks": [
+    {
+     "id": "gpu",
+     "label": "GPU°C",
+     "icon": null,
+     "lines": [
+      "69°"
+     ],
+     "templates": [
+      "999°"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "bars",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "cpu",
+     "cpu-temperature",
+     "memory",
+     "disk-usage"
+    ],
+    "appearance": "bars",
+    "combine": true,
+    "memory_style": "both",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "running",
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "monitor_gpu": {
+     "status": "running",
+     "usage": null,
+     "temperature": 69
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": 1000,
+     "used": 610,
+     "app": 300,
+     "pressure": "caution"
+    },
+    "monitor_network": {
+     "status": "running",
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 1048576,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.23,
+      "state": "charging",
+      "time_to_empty": null,
+      "calculating": false,
+      "temperature": 31
+     },
+     "peripherals": [
+      {
+       "kind": "keyboard",
+       "percent": 100
+      },
+      {
+       "kind": "mouse",
+       "percent": 40
+      },
+      {
+       "kind": "audio",
+       "percent": 80
+      }
+     ],
+     "system_watts": 9.4
+    },
+    "connected_devices": {
+     "status": "running",
+     "count": 1
+    }
+   },
+   "values": {
+    "cpu": {
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "gpu": {
+     "usage": null,
+     "temperature": 69
+    },
+    "memory": {
+     "fraction": 0.61,
+     "pressure": "caution"
+    },
+    "battery": {
+     "present": true,
+     "charge": 0.23,
+     "state": "charging",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": 31
+    },
+    "peripherals": [
+     {
+      "kind": "keyboard",
+      "percent": 100
+     },
+     {
+      "kind": "mouse",
+      "percent": 40
+     },
+     {
+      "kind": "audio",
+      "percent": 80
+     }
+    ],
+    "network": {
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "disk": {
+     "used_fraction": 0.63,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 1048576
+    },
+    "usb": {
+     "count": 1
+    },
+    "power": {
+     "watts": 9.4
+    }
+   },
+   "blocks": [
+    {
+     "id": "cpu",
+     "label": null,
+     "icon": null,
+     "lines": [],
+     "templates": [],
+     "bar": {
+      "filled": 7,
+      "level": "normal",
+      "letters": "CPU"
+     },
+     "dot": null
+    },
+    {
+     "id": "cpu-temperature",
+     "label": "CPU°C",
+     "icon": null,
+     "lines": [
+      "67°"
+     ],
+     "templates": [
+      "999°"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "memory",
+     "label": null,
+     "icon": null,
+     "lines": [],
+     "templates": [],
+     "bar": {
+      "filled": 10,
+      "level": "normal",
+      "letters": "RAM"
+     },
+     "dot": "caution"
+    },
+    {
+     "id": "disk-usage",
+     "label": null,
+     "icon": null,
+     "lines": [],
+     "templates": [],
+     "bar": {
+      "filled": 11,
+      "level": "normal",
+      "letters": "DSK"
+     },
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "memory dot and app metric, disk free",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "memory",
+     "disk-usage"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "dot",
+    "disk_style": "free",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "app",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "running",
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "monitor_gpu": {
+     "status": "running",
+     "usage": null,
+     "temperature": 69
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": 1000,
+     "used": 610,
+     "app": 300,
+     "pressure": "caution"
+    },
+    "monitor_network": {
+     "status": "running",
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 1048576,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.23,
+      "state": "charging",
+      "time_to_empty": null,
+      "calculating": false,
+      "temperature": 31
+     },
+     "peripherals": [
+      {
+       "kind": "keyboard",
+       "percent": 100
+      },
+      {
+       "kind": "mouse",
+       "percent": 40
+      },
+      {
+       "kind": "audio",
+       "percent": 80
+      }
+     ],
+     "system_watts": 9.4
+    },
+    "connected_devices": {
+     "status": "running",
+     "count": 1
+    }
+   },
+   "values": {
+    "cpu": {
+     "usage": 0.42,
+     "temperature": 67.2
+    },
+    "gpu": {
+     "usage": null,
+     "temperature": 69
+    },
+    "memory": {
+     "fraction": 0.3,
+     "pressure": "caution"
+    },
+    "battery": {
+     "present": true,
+     "charge": 0.23,
+     "state": "charging",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": 31
+    },
+    "peripherals": [
+     {
+      "kind": "keyboard",
+      "percent": 100
+     },
+     {
+      "kind": "mouse",
+      "percent": 40
+     },
+     {
+      "kind": "audio",
+      "percent": 80
+     }
+    ],
+    "network": {
+     "down": 1258291.2,
+     "up": 327680
+    },
+    "disk": {
+     "used_fraction": 0.63,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 1048576
+    },
+    "usb": {
+     "count": 1
+    },
+    "power": {
+     "watts": 9.4
+    }
+   },
+   "blocks": [
+    {
+     "id": "memory",
+     "label": "RAM",
+     "icon": null,
+     "lines": [],
+     "templates": [],
+     "bar": null,
+     "dot": "caution"
+    },
+    {
+     "id": "disk-usage",
+     "label": "DSK",
+     "icon": null,
+     "lines": [
+      "81 GB"
+     ],
+     "templates": [
+      "1000 GB"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "on battery with time and calculating",
+   "loc": "tr",
+   "prefs": {
+    "readouts": [
+     "battery",
+     "battery-time"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.9,
+      "state": "battery",
+      "time_to_empty": 11100,
+      "calculating": false,
+      "temperature": null
+     },
+     "system_watts": null
+    }
+   },
+   "values": {
+    "cpu": null,
+    "gpu": null,
+    "memory": null,
+    "battery": {
+     "present": true,
+     "charge": 0.9,
+     "state": "battery",
+     "time_to_empty": 11100,
+     "calculating": false,
+     "temperature": null
+    },
+    "peripherals": null,
+    "network": null,
+    "disk": null,
+    "usb": null,
+    "power": {
+     "watts": null
+    }
+   },
+   "blocks": [
+    {
+     "id": "battery",
+     "label": null,
+     "icon": "battery-level-100-symbolic",
+     "lines": [
+      "%90"
+     ],
+     "templates": [
+      "%100"
+     ],
+     "bar": null,
+     "dot": null
+    },
+    {
+     "id": "battery-time",
+     "label": "BAT",
+     "icon": null,
+     "lines": [
+      "3sa 5dk"
+     ],
+     "templates": [
+      "99sa 59dk"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "calculating time left",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "battery-time",
+     "battery-temperature",
+     "power"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": true,
+      "charge": 0.5,
+      "state": "battery",
+      "time_to_empty": null,
+      "calculating": true,
+      "temperature": null
+     },
+     "system_watts": null
+    }
+   },
+   "values": {
+    "cpu": null,
+    "gpu": null,
+    "memory": null,
+    "battery": {
+     "present": true,
+     "charge": 0.5,
+     "state": "battery",
+     "time_to_empty": null,
+     "calculating": true,
+     "temperature": null
+    },
+    "peripherals": null,
+    "network": null,
+    "disk": null,
+    "usb": null,
+    "power": {
+     "watts": null
+    }
+   },
+   "blocks": [
+    {
+     "id": "battery-time",
+     "label": "BAT",
+     "icon": null,
+     "lines": [
+      "…"
+     ],
+     "templates": [
+      "99h 59m"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  },
+  {
+   "name": "stopped features and no battery draw nothing",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "cpu",
+     "cpu-temperature",
+     "gpu",
+     "gpu-temperature",
+     "memory",
+     "battery",
+     "battery-time",
+     "battery-temperature",
+     "peripheral-battery",
+     "network",
+     "disk-usage",
+     "disk-activity",
+     "connected-devices",
+     "power"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_cpu": {
+     "status": "stopped"
+    },
+    "monitor_power": {
+     "status": "running",
+     "battery": {
+      "present": false
+     },
+     "peripherals": [],
+     "system_watts": null
+    },
+    "monitor_memory": {
+     "status": "running",
+     "total": null,
+     "used": null,
+     "pressure": null
+    }
+   },
+   "values": {
+    "cpu": null,
+    "gpu": null,
+    "memory": {
+     "fraction": null,
+     "pressure": null
+    },
+    "battery": {
+     "present": false,
+     "charge": null,
+     "state": "unknown",
+     "time_to_empty": null,
+     "calculating": false,
+     "temperature": null
+    },
+    "peripherals": [],
+    "network": null,
+    "disk": null,
+    "usb": null,
+    "power": {
+     "watts": null
+    }
+   },
+   "blocks": [
+    {
+     "id": "memory",
+     "label": "RAM",
+     "icon": null,
+     "lines": [
+      "--%"
+     ],
+     "templates": [
+      "100%"
+     ],
+     "bar": null,
+     "dot": null
+    }
+   ]
+  }
+ ]
+}
