@@ -75,7 +75,12 @@ pub struct UPowerSource {
     me: Weak<UPowerSource>,
     conn: RefCell<Option<zbus::Connection>>,
     cache: RefCell<Cache>,
-    tasks: RefCell<Vec<AbortHandle>>,
+    /// The manager's DeviceAdded / DeviceRemoved follower.
+    manager: RefCell<Option<AbortHandle>>,
+    /// One PropertiesChanged follower per device path, with its token; a
+    /// follower whose token is no longer here writes nothing.
+    followers: RefCell<HashMap<String, (u64, AbortHandle)>>,
+    next_token: Cell<u64>,
     listener: RefCell<Option<Rc<dyn Fn()>>>,
     connected: Cell<bool>,
 }
@@ -86,7 +91,9 @@ impl UPowerSource {
             me: me.clone(),
             conn: RefCell::new(None),
             cache: RefCell::new(Cache::default()),
-            tasks: RefCell::new(Vec::new()),
+            manager: RefCell::new(None),
+            followers: RefCell::new(HashMap::new()),
+            next_token: Cell::new(0),
             listener: RefCell::new(None),
             connected: Cell::new(false),
         })
@@ -97,6 +104,45 @@ impl UPowerSource {
         if let Some(l) = listener {
             l();
         }
+    }
+
+    fn token(&self) -> u64 {
+        let t = self.next_token.get() + 1;
+        self.next_token.set(t);
+        t
+    }
+
+    /// Makes `handle` the device's only follower, stopping an older one.
+    fn track(&self, path: &str, token: u64, handle: AbortHandle) {
+        if let Some((_, old)) = self
+            .followers
+            .borrow_mut()
+            .insert(path.to_string(), (token, handle))
+        {
+            old.abort();
+        }
+    }
+
+    /// A removed device: its follower stops and it leaves the cache.
+    fn forget(&self, path: &str) {
+        if let Some((_, handle)) = self.followers.borrow_mut().remove(path) {
+            handle.abort();
+        }
+        self.cache.borrow_mut().devices.remove(path);
+    }
+
+    /// Stores a follower's fresh read; false when that follower is stale.
+    fn store(&self, path: &str, token: u64, device: UpDevice) -> bool {
+        if self.followers.borrow().get(path).map(|f| f.0) != Some(token) {
+            return false;
+        }
+        let mut cache = self.cache.borrow_mut();
+        if cache.display_path == path {
+            cache.display = Some(device);
+        } else {
+            cache.devices.insert(path.to_string(), device);
+        }
+        true
     }
 
     async fn read_device(conn: &zbus::Connection, path: &str) -> Result<UpDevice, SourceError> {
@@ -117,6 +163,8 @@ impl UPowerSource {
 
     /// Follows one device's PropertiesChanged; re-reads it on each change.
     fn follow(&self, conn: &zbus::Connection, path: String) {
+        let token = self.token();
+        let key = path.clone();
         let (conn, weak) = (conn.clone(), self.me.clone());
         let (task, handle) = abortable(async move {
             let Ok(builder) =
@@ -138,18 +186,13 @@ impl UPowerSource {
                     continue;
                 };
                 let Some(me) = weak.upgrade() else { return };
-                {
-                    let mut cache = me.cache.borrow_mut();
-                    if cache.display_path == path {
-                        cache.display = Some(device);
-                    } else {
-                        cache.devices.insert(path.clone(), device);
-                    }
+                if !me.store(&path, token, device) {
+                    return;
                 }
                 me.notify();
             }
         });
-        self.tasks.borrow_mut().push(handle);
+        self.track(&key, token, handle);
         glib::spawn_future_local(async move {
             let _ = task.await;
         });
@@ -182,12 +225,14 @@ impl UPowerSource {
                         me.follow(&conn, path);
                     }
                 } else {
-                    me.cache.borrow_mut().devices.remove(&path);
+                    me.forget(&path);
                 }
                 me.notify();
             }
         });
-        self.tasks.borrow_mut().push(handle);
+        if let Some(old) = self.manager.borrow_mut().replace(handle) {
+            old.abort();
+        }
         glib::spawn_future_local(async move {
             let _ = task.await;
         });
@@ -225,7 +270,10 @@ impl PowerSource for UPowerSource {
     }
 
     fn disconnect(&self) {
-        for h in self.tasks.borrow_mut().drain(..) {
+        if let Some(h) = self.manager.borrow_mut().take() {
+            h.abort();
+        }
+        for (_, (_, h)) in self.followers.borrow_mut().drain() {
             h.abort();
         }
         self.conn.borrow_mut().take();
@@ -255,6 +303,53 @@ impl PowerSource for UPowerSource {
 mod tests {
     use super::*;
     use zbus::zvariant::Value;
+
+    fn device(path: &str, percentage: f64) -> UpDevice {
+        UpDevice {
+            path: path.to_string(),
+            percentage,
+            ..Default::default()
+        }
+    }
+
+    const MOUSE: &str = "/org/freedesktop/UPower/devices/mouse_dev_AA";
+
+    #[test]
+    fn a_removed_device_stops_its_follower_and_stays_removed() {
+        let src = UPowerSource::new();
+        let (h1, _) = AbortHandle::new_pair();
+        let t1 = src.token();
+        src.track(MOUSE, t1, h1.clone());
+        assert!(src.store(MOUSE, t1, device(MOUSE, 80.0)));
+        assert_eq!(src.snapshot().devices.len(), 1);
+        src.forget(MOUSE);
+        assert!(h1.is_aborted());
+        assert!(src.snapshot().devices.is_empty());
+        // A read that raced the removal cannot bring it back.
+        assert!(!src.store(MOUSE, t1, device(MOUSE, 79.0)));
+        assert!(src.snapshot().devices.is_empty());
+    }
+
+    #[test]
+    fn a_re_added_device_has_one_follower() {
+        let src = UPowerSource::new();
+        let (h1, _) = AbortHandle::new_pair();
+        let t1 = src.token();
+        src.track(MOUSE, t1, h1.clone());
+        let (h2, _) = AbortHandle::new_pair();
+        let t2 = src.token();
+        src.track(MOUSE, t2, h2.clone());
+        assert!(h1.is_aborted() && !h2.is_aborted());
+        assert_eq!(src.followers.borrow().len(), 1);
+        assert!(!src.store(MOUSE, t1, device(MOUSE, 10.0)));
+        assert!(src.store(MOUSE, t2, device(MOUSE, 20.0)));
+        assert_eq!(src.snapshot().devices[0].percentage, 20.0);
+        let (m, _) = AbortHandle::new_pair();
+        *src.manager.borrow_mut() = Some(m.clone());
+        src.disconnect();
+        assert!(h2.is_aborted() && m.is_aborted());
+        assert!(src.followers.borrow().is_empty());
+    }
 
     #[test]
     fn properties_map_to_a_device() {

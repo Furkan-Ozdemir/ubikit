@@ -2,7 +2,8 @@
 //! The real `SystemSource`: /proc, /sys and /run/udev read under a root
 //! directory ("/" in the daemon, a temporary tree in tests). Hwmon numbers
 //! change between boots, so sensors are found by name; a runtime-suspended
-//! GPU's hwmon files are never opened (D14).
+//! GPU's hwmon files and `gpu_busy_percent` are never opened, nor is
+//! nvidia-smi started for it (D14).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,7 +24,7 @@ use ubikit_core::monitor::procs::{
 use ubikit_core::monitor::thermal::{HwmonReading, TempInput};
 use ubikit_core::monitor::usb::UsbView;
 
-use super::nvidia::NvidiaSmi;
+use super::nvidia::{CardPower, NvidiaSmi};
 use super::{ProcWant, SourceError, SystemSource};
 
 const FD_CACHE: Duration = Duration::from_secs(10);
@@ -34,6 +35,14 @@ const FD_CACHE: Duration = Duration::from_secs(10);
 struct FdCache {
     at: Option<Instant>,
     fds: BTreeMap<u32, Vec<String>>,
+}
+
+/// A DRM card and its PCI device directory.
+struct Card {
+    card: String,
+    dev: PathBuf,
+    pci: String,
+    driver: String,
 }
 
 pub struct ProcSource {
@@ -157,6 +166,57 @@ impl ProcSource {
             })
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect()
+    }
+
+    /// `/sys/class/drm/card[0-9]+`, one per PCI device. Nothing read here
+    /// wakes a runtime-suspended device.
+    fn cards(&self) -> Vec<Card> {
+        let mut seen = BTreeSet::new();
+        self.entries("sys/class/drm")
+            .into_iter()
+            .filter(|(name, _)| {
+                name.strip_prefix("card")
+                    .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            })
+            .filter_map(|(card, dir)| {
+                let dev = dir.join("device");
+                let pci = Self::pci_of(&dev)?;
+                if !seen.insert(pci.clone()) {
+                    return None;
+                }
+                let driver = fs::read_link(dev.join("driver"))
+                    .ok()
+                    .and_then(|t| t.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .unwrap_or_default();
+                Some(Card {
+                    card,
+                    dev,
+                    pci,
+                    driver,
+                })
+            })
+            .collect()
+    }
+
+    /// The PCI device's `power/runtime_status` is `suspended`.
+    fn suspended(dev: &Path) -> bool {
+        Self::read_in(&dev.join("power"), "runtime_status").as_deref() == Some("suspended")
+    }
+
+    /// Power state of the cards bound to `nvidia`; `None` without one.
+    fn nvidia_power(&self) -> Option<CardPower> {
+        let cards: Vec<Card> = self
+            .cards()
+            .into_iter()
+            .filter(|c| c.driver == "nvidia")
+            .collect();
+        (!cards.is_empty()).then(|| CardPower {
+            suspended: cards.iter().any(|c| Self::suspended(&c.dev)),
+            may_sleep: cards.iter().all(|c| {
+                Self::read_in(&c.dev.join("power"), "control").as_deref() == Some("auto")
+                    && Self::read_in(&c.dev, "boot_vga").as_deref() != Some("1")
+            }),
+        })
     }
 
     /// `ifaddrs`: IPv4 addresses and IFF_UP|IFF_RUNNING per interface. Under
@@ -311,48 +371,41 @@ impl SystemSource for ProcSource {
     }
 
     fn gpus(&self) -> Vec<GpuInfo> {
-        let mut seen = BTreeSet::new();
-        self.entries("sys/class/drm")
+        self.cards()
             .into_iter()
-            .filter(|(name, _)| {
-                name.strip_prefix("card")
-                    .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-            })
-            .filter_map(|(card, dir)| {
-                let dev = dir.join("device");
-                let pci = Self::pci_of(&dev)?;
-                if !seen.insert(pci.clone()) {
-                    return None;
+            .map(|c| {
+                let asleep = Self::suspended(&c.dev);
+                GpuInfo {
+                    name: self.udev_value(&format!("+pci:{}", c.pci), "ID_MODEL_FROM_DATABASE"),
+                    boot_vga: Self::read_in(&c.dev, "boot_vga").as_deref() == Some("1"),
+                    asleep,
+                    // Reading it resumes a runtime-suspended amdgpu (D14).
+                    amd_busy: if asleep {
+                        None
+                    } else {
+                        Self::read_in(&c.dev, "gpu_busy_percent").and_then(|v| v.parse().ok())
+                    },
+                    pci: c.pci,
+                    card: c.card,
+                    driver: c.driver,
                 }
-                let driver = fs::read_link(dev.join("driver"))
-                    .ok()
-                    .and_then(|t| t.file_name().map(|n| n.to_string_lossy().into_owned()))
-                    .unwrap_or_default();
-                Some(GpuInfo {
-                    name: self.udev_value(&format!("+pci:{pci}"), "ID_MODEL_FROM_DATABASE"),
-                    boot_vga: Self::read_in(&dev, "boot_vga").as_deref() == Some("1"),
-                    asleep: Self::read_in(&dev.join("power"), "runtime_status").as_deref()
-                        == Some("suspended"),
-                    amd_busy: Self::read_in(&dev, "gpu_busy_percent").and_then(|v| v.parse().ok()),
-                    pci,
-                    card,
-                    driver,
-                })
             })
             .collect()
     }
 
     fn nvidia(&self) -> Vec<NvidiaReading> {
+        self.nvidia.poll(self.nvidia_power());
         self.nvidia.readings()
     }
 
+    /// Only a card bound to the proprietary driver has an nvidia-smi source.
     fn nvidia_available(&self) -> bool {
-        self.nvidia.available()
+        self.nvidia.available() && self.nvidia_power().is_some()
     }
 
     fn set_nvidia_active(&self, on: bool, interval_ms: u32) {
         if on {
-            self.nvidia.start(interval_ms);
+            self.nvidia.start(interval_ms, self.nvidia_power());
         } else {
             self.nvidia.stop();
         }
@@ -746,6 +799,109 @@ mod tests {
         assert_eq!(
             g[0].name.as_deref(),
             Some("CoffeeLake-H GT2 [UHD Graphics 630]")
+        );
+    }
+
+    /// DRM card `card<n>` on PCI device `pci`, bound to `driver`.
+    fn card(t: &Tree, n: u32, pci: &str, driver: &str, status: &str, boot_vga: bool) {
+        let dev = format!("sys/devices/pci0000:00/0000:00:01.0/{pci}");
+        t.file(
+            &format!("{dev}/power/runtime_status"),
+            &format!("{status}\n"),
+        )
+        .file(&format!("{dev}/power/control"), "auto\n")
+        .file(
+            &format!("{dev}/boot_vga"),
+            if boot_vga { "1\n" } else { "0\n" },
+        )
+        .link(
+            &format!("{dev}/driver"),
+            &format!("../../../../bus/pci/drivers/{driver}"),
+        )
+        .dir(&format!("{dev}/drm/card{n}"))
+        .link(&format!("{dev}/drm/card{n}/device"), "../..")
+        .link(
+            &format!("sys/class/drm/card{n}"),
+            &format!("../../devices/pci0000:00/0000:00:01.0/{pci}/drm/card{n}"),
+        );
+    }
+
+    #[test]
+    fn a_sleeping_amdgpu_busy_percent_is_not_read() {
+        let t = Tree::new("amdgpu");
+        card(&t, 0, "0000:03:00.0", "amdgpu", "suspended", false);
+        card(&t, 1, "0000:04:00.0", "amdgpu", "active", true);
+        t.file(
+            "sys/devices/pci0000:00/0000:00:01.0/0000:03:00.0/gpu_busy_percent",
+            "42\n",
+        )
+        .file(
+            "sys/devices/pci0000:00/0000:00:01.0/0000:04:00.0/gpu_busy_percent",
+            "17\n",
+        );
+        let g: BTreeMap<String, GpuInfo> = t
+            .source()
+            .gpus()
+            .into_iter()
+            .map(|g| (g.pci.clone(), g))
+            .collect();
+        assert!(g["0000:03:00.0"].asleep);
+        assert_eq!(g["0000:03:00.0"].amd_busy, None);
+        assert!(!g["0000:04:00.0"].asleep);
+        assert_eq!(g["0000:04:00.0"].amd_busy, Some(17.0));
+    }
+
+    /// The tree's source with nvidia-smi standing in as `/bin/true`.
+    fn with_smi(t: &Tree) -> ProcSource {
+        ProcSource {
+            nvidia: NvidiaSmi::with_program(Some(PathBuf::from("/bin/true"))),
+            ..t.source()
+        }
+    }
+
+    #[test]
+    fn nvidia_smi_needs_a_card_bound_to_nvidia() {
+        let t = Tree::new("nouveau");
+        card(&t, 0, "0000:01:00.0", "nouveau", "active", false);
+        let s = with_smi(&t);
+        assert_eq!(s.nvidia_power(), None);
+        assert!(!s.nvidia_available());
+        s.set_nvidia_active(true, 1000);
+        assert!(!s.nvidia.running());
+        s.set_nvidia_active(false, 1000);
+    }
+
+    #[test]
+    fn a_sleeping_nvidia_card_is_not_woken_by_nvidia_smi() {
+        let t = Tree::new("nvidia-rtd3");
+        card(&t, 0, "0000:00:02.0", "i915", "active", true);
+        card(&t, 1, "0000:01:00.0", "nvidia", "suspended", false);
+        let s = with_smi(&t);
+        assert_eq!(
+            s.nvidia_power(),
+            Some(CardPower {
+                suspended: true,
+                may_sleep: true
+            })
+        );
+        assert!(s.nvidia_available());
+        s.set_nvidia_active(true, 1000);
+        assert!(!s.nvidia.running());
+        assert!(s.nvidia().is_empty());
+        assert!(!s.nvidia.running());
+        s.set_nvidia_active(false, 1000);
+    }
+
+    #[test]
+    fn the_boot_nvidia_card_is_never_expected_to_sleep() {
+        let t = Tree::new("nvidia-desktop");
+        card(&t, 0, "0000:01:00.0", "nvidia", "active", true);
+        assert_eq!(
+            with_smi(&t).nvidia_power(),
+            Some(CardPower {
+                suspended: false,
+                may_sleep: false
+            })
         );
     }
 
