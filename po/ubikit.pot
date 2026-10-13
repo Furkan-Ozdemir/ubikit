@@ -799,6 +799,34 @@ msgstr ""
 msgid "The sound server refused: {}"
 msgstr ""
 
+#: crates/ubikitd/src/audio/pulse.rs:713
+msgid "Cannot create the PulseAudio main loop"
+msgstr ""
+
+#: crates/ubikitd/src/audio/pulse.rs:715
+msgid "Cannot create the PulseAudio property list"
+msgstr ""
+
+#: crates/ubikitd/src/audio/pulse.rs:719
+msgid "Cannot create the PulseAudio context"
+msgstr ""
+
+#: crates/ubikitd/src/audio/pulse.rs:940
+msgid "Cannot list the outputs"
+msgstr ""
+
+#: crates/ubikitd/src/audio/pulse.rs:960
+msgid "Cannot list the microphones"
+msgstr ""
+
+#: crates/ubikitd/src/audio/pulse.rs:978
+msgid "Cannot list the app streams"
+msgstr ""
+
+#: crates/ubikitd/src/audio/pulse.rs:1012
+msgid "event subscription"
+msgstr ""
+
 #: crates/ubikitd/src/features/args.rs:11
 msgid "Missing or invalid argument: {}"
 msgstr ""

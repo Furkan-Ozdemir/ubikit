@@ -838,6 +838,34 @@ msgstr "Böyle bir cihaz veya akış yok: {}"
 msgid "The sound server refused: {}"
 msgstr "Ses sunucusu reddetti: {}"
 
+#: crates/ubikitd/src/audio/pulse.rs:713
+msgid "Cannot create the PulseAudio main loop"
+msgstr "PulseAudio ana döngüsü oluşturulamıyor"
+
+#: crates/ubikitd/src/audio/pulse.rs:715
+msgid "Cannot create the PulseAudio property list"
+msgstr "PulseAudio özellik listesi oluşturulamıyor"
+
+#: crates/ubikitd/src/audio/pulse.rs:719
+msgid "Cannot create the PulseAudio context"
+msgstr "PulseAudio bağlamı oluşturulamıyor"
+
+#: crates/ubikitd/src/audio/pulse.rs:940
+msgid "Cannot list the outputs"
+msgstr "Çıkışlar listelenemiyor"
+
+#: crates/ubikitd/src/audio/pulse.rs:960
+msgid "Cannot list the microphones"
+msgstr "Mikrofonlar listelenemiyor"
+
+#: crates/ubikitd/src/audio/pulse.rs:978
+msgid "Cannot list the app streams"
+msgstr "Uygulama akışları listelenemiyor"
+
+#: crates/ubikitd/src/audio/pulse.rs:1012
+msgid "event subscription"
+msgstr "olay aboneliği"
+
 #: crates/ubikitd/src/features/args.rs:11
 msgid "Missing or invalid argument: {}"
 msgstr "Eksik veya geçersiz argüman: {}"
@@ -1512,7 +1540,8 @@ msgstr "Ctrl, Alt veya Süper tuşunu bir harf ya da rakamla birlikte kullanın.
 
 #: crates/ubikit-settings/src/shortcut_row.rs:100
 msgid "Another Ubikit shortcut already uses this. Choose a different one."
-msgstr "Bu kısayolu başka bir Ubikit kısayolu zaten kullanıyor. Başka bir tane seçin."
+msgstr ""
+"Bu kısayolu başka bir Ubikit kısayolu zaten kullanıyor. Başka bir tane seçin."
 
 #: crates/ubikit-settings/src/shortcut_row.rs:163
 msgid "Disabled"

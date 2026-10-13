@@ -432,7 +432,8 @@ impl AudioBackend for FakeBackend {
 
     fn snapshot(&self) -> Snapshot {
         let s = self.state.borrow();
-        if s.connected {
+        // Like the real backend, nothing to show while the server is away.
+        if s.connected && s.connection == Connection::Connected {
             s.snap.clone()
         } else {
             Default::default()

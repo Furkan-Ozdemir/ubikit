@@ -32,6 +32,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_channel::oneshot;
 use futures_util::future::{select, Either};
+use gettextrs::gettext;
 use libpulse_binding as pulse;
 use libpulse_glib_binding::Mainloop;
 use pulse::callbacks::ListResult;
@@ -55,10 +56,12 @@ const BACKOFF: [u64; 6] = [1, 2, 4, 8, 16, 30];
 // ---- pure conversions -----------------------------------------------------
 
 /// Linear amplitude (1.0 = 100%) → PA volume (`pa_sw_volume_from_linear`).
-/// NaN reads as silence.
-pub fn gain_to_volume(gain: f64) -> Volume {
-    let gain = if gain.is_nan() { 0.0 } else { gain };
-    Volume::from(VolumeLinear(gain.clamp(0.0, 2.0)))
+/// Callers clamp; a value that is not a finite number is refused.
+pub fn gain_to_volume(gain: f64) -> Result<Volume, AudioError> {
+    if !gain.is_finite() {
+        return Err(AudioError::Rejected(format!("gain {gain}")));
+    }
+    Ok(Volume::from(VolumeLinear(gain.clamp(0.0, 2.0))))
 }
 
 pub fn volume_to_gain(v: Volume) -> f64 {
@@ -66,10 +69,14 @@ pub fn volume_to_gain(v: Volume) -> f64 {
 }
 
 /// Cubic level (GNOME's slider scale, 1.0 = 100%) → PA volume.
-/// NaN reads as silence.
-pub fn level_to_volume(level: f64) -> Volume {
-    let level = if level.is_nan() { 0.0 } else { level };
-    Volume((level.clamp(0.0, 1.0) * f64::from(Volume::NORMAL.0)).round() as u32)
+/// A value that is not a finite number is refused.
+pub fn level_to_volume(level: f64) -> Result<Volume, AudioError> {
+    if !level.is_finite() {
+        return Err(AudioError::Rejected(format!("level {level}")));
+    }
+    Ok(Volume(
+        (level.clamp(0.0, 1.0) * f64::from(Volume::NORMAL.0)).round() as u32,
+    ))
 }
 
 pub fn volume_to_level(v: Volume) -> f64 {
@@ -288,6 +295,28 @@ impl Cache {
         self.devices(dir).values_mut().find(|d| d.device.id == id)
     }
 
+    /// Writes only go to things the server told us about: libpulse panics on
+    /// an invalid index and on names with an interior NUL.
+    fn check_stream(&self, id: StreamId) -> Result<(), AudioError> {
+        if self.streams.contains_key(&id) {
+            Ok(())
+        } else {
+            Err(AudioError::NoSuchEntity(id.to_string()))
+        }
+    }
+
+    fn check_device(&self, dir: Direction, id: &str) -> Result<(), AudioError> {
+        let devices = match dir {
+            Direction::Output => &self.sinks,
+            Direction::Input => &self.sources,
+        };
+        if devices.values().any(|d| d.device.id == id) {
+            Ok(())
+        } else {
+            Err(AudioError::NoSuchEntity(id.to_string()))
+        }
+    }
+
     fn device_volume(&mut self, dir: Direction, id: &str) -> Option<ChannelVolumes> {
         self.device(dir, id).map(|d| d.volume)
     }
@@ -456,7 +485,9 @@ struct Inner {
     attempt: usize,
     listener: Option<Rc<dyn Fn(Change)>>,
     aborts: Vec<oneshot::Sender<()>>,
-    warned_metadata: bool,
+    /// `pw-metadata` is missing or failed once: streams are moved to the
+    /// default output instead, without trying again this session.
+    metadata_unavailable: bool,
     /// `None`: the default server.
     server: Option<String>,
 }
@@ -467,11 +498,26 @@ pub struct PulseBackend {
 
 type Shared = Rc<RefCell<Inner>>;
 
+/// Tells the listener from an idle source, never from inside a libpulse
+/// callback or a backend call: a listener that disconnects (or drops) the
+/// backend would free the context under the callback it runs in. A change
+/// that is still queued when the connection generation moves on is dropped.
 fn notify(inner: &Shared, change: Change) {
-    let listener = inner.borrow().listener.clone();
-    if let Some(l) = listener {
-        l(change);
-    }
+    let generation = inner.borrow().generation;
+    let weak = Rc::downgrade(inner);
+    glib::idle_add_local_once(move || {
+        let Some(inner) = weak.upgrade() else { return };
+        let listener = {
+            let i = inner.borrow();
+            if i.generation != generation {
+                return;
+            }
+            i.listener.clone()
+        };
+        if let Some(l) = listener {
+            l(change);
+        }
+    });
 }
 
 /// Runs `update` on the cache if `generation` is still current. The
@@ -538,7 +584,7 @@ struct ListInto<R> {
     tx: Option<oneshot::Sender<Result<(), AudioError>>>,
     store: fn(&mut Cache, BTreeMap<u32, R>),
     /// `None`: an error ends the list with what arrived so far.
-    error: Option<&'static str>,
+    error: Option<fn() -> String>,
 }
 
 impl<R> ListInto<R> {
@@ -547,7 +593,7 @@ impl<R> ListInto<R> {
         generation: u64,
         tx: oneshot::Sender<Result<(), AudioError>>,
         store: fn(&mut Cache, BTreeMap<u32, R>),
-        error: Option<&'static str>,
+        error: Option<fn() -> String>,
     ) -> ListInto<R> {
         ListInto {
             inner: Rc::downgrade(inner),
@@ -584,7 +630,7 @@ impl<R> ListInto<R> {
             None => self.end(),
             Some(what) => {
                 if let Some(tx) = self.tx.take() {
-                    let _ = tx.send(Err(AudioError::Io(what.into())));
+                    let _ = tx.send(Err(AudioError::Io(what())));
                 }
             }
         }
@@ -617,7 +663,7 @@ impl PulseBackend {
                 attempt: 0,
                 listener: None,
                 aborts: Vec::new(),
-                warned_metadata: false,
+                metadata_unavailable: false,
                 server,
             })),
         }
@@ -661,14 +707,16 @@ impl PulseBackend {
     }
 
     fn try_start(inner: &Shared, generation: u64) -> Result<(), AudioError> {
-        let failed = |what: &str| AudioError::Io(format!("cannot create the PulseAudio {what}"));
+        let failed = |what: String| AudioError::Io(what);
         let mut main_context = glib::MainContext::default();
-        let mainloop = Mainloop::new(Some(&mut main_context)).ok_or_else(|| failed("main loop"))?;
-        let mut props = Proplist::new().ok_or_else(|| failed("property list"))?;
+        let mainloop = Mainloop::new(Some(&mut main_context))
+            .ok_or_else(|| failed(gettext("Cannot create the PulseAudio main loop")))?;
+        let mut props = Proplist::new()
+            .ok_or_else(|| failed(gettext("Cannot create the PulseAudio property list")))?;
         let _ = props.set_str(properties::APPLICATION_ID, "io.github.furkan.Ubikit");
         let _ = props.set_str(properties::APPLICATION_NAME, "Ubikit");
         let context = Context::new_with_proplist(&mainloop, "Ubikit", &props)
-            .ok_or_else(|| failed("context"))?;
+            .ok_or_else(|| failed(gettext("Cannot create the PulseAudio context")))?;
         let conn = Rc::new(Conn {
             context: Some(RefCell::new(context)),
             mainloop: Some(mainloop),
@@ -889,7 +937,7 @@ impl PulseBackend {
             generation,
             tx,
             |c, l| c.sinks = l,
-            Some("cannot list outputs"),
+            Some(|| gettext("Cannot list the outputs")),
         );
         let _op =
             conn.ctx()
@@ -909,7 +957,7 @@ impl PulseBackend {
             generation,
             tx,
             |c, l| c.sources = l,
-            Some("cannot list microphones"),
+            Some(|| gettext("Cannot list the microphones")),
         );
         let _op = conn.ctx().borrow().introspect().get_source_info_list(
             move |r: ListResult<&SourceInfo>| match r {
@@ -927,7 +975,7 @@ impl PulseBackend {
             generation,
             tx,
             |c, l| c.streams = l,
-            Some("cannot list streams"),
+            Some(|| gettext("Cannot list the app streams")),
         );
         let _op = conn.ctx().borrow().introspect().get_sink_input_info_list(
             move |r: ListResult<&SinkInputInfo>| match r {
@@ -961,7 +1009,7 @@ impl PulseBackend {
         let _op = conn
             .ctx()
             .borrow_mut()
-            .subscribe(mask, success_cb(tx, "event subscription".into()));
+            .subscribe(mask, success_cb(tx, gettext("event subscription")));
         self.wait(rx).await
     }
 
@@ -1123,7 +1171,13 @@ impl AudioBackend for PulseBackend {
     }
 
     fn snapshot(&self) -> Snapshot {
-        self.inner.borrow().cache.snapshot()
+        let i = self.inner.borrow();
+        // Nothing to show before the first sync of this connection finished
+        // or after it was lost.
+        if i.synced_generation != i.generation {
+            return Default::default();
+        }
+        i.cache.snapshot()
     }
 
     fn set_listener(&self, on_change: Box<dyn Fn(Change)>) {
@@ -1132,7 +1186,7 @@ impl AudioBackend for PulseBackend {
 
     async fn set_stream_gain(&self, id: StreamId, gain: f64) -> Result<(), AudioError> {
         let conn = self.conn()?;
-        let volume = scaled(&self.stream_volume(id)?, gain_to_volume(gain));
+        let volume = scaled(&self.stream_volume(id)?, gain_to_volume(gain)?);
         tracing::debug!("stream {id}: gain {gain:.3}");
         let (tx, rx) = oneshot::channel();
         let _op = conn.ctx().borrow().introspect().set_sink_input_volume(
@@ -1147,6 +1201,7 @@ impl AudioBackend for PulseBackend {
 
     async fn set_stream_mute(&self, id: StreamId, muted: bool) -> Result<(), AudioError> {
         let conn = self.conn()?;
+        self.inner.borrow().cache.check_stream(id)?;
         tracing::debug!("stream {id}: mute {muted}");
         let (tx, rx) = oneshot::channel();
         let _op = conn.ctx().borrow().introspect().set_sink_input_mute(
@@ -1161,6 +1216,11 @@ impl AudioBackend for PulseBackend {
 
     async fn move_stream(&self, id: StreamId, sink: &str) -> Result<(), AudioError> {
         let conn = self.conn()?;
+        {
+            let i = self.inner.borrow();
+            i.cache.check_stream(id)?;
+            i.cache.check_device(Direction::Output, sink)?;
+        }
         tracing::debug!("stream {id}: move to {sink}");
         let (tx, rx) = oneshot::channel();
         let _op = conn.ctx().borrow().introspect().move_sink_input_by_name(
@@ -1176,31 +1236,34 @@ impl AudioBackend for PulseBackend {
     async fn clear_stream_target(&self, id: StreamId) -> Result<(), AudioError> {
         self.conn()?;
         // Metadata is keyed by the node's global id. pipewire-pulse indexes
-        // are object serials (they differ), so use the stream's `object.id`.
-        let raw = self
-            .inner
-            .borrow()
-            .cache
-            .streams
-            .get(&id)
-            .and_then(|s| s.stream.props.get("object.id").cloned())
-            .ok_or_else(|| AudioError::NoSuchEntity(id.to_string()))?;
-        // Only a plain number is passed on to pw-metadata; anything else
-        // takes the fallback below.
-        let mut ok = false;
-        if let Some(node) = parse_node_id(&raw) {
+        // are object serials (they differ), so use the stream's `object.id`;
+        // only a plain number is passed on to pw-metadata.
+        let (node, skip) = {
+            let i = self.inner.borrow();
+            let stream = i
+                .cache
+                .streams
+                .get(&id)
+                .ok_or_else(|| AudioError::NoSuchEntity(id.to_string()))?;
+            let node = stream
+                .stream
+                .props
+                .get("object.id")
+                .and_then(|raw| parse_node_id(raw));
+            (node, i.metadata_unavailable)
+        };
+        if let (Some(node), false) = (node, skip) {
             let node = node.to_string();
-            ok = true;
+            let mut ok = true;
             for key in ["target.object", "target.node"] {
                 ok &= pw_metadata(&["-n", "default", "-d", node.as_str(), key]).await;
             }
-        }
-        if ok {
-            tracing::debug!("stream {id}: target cleared");
-            return Ok(());
-        }
-        let first = !std::mem::replace(&mut self.inner.borrow_mut().warned_metadata, true);
-        if first {
+            if ok {
+                tracing::debug!("stream {id}: target cleared");
+                return Ok(());
+            }
+            // Missing or failing: every later call goes straight to the fallback.
+            self.inner.borrow_mut().metadata_unavailable = true;
             tracing::warn!(
                 "pw-metadata is missing or failed; moving streams to the default output instead"
             );
@@ -1211,6 +1274,7 @@ impl AudioBackend for PulseBackend {
 
     async fn set_default(&self, dir: Direction, id: &str) -> Result<(), AudioError> {
         let conn = self.conn()?;
+        self.inner.borrow().cache.check_device(dir, id)?;
         tracing::debug!("default {dir:?}: {id}");
         let (tx, rx) = oneshot::channel();
         let callback = success_cb(tx, id.to_string());
@@ -1231,7 +1295,7 @@ impl AudioBackend for PulseBackend {
             .cache
             .device_volume(dir, id)
             .ok_or_else(|| AudioError::NoSuchEntity(id.to_string()))?;
-        let volume = scaled(&current, level_to_volume(level));
+        let volume = scaled(&current, level_to_volume(level)?);
         tracing::debug!("{dir:?} {id}: level {level:.3}");
         let (tx, rx) = oneshot::channel();
         let callback = Some(Box::new(success_cb(tx, id.to_string())) as Box<dyn FnMut(bool)>);
@@ -1247,6 +1311,7 @@ impl AudioBackend for PulseBackend {
 
     async fn set_mute(&self, dir: Direction, id: &str, muted: bool) -> Result<(), AudioError> {
         let conn = self.conn()?;
+        self.inner.borrow().cache.check_device(dir, id)?;
         tracing::debug!("{dir:?} {id}: mute {muted}");
         let (tx, rx) = oneshot::channel();
         let callback = Some(Box::new(success_cb(tx, id.to_string())) as Box<dyn FnMut(bool)>);
@@ -1284,33 +1349,49 @@ mod tests {
     /// Tests that run the default GLib main context take turns.
     static MAIN_CONTEXT: Mutex<()> = Mutex::new(());
 
+    fn gv(gain: f64) -> Volume {
+        gain_to_volume(gain).unwrap()
+    }
+
+    fn lv(level: f64) -> Volume {
+        level_to_volume(level).unwrap()
+    }
+
+    /// Runs what the backend queued on the main loop.
+    fn drain() {
+        let context = glib::MainContext::default();
+        while context.iteration(false) {}
+    }
+
     fn near(a: f64, b: f64) -> bool {
         (a - b).abs() < 0.01
     }
 
     #[test]
     fn linear_gain_maps_to_the_cubic_pa_volume() {
-        assert!(near(volume_to_level(gain_to_volume(0.5)), 0.79));
-        assert!(near(volume_to_level(gain_to_volume(1.5)), 1.14));
-        assert!(near(volume_to_level(gain_to_volume(2.0)), 1.26));
-        assert_eq!(gain_to_volume(1.0), Volume::NORMAL);
-        assert_eq!(gain_to_volume(0.0), Volume::MUTED);
-        assert!(near(volume_to_gain(gain_to_volume(0.5)), 0.5));
-        assert_eq!(gain_to_volume(5.0), gain_to_volume(2.0));
+        assert!(near(volume_to_level(gv(0.5)), 0.79));
+        assert!(near(volume_to_level(gv(1.5)), 1.14));
+        assert!(near(volume_to_level(gv(2.0)), 1.26));
+        assert_eq!(gv(1.0), Volume::NORMAL);
+        assert_eq!(gv(0.0), Volume::MUTED);
+        assert!(near(volume_to_gain(gv(0.5)), 0.5));
+        assert_eq!(gv(5.0), gv(2.0));
     }
 
     #[test]
     fn levels_are_plain_fractions_of_norm() {
-        assert_eq!(level_to_volume(1.0), Volume::NORMAL);
-        assert_eq!(level_to_volume(0.25), Volume(Volume::NORMAL.0 / 4));
+        assert_eq!(lv(1.0), Volume::NORMAL);
+        assert_eq!(lv(0.25), Volume(Volume::NORMAL.0 / 4));
         assert_eq!(volume_to_level(Volume::NORMAL), 1.0);
-        assert_eq!(level_to_volume(1.7), Volume::NORMAL);
+        assert_eq!(lv(1.7), Volume::NORMAL);
     }
 
     #[test]
-    fn nan_reads_as_silence() {
-        assert_eq!(gain_to_volume(f64::NAN), Volume::MUTED);
-        assert_eq!(level_to_volume(f64::NAN), Volume::MUTED);
+    fn values_that_are_not_numbers_are_refused() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(matches!(gain_to_volume(bad), Err(AudioError::Rejected(_))));
+            assert!(matches!(level_to_volume(bad), Err(AudioError::Rejected(_))));
+        }
     }
 
     #[test]
@@ -1340,7 +1421,7 @@ mod tests {
 
     fn volume(level: f64) -> ChannelVolumes {
         let mut cv = ChannelVolumes::default();
-        cv.set(2, level_to_volume(level));
+        cv.set(2, lv(level));
         cv
     }
 
@@ -1390,7 +1471,7 @@ mod tests {
     #[test]
     fn own_writes_update_the_snapshot_at_once() {
         let mut c = cache();
-        let half = scaled(&volume(1.0), gain_to_volume(0.5));
+        let half = scaled(&volume(1.0), gv(0.5));
         assert_eq!(c.set_stream_volume(7, half), Some(STREAMS));
         assert_eq!(c.set_stream_mute(7, true), Some(STREAMS));
         assert_eq!(c.move_stream(7, "b"), Some(STREAMS));
@@ -1420,6 +1501,7 @@ mod tests {
 
     #[test]
     fn mute_then_unmute_plans_from_the_fresh_value() {
+        let _turn = MAIN_CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
         let (b, seen) = backend(true);
         let conn_generation = 3;
         apply(&b.inner, conn_generation, |c| {
@@ -1430,30 +1512,52 @@ mod tests {
             c.set_device_mute(Direction::Input, "mic", false)
         });
         assert!(!b.snapshot().source("mic").unwrap().muted);
+        assert!(
+            seen.borrow().is_empty(),
+            "announced from the main loop only"
+        );
+        drain();
         assert_eq!(*seen.borrow(), vec![SOURCES, SOURCES]);
     }
 
     #[test]
     fn stale_generations_and_unsynced_changes_are_not_announced() {
+        let _turn = MAIN_CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
         let (b, seen) = backend(false);
         // During the initial sync the cache follows events, silently.
         apply(&b.inner, 3, |c| c.removed(Facility::SinkInput, 7));
+        assert!(b.inner.borrow().cache.streams.is_empty());
         assert!(b.snapshot().streams.is_empty());
+        drain();
         assert!(seen.borrow().is_empty());
         // A callback of an older context changes nothing.
         apply(&b.inner, 2, |c| c.put_stream(8, raw_stream(8, 1)));
-        assert!(b.snapshot().streams.is_empty());
+        assert!(b.inner.borrow().cache.streams.is_empty());
         b.inner.borrow_mut().synced_generation = 3;
         apply(&b.inner, 3, |c| c.put_stream(8, raw_stream(8, 2)));
+        drain();
         assert_eq!(*seen.borrow(), vec![STREAMS]);
     }
 
     #[test]
+    fn a_queued_announcement_dies_with_its_connection() {
+        let _turn = MAIN_CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
+        let (b, seen) = backend(true);
+        apply(&b.inner, 3, |c| c.removed(Facility::SinkInput, 7));
+        b.disconnect(); // the generation moves on before the idle source runs
+        drain();
+        assert!(seen.borrow().is_empty());
+        assert!(b.snapshot().streams.is_empty(), "nothing before a sync");
+    }
+
+    #[test]
     fn removing_an_unknown_object_is_silent() {
+        let _turn = MAIN_CONTEXT.lock().unwrap_or_else(|e| e.into_inner());
         let (b, seen) = backend(true);
         // e.g. a monitor source, which is never cached.
         apply(&b.inner, 3, |c| c.removed(Facility::Source, 42));
         apply(&b.inner, 3, |c| c.removed(Facility::Source, 5));
+        drain();
         assert_eq!(*seen.borrow(), vec![SOURCES]);
         assert!(b.snapshot().sources.is_empty());
     }
@@ -1462,40 +1566,64 @@ mod tests {
     fn a_sync_list_is_stored_in_its_end_callback() {
         let (b, _) = backend(false);
         let (tx, mut rx) = oneshot::channel();
-        let mut list = ListInto::new(&b.inner, 3, tx, |c, l| c.streams = l, Some("x"));
+        let mut list = ListInto::new(&b.inner, 3, tx, |c, l| c.streams = l, Some(|| "x".into()));
         list.item(Some((7, raw_stream(7, 1))));
         list.item(Some((8, raw_stream(8, 1))));
         list.end();
         assert_eq!(rx.try_recv(), Ok(Some(Ok(()))));
-        assert_eq!(b.snapshot().streams.len(), 2);
+        assert_eq!(b.inner.borrow().cache.streams.len(), 2);
         // A removal that arrives after the list reply sticks: nothing
         // replaces the cache later.
         apply(&b.inner, 3, |c| c.removed(Facility::SinkInput, 8));
-        assert_eq!(b.snapshot().streams.len(), 1);
+        assert_eq!(b.inner.borrow().cache.streams.len(), 1);
         // A list of a stale generation is dropped.
         let (tx, _rx) = oneshot::channel();
-        let mut stale = ListInto::new(&b.inner, 2, tx, |c, l| c.streams = l, Some("x"));
+        let mut stale = ListInto::new(&b.inner, 2, tx, |c, l| c.streams = l, Some(|| "x".into()));
         stale.end();
-        assert_eq!(b.snapshot().streams.len(), 1);
+        assert_eq!(b.inner.borrow().cache.streams.len(), 1);
     }
 
     #[test]
     fn list_errors_fail_or_end_the_sync() {
         let (b, _) = backend(false);
         let (tx, mut rx) = oneshot::channel();
-        let mut strict = ListInto::new(&b.inner, 3, tx, |c, l| c.sinks = l, Some("no sinks"));
+        let mut strict = ListInto::new(
+            &b.inner,
+            3,
+            tx,
+            |c, l| c.sinks = l,
+            Some(|| "no sinks".into()),
+        );
         strict.error();
         assert_eq!(
             rx.try_recv(),
             Ok(Some(Err(AudioError::Io("no sinks".into()))))
         );
-        assert_eq!(b.snapshot().sinks.len(), 2, "the cache stays");
+        assert_eq!(b.inner.borrow().cache.sinks.len(), 2, "the cache stays");
         let (tx, mut rx) = oneshot::channel();
         let mut lenient = ListInto::new(&b.inner, 3, tx, |c, l| c.cards = l, None);
         lenient.item(Some((4, BTreeMap::new())));
         lenient.error();
         assert_eq!(rx.try_recv(), Ok(Some(Ok(()))));
         assert_eq!(b.inner.borrow().cache.cards.len(), 1);
+    }
+
+    #[test]
+    fn writes_only_go_to_things_in_the_cache() {
+        let c = cache();
+        assert_eq!(c.check_stream(7), Ok(()));
+        assert_eq!(
+            c.check_stream(u32::MAX),
+            Err(AudioError::NoSuchEntity(u32::MAX.to_string()))
+        );
+        assert_eq!(c.check_device(Direction::Output, "a"), Ok(()));
+        assert_eq!(c.check_device(Direction::Input, "mic"), Ok(()));
+        assert!(
+            c.check_device(Direction::Output, "mic").is_err(),
+            "wrong direction"
+        );
+        assert!(c.check_device(Direction::Output, "").is_err());
+        assert!(c.check_device(Direction::Output, "a\0b").is_err());
     }
 
     #[test]

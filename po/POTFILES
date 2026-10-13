@@ -2,6 +2,7 @@ crates/ubikit-core/src/catalog.rs
 crates/ubikit-core/src/presets.rs
 crates/ubikitd/src/api.rs
 crates/ubikitd/src/audio/mod.rs
+crates/ubikitd/src/audio/pulse.rs
 crates/ubikitd/src/features/args.rs
 crates/ubikitd/src/features/keep_awake.rs
 crates/ubikitd/src/features/mic_mute.rs

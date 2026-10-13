@@ -101,6 +101,10 @@ pub trait AudioBackend {
     fn connection(&self) -> Connection;
     /// A copy of the cached state; empty when not connected.
     fn snapshot(&self) -> Snapshot;
+    /// The listener is called from the main loop, never from inside a call
+    /// on this backend, but it must still not call back into the backend
+    /// synchronously in ways that would re-enter a pending operation
+    /// (`disconnect()` included): schedule that for later.
     fn set_listener(&self, on_change: Box<dyn Fn(Change)>);
     async fn set_stream_gain(&self, id: StreamId, gain: f64) -> Result<(), AudioError>;
     async fn set_stream_mute(&self, id: StreamId, muted: bool) -> Result<(), AudioError>;
