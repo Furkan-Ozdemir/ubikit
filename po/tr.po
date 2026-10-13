@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 16:29+0300\n"
+"POT-Creation-Date: 2026-10-13 16:44+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -37,7 +37,9 @@ msgid "Energy and Display"
 msgstr "Enerji ve Ekran"
 
 #: crates/ubikit-core/src/catalog.rs:50
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:54
 #: extension/ubikit@furkan.github.io/panel/indicator.js:33
+#: extension/ubikit@furkan.github.io/panel/system.js:846
 msgid "Tools"
 msgstr "Araçlar"
 
@@ -652,7 +654,10 @@ msgid "A small animated companion that lives in the Dynamic Island."
 msgstr "Dinamik Ada'da yaşayan, küçük ve hareketli bir arkadaş."
 
 #: crates/ubikit-core/src/catalog.rs:1047
+#: crates/ubikitd/src/features/monitor_cpu.rs:34
 #: crates/ubikit-settings/src/search.rs:322
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:70
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:332
 msgid "CPU"
 msgstr "CPU"
 
@@ -662,6 +667,8 @@ msgstr "İşlemci kullanımı ve sıcaklığı."
 
 #: crates/ubikit-core/src/catalog.rs:1060
 #: crates/ubikit-settings/src/search.rs:329
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:71
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:336
 msgid "GPU"
 msgstr "GPU"
 
@@ -671,15 +678,23 @@ msgstr "Grafik kullanımı ve sıcaklığı."
 
 #: crates/ubikit-core/src/catalog.rs:1073
 #: crates/ubikit-settings/src/search.rs:336
+#: crates/ubikit-settings/src/monitor/topbar.rs:28
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:43
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:340
+#: extension/ubikit@furkan.github.io/panel/system.js:501
+#: extension/ubikit@furkan.github.io/panel/system.js:1079
 msgid "Memory"
 msgstr "Bellek"
 
 #: crates/ubikit-core/src/catalog.rs:1074
 msgid "Memory use and pressure."
-msgstr "Bellek kullanımı ve baskısı."
+msgstr "Bellek kullanımı ve basıncı."
 
 #: crates/ubikit-core/src/catalog.rs:1086
 #: crates/ubikit-settings/src/search.rs:343
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:32
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:344
+#: extension/ubikit@furkan.github.io/panel/system.js:31
 msgid "Network"
 msgstr "Ağ"
 
@@ -688,6 +703,8 @@ msgid "Network speed and usage."
 msgstr "Ağ hızı ve kullanımı."
 
 #: crates/ubikit-core/src/catalog.rs:1099
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:33
+#: extension/ubikit@furkan.github.io/panel/system.js:32
 msgid "Disks"
 msgstr "Diskler"
 
@@ -696,6 +713,8 @@ msgid "Disk space and activity."
 msgstr "Disk alanı ve etkinliği."
 
 #: crates/ubikit-core/src/catalog.rs:1112
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:34
+#: extension/ubikit@furkan.github.io/panel/system.js:33
 msgid "Power"
 msgstr "Güç"
 
@@ -704,8 +723,11 @@ msgid "Battery, power and charging."
 msgstr "Pil, güç ve şarj."
 
 #: crates/ubikit-core/src/catalog.rs:1125
+#: crates/ubikit-settings/src/monitor/topbar.rs:36
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:45
+#: extension/ubikit@furkan.github.io/panel/system.js:567
 msgid "Connected Devices"
-msgstr "Bağlı Cihazlar"
+msgstr "Bağlı Aygıtlar"
 
 #: crates/ubikit-core/src/catalog.rs:1126
 msgid "Count connected external USB peripherals."
@@ -741,6 +763,13 @@ msgstr "Uygulama değiştirici, pencere düzeni ve Dock araçları."
 
 #: crates/ubikit-core/src/presets.rs:42
 #: crates/ubikit-settings/src/search.rs:364
+#: crates/ubikit-settings/src/monitor/topbar.rs:29
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:55
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:356
+#: extension/ubikit@furkan.github.io/panel/system.js:896
+#: extension/ubikit@furkan.github.io/panel/system.js:923
+#: extension/ubikit@furkan.github.io/panel/system.js:1103
+#: extension/ubikit@furkan.github.io/panel/system.js:1110
 msgid "Battery"
 msgstr "Pil"
 
@@ -963,6 +992,152 @@ msgstr "Bu cihaz listede değil"
 msgid "GNOME did not accept the request"
 msgstr "GNOME isteği kabul etmedi"
 
+#: crates/ubikitd/src/features/monitor_common.rs:219
+#: crates/ubikit-settings/src/mixer.rs:31
+#: crates/ubikit-settings/src/monitor/preview.rs:56
+#: extension/ubikit@furkan.github.io/panel/mixer.js:356
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:298
+#: extension/ubikit@furkan.github.io/panel/system.js:87
+#: extension/ubikit@furkan.github.io/panel/readouts.js:389
+msgid "{}%"
+msgstr "%{}"
+
+#: crates/ubikitd/src/features/monitor_common.rs:221
+#: crates/ubikit-settings/src/monitor/preview.rs:58
+#: extension/ubikit@furkan.github.io/panel/system.js:87
+#: extension/ubikit@furkan.github.io/panel/readouts.js:389
+msgid "{}d {}h"
+msgstr "{}g {}sa"
+
+#: crates/ubikitd/src/features/monitor_common.rs:223
+#: crates/ubikit-settings/src/monitor/preview.rs:60
+#: extension/ubikit@furkan.github.io/panel/system.js:87
+#: extension/ubikit@furkan.github.io/panel/readouts.js:389
+msgid "{}h {}min"
+msgstr "{}sa {}dk"
+
+#: crates/ubikitd/src/features/monitor_common.rs:225
+#: crates/ubikit-settings/src/monitor/preview.rs:62
+#: extension/ubikit@furkan.github.io/panel/system.js:88
+#: extension/ubikit@furkan.github.io/panel/readouts.js:390
+msgid "{}min"
+msgstr "{}dk"
+
+#: crates/ubikitd/src/features/monitor_common.rs:227
+#: crates/ubikit-settings/src/monitor/preview.rs:64
+#: extension/ubikit@furkan.github.io/panel/system.js:88
+#: extension/ubikit@furkan.github.io/panel/readouts.js:390
+msgid "{}h {}m"
+msgstr "{}sa {}dk"
+
+#: crates/ubikitd/src/features/monitor_cpu.rs:35
+msgid "Performance"
+msgstr "Performans"
+
+#: crates/ubikitd/src/features/monitor_cpu.rs:36
+msgid "Efficiency"
+msgstr "Verimlilik"
+
+#: crates/ubikitd/src/features/monitor_cpu.rs:102
+#: crates/ubikit-settings/src/search.rs:420
+#: crates/ubikit-settings/src/monitor/alerts.rs:136
+msgid "High CPU"
+msgstr "Yüksek CPU"
+
+#: crates/ubikitd/src/features/monitor_cpu.rs:103
+msgid "CPU stayed above {} for a few seconds."
+msgstr "CPU birkaç saniye boyunca {} üzerinde kaldı."
+
+#: crates/ubikitd/src/features/monitor_cpu.rs:118
+msgid "Hot CPU"
+msgstr "CPU sıcak"
+
+#: crates/ubikitd/src/features/monitor_cpu.rs:119
+msgid "CPU reached {}."
+msgstr "CPU {} değerine ulaştı."
+
+#: crates/ubikitd/src/features/monitor_memory.rs:74
+msgid "Critical memory"
+msgstr "Kritik bellek"
+
+#: crates/ubikitd/src/features/monitor_memory.rs:75
+msgid "Memory pressure reached the critical level."
+msgstr "Bellek basıncı kritik seviyeye ulaştı."
+
+#: crates/ubikitd/src/features/monitor_disk.rs:54
+msgid "Cannot reach the disk service"
+msgstr "Disk hizmetine ulaşılamıyor"
+
+#: crates/ubikitd/src/features/monitor_disk.rs:65
+msgid "The disk was not found"
+msgstr "Disk bulunamadı"
+
+#: crates/ubikitd/src/features/monitor_disk.rs:67
+msgid "Not allowed to eject this disk"
+msgstr "Bu diski çıkarma izni yok"
+
+#: crates/ubikitd/src/features/monitor_disk.rs:190
+msgid "Low disk space"
+msgstr "Düşük disk alanı"
+
+#: crates/ubikitd/src/features/monitor_disk.rs:191
+msgid "{} has less than {} free."
+msgstr "{} diskinde {} altında boş alan var."
+
+#: crates/ubikitd/src/features/monitor_power.rs:136
+msgid "Low battery"
+msgstr "Düşük pil"
+
+#: crates/ubikitd/src/features/monitor_power.rs:137
+msgid "Battery is at {}."
+msgstr "Pil {} seviyesinde."
+
+#: crates/ubikitd/src/features/monitor_power.rs:152
+msgid "Hot battery"
+msgstr "Pil sıcak"
+
+#: crates/ubikitd/src/features/monitor_power.rs:153
+msgid "Battery reached {}."
+msgstr "Pil {} değerine ulaştı."
+
+#: crates/ubikitd/src/features/monitor_access.rs:76
+msgid "The administrator helper is not installed"
+msgstr "Yönetici yardımcısı kurulu değil"
+
+#: crates/ubikitd/src/features/monitor_access.rs:81
+msgid "The administrator helper is not responding"
+msgstr "Yönetici yardımcısı yanıt vermiyor"
+
+#: crates/ubikitd/src/features/monitor_access.rs:124
+msgid "Access was not granted."
+msgstr "Yetki verilmedi."
+
+#: crates/ubikitd/src/metrics/hub.rs:1129
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:31
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:57
+#: extension/ubikit@furkan.github.io/panel/indicator.js:31
+#: extension/ubikit@furkan.github.io/panel/system.js:30
+#: extension/ubikit@furkan.github.io/panel/system.js:955
+#: extension/ubikit@furkan.github.io/panel/system.js:1110
+msgid "System"
+msgstr "Sistem"
+
+#: crates/ubikitd/src/metrics/hub.rs:1129
+msgid "Home"
+msgstr "Ev"
+
+#: crates/ubikitd/src/metrics/hub.rs:1432
+msgid "Kernel"
+msgstr "Çekirdek"
+
+#: crates/ubikitd/src/metrics/udisks.rs:223
+msgid "The disk service reported an error"
+msgstr "Disk hizmeti bir hata bildirdi"
+
+#: crates/ubikitd/src/metrics/udisks.rs:228
+msgid "The disk is in use"
+msgstr "Disk kullanımda"
+
 #: crates/ubikit-settings/src/client.rs:78
 msgid "Unexpected reply from the Ubikit service"
 msgstr "Ubikit hizmetinden beklenmeyen yanıt geldi"
@@ -1107,6 +1282,7 @@ msgstr "Üst çubuktaki Ubikit menüsünün Kontroller sekmesinden açın."
 #: crates/ubikit-settings/src/search.rs:128
 #: crates/ubikit-settings/src/search.rs:150
 #: crates/ubikit-settings/src/search.rs:181
+#: crates/ubikit-settings/src/monitor/features.rs:52
 msgid "Enabled"
 msgstr "Etkin"
 
@@ -1196,6 +1372,7 @@ msgstr "Yakında · Aşama {}"
 #: crates/ubikit-settings/src/window.rs:102
 #: crates/ubikit-settings/src/window.rs:170
 #: crates/ubikit-settings/src/search.rs:469
+#: crates/ubikit-settings/src/monitor/features.rs:36
 msgid "Features"
 msgstr "Özellikler"
 
@@ -1355,7 +1532,6 @@ msgstr "Otomatik olarak en yüksek öncelikli mikrofona geç"
 msgid "No microphones found"
 msgstr "Mikrofon bulunamadı"
 
-#
 #: crates/ubikit-settings/src/device_list.rs:131
 msgid "Hidden"
 msgstr "Gizli"
@@ -1366,10 +1542,12 @@ msgid "Current"
 msgstr "Geçerli"
 
 #: crates/ubikit-settings/src/device_list.rs:177
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:275
 msgid "Hide"
 msgstr "Gizle"
 
 #: crates/ubikit-settings/src/device_list.rs:179
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:277
 msgid "Show"
 msgstr "Göster"
 
@@ -1433,12 +1611,6 @@ msgstr "Kısayol"
 #: extension/ubikit@furkan.github.io/panel/indicator.js:352
 msgid "Unmute Microphone"
 msgstr "Mikrofonun Sesini Aç"
-
-#: crates/ubikit-settings/src/mixer.rs:31
-#: extension/ubikit@furkan.github.io/panel/mixer.js:356
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:298
-msgid "{}%"
-msgstr "%{}"
 
 #: crates/ubikit-settings/src/mixer.rs:234
 msgid "Volume"
@@ -1687,28 +1859,30 @@ msgid "hidden apps"
 msgstr "gizli uygulamalar"
 
 #: crates/ubikit-settings/src/search.rs:238
+#: crates/ubikit-settings/src/monitor/topbar.rs:66
 msgid "In the Top Bar"
 msgstr "Üst Barda"
 
 #: crates/ubikit-settings/src/search.rs:239
+#: crates/ubikit-settings/src/monitor/topbar.rs:67
 msgid "Choose what appears next to the Ubikit icon."
 msgstr "Ubikit simgesinin yanında görünecekleri seçin."
 
-#
 #: crates/ubikit-settings/src/search.rs:240
 msgid "readouts, indicator, panel"
 msgstr "ölçümler, gösterge, üst bar"
 
-#
 #: crates/ubikit-settings/src/search.rs:245
+#: crates/ubikit-settings/src/monitor/topbar.rs:123
 msgid "Usage Display"
 msgstr "Kullanım Gösterimi"
 
 #: crates/ubikit-settings/src/search.rs:246
+#: crates/ubikit-settings/src/monitor/topbar.rs:125
 msgid ""
 "Bars apply to CPU, GPU, memory and disk usage. Other readings stay numeric."
 msgstr ""
-"Çubuklar CPU, GPU, bellek ve disk kullanımına uygulanır. Diğer okumalar "
+"Çubuklar CPU, GPU, bellek ve disk kullanımına uygulanır. Diğer ölçümler "
 "sayısal kalır."
 
 #: crates/ubikit-settings/src/search.rs:247
@@ -1716,6 +1890,7 @@ msgid "bars, values, style"
 msgstr "çubuklar, değerler, stil"
 
 #: crates/ubikit-settings/src/search.rs:252
+#: crates/ubikit-settings/src/monitor/topbar.rs:223
 msgid "Bar Colors and Thresholds"
 msgstr "Çubuk Renkleri ve Sınırları"
 
@@ -1723,16 +1898,18 @@ msgstr "Çubuk Renkleri ve Sınırları"
 msgid "color, threshold"
 msgstr "renk, eşik"
 
-#
 #: crates/ubikit-settings/src/search.rs:259
+#: crates/ubikit-settings/src/monitor/topbar.rs:136
 msgid "Combine Usage and Temperature"
 msgstr "Kullanım ve Sıcaklığı Birleştir"
 
 #: crates/ubikit-settings/src/search.rs:266
+#: crates/ubikit-settings/src/monitor/topbar.rs:143
 msgid "Separate Readouts"
 msgstr "Ölçümleri Ayrı Öğelere Ayır"
 
 #: crates/ubikit-settings/src/search.rs:267
+#: crates/ubikit-settings/src/monitor/topbar.rs:144
 msgid "Show each reading as its own top bar item."
 msgstr "Her ölçümü üst barda ayrı bir öğe olarak göster."
 
@@ -1741,6 +1918,7 @@ msgid "split"
 msgstr "böl, ayır"
 
 #: crates/ubikit-settings/src/search.rs:273
+#: crates/ubikit-settings/src/monitor/topbar.rs:151
 msgid "Top Bar Spacing"
 msgstr "Üst Bar Aralığı"
 
@@ -1749,14 +1927,17 @@ msgid "compact, standard, width"
 msgstr "sıkı, standart, genişlik"
 
 #: crates/ubikit-settings/src/search.rs:280
+#: crates/ubikit-settings/src/monitor/topbar.rs:159
 msgid "Hide the App Icon While Showing Readings"
 msgstr "Ölçümler Gösterilirken Uygulama Simgesini Gizle"
 
 #: crates/ubikit-settings/src/search.rs:287
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:120
 msgid "In the Panel"
 msgstr "Panelde"
 
 #: crates/ubikit-settings/src/search.rs:288
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:122
 msgid "Drag sections to reorder them; show or hide them with the eye."
 msgstr "Bölümleri sürükleyerek sıralayın, gözle gösterin veya gizleyin."
 
@@ -1764,8 +1945,8 @@ msgstr "Bölümleri sürükleyerek sıralayın, gözle gösterin veya gizleyin."
 msgid "sections, blocks, order, hide"
 msgstr "bölümler, bloklar, sıra, gizle"
 
-#
 #: crates/ubikit-settings/src/search.rs:294
+#: crates/ubikit-settings/src/monitor/topbar.rs:82
 msgid "Memory pressure dot"
 msgstr "Bellek basıncı noktası"
 
@@ -1774,16 +1955,16 @@ msgid "RAM"
 msgstr "RAM"
 
 #: crates/ubikit-settings/src/search.rs:301
+#: crates/ubikit-settings/src/monitor/topbar.rs:99
 msgid "Show upload first"
 msgstr "Yüklemeyi üstte göster"
 
-#
 #: crates/ubikit-settings/src/search.rs:303
 msgid "network"
 msgstr "ağ"
 
-#
 #: crates/ubikit-settings/src/search.rs:308
+#: crates/ubikit-settings/src/monitor/topbar.rs:106
 msgid "Disk display"
 msgstr "Disk gösterimi"
 
@@ -1792,6 +1973,7 @@ msgid "free, used, space"
 msgstr "boş, kullanılan, alan"
 
 #: crates/ubikit-settings/src/search.rs:315
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:326
 msgid "Graphs"
 msgstr "Grafikler"
 
@@ -1809,17 +1991,21 @@ msgstr "geçmiş, grafik"
 msgid "graph"
 msgstr "grafik"
 
-#
 #: crates/ubikit-settings/src/search.rs:350
+#: crates/ubikit-settings/src/monitor/topbar.rs:35
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:348
 msgid "Disk activity"
 msgstr "Disk etkinliği"
 
-#
 #: crates/ubikit-settings/src/search.rs:357
+#: crates/ubikit-settings/src/monitor/topbar.rs:37
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:352
+#: crates/ubikit-settings/src/monitor/access.rs:37
 msgid "System power"
 msgstr "Sistem gücü"
 
 #: crates/ubikit-settings/src/search.rs:371
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:365
 msgid "Show Graph Scale"
 msgstr "Grafik Ölçeğini Göster"
 
@@ -1828,10 +2014,12 @@ msgid "ceiling, axis"
 msgstr "tavan, eksen"
 
 #: crates/ubikit-settings/src/search.rs:378
+#: crates/ubikit-settings/src/monitor/readings.rs:19
 msgid "Readings"
 msgstr "Ölçümler"
 
 #: crates/ubikit-settings/src/search.rs:385
+#: crates/ubikit-settings/src/monitor/readings.rs:24
 msgid "Update Interval"
 msgstr "Güncelleme Sıklığı"
 
@@ -1840,7 +2028,10 @@ msgid "refresh, frequency, seconds"
 msgstr "yenileme, sıklık, saniye"
 
 #: crates/ubikit-settings/src/search.rs:392
-#
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:41
+#: crates/ubikit-settings/src/monitor/readings.rs:36
+#: extension/ubikit@furkan.github.io/panel/system.js:388
+#: extension/ubikit@furkan.github.io/panel/system.js:1066
 msgid "Temperatures"
 msgstr "Sıcaklıklar"
 
@@ -1849,7 +2040,7 @@ msgid "celsius, fahrenheit"
 msgstr "santigrat, fahrenhayt"
 
 #: crates/ubikit-settings/src/search.rs:399
-#
+#: crates/ubikit-settings/src/monitor/readings.rs:49
 msgid "Network Speed Unit"
 msgstr "Ağ Hızı Birimi"
 
@@ -1858,6 +2049,7 @@ msgid "bits, bytes, Mbps"
 msgstr "bit, bayt, Mbps"
 
 #: crates/ubikit-settings/src/search.rs:406
+#: crates/ubikit-settings/src/monitor/readings.rs:57
 msgid "Measure Memory As"
 msgstr "Belleği Şöyle Ölç"
 
@@ -1866,22 +2058,22 @@ msgid "RAM, used, app"
 msgstr "RAM, kullanılan, uygulama"
 
 #: crates/ubikit-settings/src/search.rs:413
+#: crates/ubikit-settings/src/monitor/alerts.rs:85
 msgid "Alerts"
 msgstr "Uyarılar"
 
 #: crates/ubikit-settings/src/search.rs:414
+#: crates/ubikit-settings/src/monitor/alerts.rs:87
 msgid ""
 "Ubikit checks these while the feature runs and sends a GNOME notification. "
 "The same alert repeats only after the time below."
-msgstr "Ubikit bunları özellik çalışırken denetler ve bir GNOME bildirimi gönderir. Aynı uyarı ancak aşağıdaki süreden sonra yinelenir."
+msgstr ""
+"Ubikit bunları özellik çalışırken denetler ve bir GNOME bildirimi gönderir. "
+"Aynı uyarı ancak aşağıdaki süreden sonra yinelenir."
 
 #: crates/ubikit-settings/src/search.rs:415
 msgid "notification, warning"
 msgstr "bildirim, uyarı"
-
-#: crates/ubikit-settings/src/search.rs:420
-msgid "High CPU"
-msgstr "Yüksek CPU"
 
 #: crates/ubikit-settings/src/search.rs:422
 #: crates/ubikit-settings/src/search.rs:429
@@ -1892,34 +2084,33 @@ msgstr "Yüksek CPU"
 msgid "alert"
 msgstr "uyarı"
 
-#
 #: crates/ubikit-settings/src/search.rs:427
-#
+#: crates/ubikit-settings/src/monitor/alerts.rs:151
 msgid "High CPU Temperature"
 msgstr "Yüksek CPU Sıcaklığı"
 
-#
 #: crates/ubikit-settings/src/search.rs:434
-#
+#: crates/ubikit-settings/src/monitor/alerts.rs:166
 msgid "Critical Memory Pressure"
 msgstr "Kritik Bellek Basıncı"
 
 #: crates/ubikit-settings/src/search.rs:441
+#: crates/ubikit-settings/src/monitor/alerts.rs:175
 msgid "Low Disk Space"
 msgstr "Düşük Disk Alanı"
 
 #: crates/ubikit-settings/src/search.rs:448
-#
+#: crates/ubikit-settings/src/monitor/alerts.rs:191
 msgid "Low Battery"
 msgstr "Düşük Pil"
 
-#
 #: crates/ubikit-settings/src/search.rs:455
-#
+#: crates/ubikit-settings/src/monitor/alerts.rs:206
 msgid "High Battery Temperature"
 msgstr "Yüksek Pil Sıcaklığı"
 
 #: crates/ubikit-settings/src/search.rs:462
+#: crates/ubikit-settings/src/monitor/alerts.rs:99
 msgid "Repeat the Same Alert After"
 msgstr "Aynı Uyarıyı Şu Süre Sonra Yinele"
 
@@ -1932,25 +2123,32 @@ msgid "enable, access, permission"
 msgstr "etkinleştir, erişim, yetki"
 
 #: crates/ubikit-settings/src/search.rs:476
+#: crates/ubikit-settings/src/monitor/features.rs:112
 msgid "Speed Test"
 msgstr "Hız Testi"
 
 #: crates/ubikit-settings/src/search.rs:477
+#: crates/ubikit-settings/src/monitor/features.rs:114
 msgid ""
 "The speed test connects to speed.cloudflare.com only when you start it. "
 "Cloudflare sees your IP address; Ubikit sends nothing else and keeps no "
 "results."
-msgstr "Hız testi yalnızca siz başlattığınızda speed.cloudflare.com'a bağlanır. Cloudflare IP adresinizi görür; Ubikit başka hiçbir veri göndermez ve sonuçları saklamaz."
+msgstr ""
+"Hız testi yalnızca siz başlattığınızda speed.cloudflare.com'a bağlanır. "
+"Cloudflare IP adresinizi görür; Ubikit başka hiçbir veri göndermez ve "
+"sonuçları saklamaz."
 
 #: crates/ubikit-settings/src/search.rs:478
 msgid "cloudflare, privacy"
 msgstr "cloudflare, gizlilik"
 
 #: crates/ubikit-settings/src/search.rs:483
+#: crates/ubikit-settings/src/monitor/features.rs:159
 msgid "Excluded Drives"
 msgstr "Hariç Tutulan Sürücüler"
 
 #: crates/ubikit-settings/src/search.rs:484
+#: crates/ubikit-settings/src/monitor/features.rs:161
 msgid "Drives on this list are never ejected by Eject All."
 msgstr "Bu listedeki sürücüler Tümünü Çıkar kullanıldığında asla çıkarılmaz."
 
@@ -1959,27 +2157,468 @@ msgid "eject, disk"
 msgstr "çıkar, disk"
 
 #: crates/ubikit-settings/src/search.rs:490
-#
+#: crates/ubikit-settings/src/monitor/helper_install.rs:105
 msgid "Administrator Helper"
 msgstr "Yönetici Yardımcısı"
 
 #: crates/ubikit-settings/src/search.rs:491
+#: crates/ubikit-settings/src/monitor/helper_install.rs:107
 msgid ""
 "Some readings need administrator permission. Ubikit reads them only after "
 "you allow it, through a read-only helper."
-msgstr "Bazı ölçümler yönetici yetkisi gerektirir. Ubikit bunları yalnızca siz yetki verdiğinizde, salt okunur bir yardımcıyla okur."
+msgstr ""
+"Bazı ölçümler yönetici yetkisi gerektirir. Ubikit bunları yalnızca siz yetki "
+"verdiğinizde, salt okunur bir yardımcıyla okur."
 
 #: crates/ubikit-settings/src/search.rs:492
 msgid "root, polkit, pkexec, permission"
 msgstr "root, polkit, pkexec, yetki"
 
+#: crates/ubikit-settings/src/monitor/mod.rs:258
+msgid ""
+"What the top bar and the panel show about your computer, and when you are "
+"warned."
+msgstr ""
+"Üst barın ve panelin bilgisayarınız hakkında ne gösterdiği ve sizi ne zaman "
+"uyardığı."
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:24
+msgid "CPU usage"
+msgstr "CPU kullanımı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:25
+msgid "CPU temperature"
+msgstr "CPU sıcaklığı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:26
+#: crates/ubikit-settings/src/monitor/access.rs:39
+msgid "GPU usage"
+msgstr "GPU kullanımı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:27
+msgid "GPU temperature"
+msgstr "GPU sıcaklığı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:30
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:60
+#: extension/ubikit@furkan.github.io/panel/system.js:899
+#: extension/ubikit@furkan.github.io/panel/system.js:1111
+msgid "Battery time remaining"
+msgstr "Kalan pil süresi"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:31
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:56
+#: extension/ubikit@furkan.github.io/panel/system.js:889
+#: extension/ubikit@furkan.github.io/panel/system.js:1103
+msgid "Battery temperature"
+msgstr "Pil sıcaklığı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:32
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:62
+#: extension/ubikit@furkan.github.io/panel/system.js:975
+msgid "Peripheral battery"
+msgstr "Çevre birimi pili"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:33
+msgid "Network speed"
+msgstr "Ağ hızı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:34
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:50
+msgid "Disk usage"
+msgstr "Disk kullanımı"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:108
+msgid "Usage percent"
+msgstr "Kullanım yüzdesi"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:109
+msgid "Available space"
+msgstr "Kullanılabilir alan"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:110
+msgid "Used space"
+msgstr "Kullanılan alan"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:127
+msgid "Values"
+msgstr "Değerler"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:127
+msgid "Bars"
+msgstr "Çubuklar"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:152
+msgid "Compact"
+msgstr "Dar"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:152
+msgid "Standard"
+msgstr "Standart"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:209
+#: crates/ubikit-settings/src/monitor/alerts.rs:243
+msgid "Feature not installed"
+msgstr "Özellik kurulu değil"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:227
+#: extension/ubikit@furkan.github.io/panel/system.js:534
+#: extension/ubikit@furkan.github.io/panel/system.js:1076
+msgid "Normal"
+msgstr "Normal"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:227
+msgid "Medium"
+msgstr "Orta"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:227
+msgid "High"
+msgstr "Yüksek"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:253
+msgid "Medium starts at"
+msgstr "Orta şu değerde başlar"
+
+#: crates/ubikit-settings/src/monitor/topbar.rs:264
+msgid "High starts at"
+msgstr "Yüksek şu değerde başlar"
+
+#: crates/ubikit-settings/src/monitor/preview.rs:78
+msgid "Preview"
+msgstr "Önizleme"
+
+#: crates/ubikit-settings/src/monitor/preview.rs:106
+msgid "No readouts on"
+msgstr "Açık ölçüm yok"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:42
+#: extension/ubikit@furkan.github.io/panel/system.js:427
+msgid "Hardware usage"
+msgstr "Donanım kullanımı"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:44
+#: extension/ubikit@furkan.github.io/panel/system.js:1067
+msgid "Uptime"
+msgstr "Çalışma süresi"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:46
+msgid "Speed"
+msgstr "Hız"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:47
+#: extension/ubikit@furkan.github.io/panel/system.js:616
+#: extension/ubikit@furkan.github.io/panel/system.js:751
+#: extension/ubikit@furkan.github.io/panel/system.js:1088
+msgid "This session"
+msgstr "Bu oturum"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:48
+#: extension/ubikit@furkan.github.io/panel/system.js:626
+msgid "Local IPv4"
+msgstr "Yerel IPv4"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:49
+#: extension/ubikit@furkan.github.io/panel/system.js:643
+#: extension/ubikit@furkan.github.io/panel/system.js:657
+msgid "Speed test"
+msgstr "Hız testi"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:51
+#: extension/ubikit@furkan.github.io/panel/system.js:745
+msgid "Live activity"
+msgstr "Canlı etkinlik"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:52
+msgid "SMART"
+msgstr "SMART"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:53
+#: extension/ubikit@furkan.github.io/panel/system.js:811
+msgid "External protection"
+msgstr "Harici koruma"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:58
+#: extension/ubikit@furkan.github.io/panel/system.js:893
+#: extension/ubikit@furkan.github.io/panel/system.js:1110
+msgid "Adapter"
+msgstr "Adaptör"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:59
+msgid "Battery flow"
+msgstr "Pil güç akışı"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:61
+#: extension/ubikit@furkan.github.io/panel/system.js:903
+#: extension/ubikit@furkan.github.io/panel/system.js:1104
+msgid "Battery health"
+msgstr "Pil sağlığı"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:72
+msgid "Per-core usage"
+msgstr "Çekirdek başına kullanım"
+
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:101
+msgid "Reset"
+msgstr "Sıfırla"
+
+#: crates/ubikit-settings/src/monitor/readings.rs:26
+msgid "1 second"
+msgstr "1 saniye"
+
+#: crates/ubikit-settings/src/monitor/readings.rs:27
+msgid "2 seconds"
+msgstr "2 saniye"
+
+#: crates/ubikit-settings/src/monitor/readings.rs:28
+msgid "5 seconds"
+msgstr "5 saniye"
+
+#: crates/ubikit-settings/src/monitor/readings.rs:59
+msgid "Used memory"
+msgstr "Kullanılan bellek"
+
+#: crates/ubikit-settings/src/monitor/readings.rs:60
+msgid "App memory"
+msgstr "Uygulama belleği"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:101
+msgid "2 minutes"
+msgstr "2 dakika"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:102
+msgid "5 minutes"
+msgstr "5 dakika"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:103
+msgid "15 minutes"
+msgstr "15 dakika"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:104
+msgid "30 minutes"
+msgstr "30 dakika"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:105
+msgid "1 hour"
+msgstr "1 saat"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:141
+msgid "Above (%)"
+msgstr "Şu değerin üstünde (%)"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:156
+#: crates/ubikit-settings/src/monitor/alerts.rs:211
+msgid "Above"
+msgstr "Şu değerin üstünde"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:181
+#, no-c-format
+msgid "Below (% free)"
+msgstr "Boş alan şu değerin altında (%)"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:196
+msgid "At or below (%)"
+msgstr "Şu değerde ya da altında (%)"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:295
+msgid "This computer has no battery"
+msgstr "Bu bilgisayarda pil yok"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:401
+msgid "Open Notification Settings"
+msgstr "Bildirim Ayarlarını Aç"
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:468
+msgid ""
+"Ubikit notifications are off in GNOME Settings, so alerts cannot appear."
+msgstr ""
+"Ubikit bildirimleri GNOME Ayarları'nda kapalı; bu yüzden uyarılar görünemez."
+
+#: crates/ubikit-settings/src/monitor/alerts.rs:472
+msgid "Do Not Disturb is on; alerts only appear in the notification list."
+msgstr "Rahatsız Etmeyin açık; uyarılar yalnızca bildirim listesinde görünür."
+
+#: crates/ubikit-settings/src/monitor/features.rs:178
+msgid "Add Drive…"
+msgstr "Sürücü Ekle…"
+
+#: crates/ubikit-settings/src/monitor/features.rs:198
+msgid "No removable drives connected"
+msgstr "Bağlı çıkarılabilir sürücü yok"
+
+#: crates/ubikit-settings/src/monitor/features.rs:210
+msgid "Other drive name…"
+msgstr "Başka sürücü adı…"
+
+#: crates/ubikit-settings/src/monitor/features.rs:214
+msgid "Drive or volume name"
+msgstr "Sürücü ya da birim adı"
+
+#: crates/ubikit-settings/src/monitor/features.rs:253
+#: crates/ubikit-settings/src/monitor/helper_install.rs:122
+#: crates/ubikit-settings/src/monitor/helper_install.rs:271
+msgid "Remove"
+msgstr "Kaldır"
+
+#: crates/ubikit-settings/src/monitor/access.rs:38
+msgid "Disk health (SMART details)"
+msgstr "Disk sağlığı (SMART ayrıntıları)"
+
+#: crates/ubikit-settings/src/monitor/access.rs:40
+msgid "Network use per app"
+msgstr "Uygulama başına ağ kullanımı"
+
+#: crates/ubikit-settings/src/monitor/access.rs:41
+msgid "Energy use per app"
+msgstr "Uygulama başına enerji kullanımı"
+
+#: crates/ubikit-settings/src/monitor/access.rs:46
+msgid ""
+"This reading needs administrator permission. Measuring starts as soon as you "
+"grant access. Ubikit only reads average watts over at least 1 second; raw "
+"energy counters never leave the helper."
+msgstr ""
+"Bu ölçüm yönetici yetkisi gerektirir. Yetki verdiğiniz anda ölçüm başlar. "
+"Ubikit yalnızca en az 1 saniyelik ortalama watt değerini okur; ham enerji "
+"sayaçları yardımcıdan çıkmaz."
+
+#: crates/ubikit-settings/src/monitor/access.rs:49
+msgid ""
+"This reading needs administrator permission. Measuring starts as soon as you "
+"grant access. Adds power cycles, total read and written, and health "
+"percentage; the serial number is not read."
+msgstr ""
+"Bu ölçüm yönetici yetkisi gerektirir. Yetki verdiğiniz anda ölçüm başlar. "
+"Güç döngüsü, toplam okunan/yazılan ve sağlık yüzdesi eklenir; seri numarası "
+"okunmaz."
+
+#: crates/ubikit-settings/src/monitor/access.rs:54
+msgid "Waiting for permission…"
+msgstr "Yetki bekleniyor…"
+
+#: crates/ubikit-settings/src/monitor/access.rs:55
+msgid "Permission granted. Measuring."
+msgstr "Yetki verildi. Ölçüm çalışıyor."
+
+#: crates/ubikit-settings/src/monitor/access.rs:69
+msgid "This driver (nouveau) does not report GPU usage. Temperature is shown."
+msgstr "Bu sürücü (nouveau) GPU kullanımını bildirmiyor. Sıcaklık gösterilir."
+
+#: crates/ubikit-settings/src/monitor/access.rs:72
+msgid ""
+"Network use per app needs counting rules or an eBPF program in the kernel; "
+"Ubikit's read-only helper does not do that."
+msgstr ""
+"Uygulama başına ağ kullanımı, çekirdeğe sayaç kuralları veya eBPF programı "
+"eklemeyi gerektirir; Ubikit'in salt okunur yardımcısı bunu yapmaz."
+
+#: crates/ubikit-settings/src/monitor/access.rs:75
+msgid ""
+"Linux does not measure energy per app; the list adds up each app's CPU and "
+"GPU share (the same approach as Vorssaint)."
+msgstr ""
+"Linux uygulama başına enerji ölçmez; liste her uygulamanın CPU ve GPU "
+"payının toplamıdır (Vorssaint ile aynı yaklaşım)."
+
+#: crates/ubikit-settings/src/monitor/access.rs:78
+msgid ""
+"This reading needs the smartmontools package (sudo apt install "
+"smartmontools)."
+msgstr ""
+"Bu ölçüm için smartmontools paketi gerekir (sudo apt install smartmontools)."
+
+#: crates/ubikit-settings/src/monitor/access.rs:80
+msgid "Not available on this hardware."
+msgstr "Bu donanımda kullanılamıyor."
+
+#: crates/ubikit-settings/src/monitor/access.rs:124
+msgid "Permission was not granted."
+msgstr "Yetki verilmedi."
+
+#: crates/ubikit-settings/src/monitor/access.rs:139
+msgid "Grant Access"
+msgstr "Yetki Ver"
+
+#: crates/ubikit-settings/src/monitor/access.rs:161
+msgid "Revoke Access"
+msgstr "Yetkiyi Kaldır"
+
+#: crates/ubikit-settings/src/monitor/access.rs:213
+msgid "Installation cancelled."
+msgstr "Kurulum iptal edildi."
+
+#: crates/ubikit-settings/src/monitor/access.rs:215
+msgid "Installation failed: {}"
+msgstr "Kurulum başarısız: {}"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:35
+msgid "Not authorized"
+msgstr "Yetkilendirilmedi"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:77
+msgid "Out of date"
+msgstr "Güncel değil"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:78
+#: crates/ubikit-settings/src/monitor/helper_install.rs:81
+msgid "Not installed"
+msgstr "Kurulu değil"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:79
+msgid "Installed (system package)"
+msgstr "Kurulu (sistem paketi)"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:80
+msgid "Installed (/usr/local)"
+msgstr "Kurulu (/usr/local)"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:118
+msgid "Remove Administrator Helper"
+msgstr "Yönetici Yardımcısını Kaldır"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:222
+msgid "The helper is not installed with this copy of Ubikit."
+msgstr "Yardımcı, Ubikit'in bu kopyasıyla birlikte kurulmamış."
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:230
+msgid "Install the Administrator Helper?"
+msgstr "Yönetici yardımcısı kurulsun mu?"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:232
+msgid ""
+"Ubikit only reads; raw energy counters and disk serial numbers never leave "
+"the helper. This step needs the same trust as sudo make install."
+msgstr ""
+"Ubikit yalnızca okur; ham enerji sayaçları ve disk seri numaraları "
+"yardımcıdan çıkmaz. Bu adım, sudo make install ile aynı güveni gerektirir."
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:244
+#: crates/ubikit-settings/src/monitor/helper_install.rs:270
+msgid "Cancel"
+msgstr "İptal"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:245
+msgid "Install and Grant Access"
+msgstr "Kur ve Yetki Ver"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:265
+msgid "Remove the Administrator Helper?"
+msgstr "Yönetici yardımcısı kaldırılsın mı?"
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:267
+msgid ""
+"Readings that need administrator permission stop until you install the "
+"helper and grant access again."
+msgstr ""
+"Yönetici yetkisi gerektiren ölçümler, yardımcıyı yeniden kurup yetki verene "
+"kadar durur."
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:280
+msgid "Removal failed: {}"
+msgstr "Kaldırma başarısız: {}"
+
 #: extension/ubikit@furkan.github.io/panel/indicator.js:30
 msgid "Mixer"
 msgstr "Mikser"
-
-#: extension/ubikit@furkan.github.io/panel/indicator.js:31
-msgid "System"
-msgstr "Sistem"
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:32
 msgid "Controls"
@@ -2027,6 +2666,7 @@ msgid "Version mismatch: update Ubikit"
 msgstr "Sürüm uyuşmazlığı: Ubikit'i güncelleyin"
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:249
+#: extension/ubikit@furkan.github.io/panel/system.js:240
 msgid "Install features from the Features hub…"
 msgstr "Özellikleri Özellik Merkezi'nden kurun…"
 
@@ -2035,6 +2675,7 @@ msgstr "Özellikleri Özellik Merkezi'nden kurun…"
 #: extension/ubikit@furkan.github.io/panel/mixer.js:158
 #: extension/ubikit@furkan.github.io/panel/priority.js:73
 #: extension/ubikit@furkan.github.io/panel/switcher.js:24
+#: extension/ubikit@furkan.github.io/panel/system.js:295
 msgid "Try again"
 msgstr "Yeniden dene"
 
@@ -2074,6 +2715,342 @@ msgstr "Geçersiz yüzde"
 msgid "Settings…"
 msgstr "Ayarlar…"
 
+#: extension/ubikit@furkan.github.io/panel/system.js:397
+msgid "Sensors unavailable on this computer"
+msgstr "Bu bilgisayarda sensörler kullanılamıyor"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:407
+#: extension/ubikit@furkan.github.io/panel/system.js:1072
+msgid "Asleep"
+msgstr "Uykuda"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:421
+msgid "Open System Monitor"
+msgstr "Sistem İzleyicisi'ni aç"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:430
+#: extension/ubikit@furkan.github.io/panel/system.js:1028
+msgid "Apps using CPU"
+msgstr "CPU kullanan uygulamalar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:431
+#: extension/ubikit@furkan.github.io/panel/system.js:1028
+msgid "Apps using GPU"
+msgstr "GPU kullanan uygulamalar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:451
+msgid "Logical CPU cores"
+msgstr "Mantıksal CPU çekirdekleri"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:458
+msgid ""
+"Each bar is one logical core. Fill height shows usage, not remaining "
+"performance."
+msgstr ""
+"Her çubuk bir mantıksal çekirdektir. Dolgu yüksekliği kalan performansı "
+"değil, kullanımı gösterir."
+
+#: extension/ubikit@furkan.github.io/panel/system.js:466
+#: extension/ubikit@furkan.github.io/panel/system.js:525
+#: extension/ubikit@furkan.github.io/panel/system.js:1035
+msgid "No significant use right now"
+msgstr "Şu anda kayda değer kullanım yok"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:466
+#: extension/ubikit@furkan.github.io/panel/system.js:525
+#: extension/ubikit@furkan.github.io/panel/system.js:608
+#: extension/ubikit@furkan.github.io/panel/system.js:755
+#: extension/ubikit@furkan.github.io/panel/system.js:935
+#: extension/ubikit@furkan.github.io/panel/system.js:1036
+#: extension/ubikit@furkan.github.io/panel/system.js:1085
+#: extension/ubikit@furkan.github.io/panel/system.js:1092
+msgid "Measuring…"
+msgstr "Ölçülüyor…"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:483
+msgid "This driver does not report GPU usage. Temperature is shown."
+msgstr "Bu sürücü GPU kullanımını bildirmiyor. Sıcaklık gösterilir."
+
+#: extension/ubikit@furkan.github.io/panel/system.js:502
+#: extension/ubikit@furkan.github.io/panel/system.js:1079
+msgid "Pressure"
+msgstr "Basınç"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:514
+#: extension/ubikit@furkan.github.io/panel/system.js:1080
+msgid "Compressed"
+msgstr "Sıkıştırılmış"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:515
+#: extension/ubikit@furkan.github.io/panel/system.js:1080
+msgid "Cached files"
+msgstr "Önbellekteki dosyalar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:516
+#: extension/ubikit@furkan.github.io/panel/system.js:1080
+msgid "Swap used"
+msgstr "Kullanılan takas"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:522
+#: extension/ubikit@furkan.github.io/panel/system.js:1028
+msgid "Apps using memory"
+msgstr "Bellek kullanan uygulamalar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:534
+#: extension/ubikit@furkan.github.io/panel/system.js:1076
+msgid "Caution"
+msgstr "Dikkat"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:534
+#: extension/ubikit@furkan.github.io/panel/system.js:1076
+msgid "Critical"
+msgstr "Kritik"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:558
+#, javascript-format
+msgid "Up for %s"
+msgstr "Çalışma süresi %s"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:601
+#: extension/ubikit@furkan.github.io/panel/system.js:1087
+msgid "Download"
+msgstr "İndirme"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:602
+#: extension/ubikit@furkan.github.io/panel/system.js:1087
+msgid "Upload"
+msgstr "Yükleme"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:632
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:632
+msgid "Ethernet"
+msgstr "Ethernet"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:632
+msgid "Mobile broadband"
+msgstr "Mobil geniş bant"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:652
+msgid "Connects to speed.cloudflare.com"
+msgstr "speed.cloudflare.com'a bağlanır"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:657
+msgid "Testing…"
+msgstr "Test ediliyor…"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:657
+msgid "Test again"
+msgstr "Tekrar test et"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:661
+msgid "Test failed"
+msgstr "Test başarısız"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:662
+#, javascript-format
+msgid "Latency: %d ms"
+msgstr "Gecikme: %d ms"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:683
+msgid "No mounted disks found."
+msgstr "Bağlı disk bulunamadı."
+
+#: extension/ubikit@furkan.github.io/panel/system.js:689
+msgid "Select disk"
+msgstr "Disk seç"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:695
+#: extension/ubikit@furkan.github.io/panel/system.js:736
+#, javascript-format
+msgid "%s used"
+msgstr "%s kullanılıyor"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:734
+msgid "Internal"
+msgstr "Dahili"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:734
+msgid "External"
+msgstr "Harici"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:737
+#, javascript-format
+msgid "%s available"
+msgstr "%s kullanılabilir"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:746
+#: extension/ubikit@furkan.github.io/panel/system.js:1095
+msgid "Read"
+msgstr "Okuma"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:747
+#: extension/ubikit@furkan.github.io/panel/system.js:1095
+msgid "Write"
+msgstr "Yazma"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:767
+msgid "Status"
+msgstr "Durum"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:768
+msgid "Total written"
+msgstr "Toplam yazılan"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:769
+msgid "Total read"
+msgstr "Toplam okunan"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:770
+msgid "Temperature"
+msgstr "Sıcaklık"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:771
+msgid "Health"
+msgstr "Sağlık"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:772
+msgid "Power cycles"
+msgstr "Güç döngüleri"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:773
+msgid "Power on hours"
+msgstr "Çalışma saati"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:777
+msgid "SMART unavailable for this disk"
+msgstr "Bu disk için SMART kullanılamıyor"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:779
+#: extension/ubikit@furkan.github.io/panel/system.js:958
+msgid "Access needed · Settings…"
+msgstr "Yetki gerekli · Ayarlar…"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:784
+msgid "Verified"
+msgstr "Doğrulandı"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:784
+msgid "Failing"
+msgstr "Arızalanıyor"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:813
+msgid "Eject"
+msgstr "Çıkar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:814
+msgid "Eject all"
+msgstr "Tümünü çıkar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:833
+msgid "Ejecting…"
+msgstr "Çıkarılıyor…"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:835
+msgid "Safe to remove"
+msgstr "Çıkarmak güvenli"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:837
+#, javascript-format
+msgid "Could not eject: %s"
+msgstr "Çıkarılamadı: %s"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:839
+msgid "Eject before unplugging."
+msgstr "Çıkarmadan önce güvenle kaldırın."
+
+#: extension/ubikit@furkan.github.io/panel/system.js:839
+msgid "No external disk ready to eject."
+msgstr "Çıkarılmaya hazır harici disk yok."
+
+#: extension/ubikit@furkan.github.io/panel/system.js:848
+msgid "Open"
+msgstr "Aç"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:863
+msgid "Storage"
+msgstr "Depolama"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:882
+msgid "Power metrics unavailable on this computer"
+msgstr "Bu bilgisayarda güç ölçümleri kullanılamıyor"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:894
+msgid "Plugged in"
+msgstr "Takılı"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:894
+#, javascript-format
+msgid "%s max"
+msgstr "%s maks."
+
+#: extension/ubikit@furkan.github.io/panel/system.js:897
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:897
+msgid "On battery"
+msgstr "Pilde"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:901
+msgid "Calculating…"
+msgstr "Hesaplanıyor…"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:901
+msgid "System estimate"
+msgstr "Sistem tahmini"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:904
+#, javascript-format
+msgid "%d cycle"
+msgid_plural "%d cycles"
+msgstr[0] "%d döngü"
+msgstr[1] "%d döngü"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:932
+#: extension/ubikit@furkan.github.io/panel/system.js:1028
+msgid "Apps using significant energy"
+msgstr "Önemli ölçüde enerji kullanan uygulamalar"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:935
+#: extension/ubikit@furkan.github.io/panel/system.js:1035
+msgid "No significant energy use"
+msgstr "Önemli enerji kullanımı yok"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:967
+#: extension/ubikit@furkan.github.io/panel/system.js:1108
+msgid "CPU package only"
+msgstr "Yalnızca işlemci paketi"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:996
+msgid "Back"
+msgstr "Geri"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:1066
+msgid "Usage"
+msgstr "Kullanım"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:1094
+msgid "Available"
+msgstr "Kullanılabilir"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:1116
+#, javascript-format
+msgid "%d device connected"
+msgid_plural "%d devices connected"
+msgstr[0] "%d aygıt bağlı"
+msgstr[1] "%d aygıt bağlı"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:1117
+msgid "USB Device"
+msgstr "USB Aygıtı"
+
+#: extension/ubikit@furkan.github.io/panel/system.js:1118
+msgid "No external devices connected"
+msgstr "Bağlı harici aygıt yok"
+
 #: extension/ubikit@furkan.github.io/shortcuts.js:23
 msgid "Microphone on"
 msgstr "Mikrofon açık"
@@ -2093,29 +3070,3 @@ msgstr "Ubikit özelliklerini kurun ve yapılandırın"
 #: data/io.github.furkan.Ubikit.desktop.in:10
 msgid "utilities;mixer;monitor;keep awake;"
 msgstr "araçlar;yardımcı programlar;mikser;izleyici;uyanık tut;"
-
-#~ msgid "Live traffic, session totals, local IP and speed test."
-#~ msgstr "Canlı trafik, oturum toplamları, yerel IP ve hız testi."
-
-#~ msgid "Battery and Power"
-#~ msgstr "Pil ve Güç"
-
-#~ msgid "Battery health, charge time and power draw."
-#~ msgstr "Pil sağlığı, şarj süresi ve güç tüketimi."
-
-#~ msgid "Battery levels of Bluetooth mice, keyboards and headphones."
-#~ msgstr "Bluetooth fare, klavye ve kulaklıkların pil düzeyleri."
-
-#~ msgid "Set volume per app and boost quiet audio past 100%."
-#~ msgstr ""
-#~ "Sesi uygulama başına ayarlayın ve kısık sesi %100'ün ötesine çıkarın."
-
-#~ msgid "Send each app's sound to a different output device."
-#~ msgstr "Her uygulamanın sesini farklı bir çıkış aygıtına yönlendirin."
-
-#~ msgid ""
-#~ "Pick a preferred input, adjust its level and mute every microphone with "
-#~ "one shortcut."
-#~ msgstr ""
-#~ "Tercih ettiğiniz girişi seçin, düzeyini ayarlayın ve tüm mikrofonları tek "
-#~ "bir kısayolla susturun."
