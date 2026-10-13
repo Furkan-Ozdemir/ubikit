@@ -42,6 +42,7 @@ impl Hub {
                 .build();
             for feature in catalog.features.iter().filter(|f| f.group == group.id) {
                 let row = adw::ActionRow::builder()
+                    .name(format!("feature:{}", feature.id))
                     .use_markup(false)
                     .title(feature.name.as_str())
                     .subtitle(feature.description.as_str())
@@ -139,6 +140,7 @@ fn presets_group(
     toast: &adw::ToastOverlay,
 ) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
+        .name("hub-presets")
         .title(gettext("Presets"))
         .description(gettext(
             "A starting point. Applying one installs its features and uninstalls the rest; their settings are kept.",

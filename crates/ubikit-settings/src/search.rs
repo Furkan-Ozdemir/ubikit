@@ -1,0 +1,811 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Settings search: the index of every searchable setting, and the pure
+//! matching, ranking and grouping behind the sidebar search field.
+//!
+//! To make a new page's settings searchable, add one `SearchEntry` per row
+//! to `ENTRIES` (titles are the same msgids the page passes to `gettext`)
+//! and give the row the same widget name (`.name("<row id>")`).
+
+use gettextrs::gettext;
+use ubikit_core::catalog::n_;
+
+use crate::client::Catalog;
+use crate::window::sidebar_entries;
+
+/// One searchable setting row on a page.
+#[derive(Clone, Copy, Debug)]
+pub struct SearchEntry {
+    /// Sidebar page id the row lives on ("general", "keep_awake", …).
+    pub page: &'static str,
+    /// Stable widget name of the row (kebab-case, unique), used to find it.
+    pub row: &'static str,
+    /// Untranslated msgid of the row title, as the page uses it.
+    pub title: &'static str,
+    /// Untranslated msgid of the row subtitle, or "".
+    pub subtitle: &'static str,
+    /// Untranslated, comma-separated extra search words, or "".
+    pub keywords: &'static str,
+}
+
+/// Every searchable row, page by page in sidebar order.
+pub const ENTRIES: &[SearchEntry] = &[
+    // Features hub
+    SearchEntry {
+        page: "hub",
+        row: "hub-presets",
+        title: n_("Presets"),
+        subtitle: n_(
+            "A starting point. Applying one installs its features and uninstalls the rest; their settings are kept.",
+        ),
+        keywords: n_("profile, setup"),
+    },
+    // General
+    SearchEntry {
+        page: "general",
+        row: "general-backup",
+        title: n_("Back Up Settings"),
+        subtitle: n_("Move your Ubikit setup to another computer or restore it later."),
+        keywords: n_("backup, restore, JSON"),
+    },
+    SearchEntry {
+        page: "general",
+        row: "general-export",
+        title: n_("Export Settings"),
+        subtitle: n_("Save every Ubikit setting to a JSON file."),
+        keywords: "",
+    },
+    SearchEntry {
+        page: "general",
+        row: "general-import",
+        title: n_("Import Settings"),
+        subtitle: n_(
+            "Replace your settings with a saved file. A file that is not valid changes nothing.",
+        ),
+        keywords: "",
+    },
+    // Keep Awake
+    SearchEntry {
+        page: "keep_awake",
+        row: "keep-awake-enabled",
+        title: n_("Enabled"),
+        subtitle: n_("When off, Keep Awake stays installed but does nothing."),
+        keywords: "",
+    },
+    SearchEntry {
+        page: "keep_awake",
+        row: "keep-awake-duration",
+        title: n_("Default Duration"),
+        subtitle: n_("Minutes. 0 keeps the computer awake until you turn it off."),
+        keywords: n_("timer, time"),
+    },
+    SearchEntry {
+        page: "keep_awake",
+        row: "keep-awake-prevent-idle",
+        title: n_("Prevent Screen Dimming"),
+        subtitle: n_("Keep the screen on and unlocked."),
+        keywords: n_("idle, lock screen, display, screensaver"),
+    },
+    SearchEntry {
+        page: "keep_awake",
+        row: "keep-awake-prevent-suspend",
+        title: n_("Prevent Suspend"),
+        subtitle: n_("Keep the computer from going to sleep."),
+        keywords: n_("sleep, hibernate"),
+    },
+    // Output Switcher
+    SearchEntry {
+        page: "sound_output_switcher",
+        row: "switcher-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "sound_output_switcher",
+        row: "switcher-shortcut-enabled",
+        title: n_("Switch outputs with shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "sound_output_switcher",
+        row: "switcher-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "sound_output_switcher",
+        row: "switcher-outputs",
+        title: n_("Outputs in cycle"),
+        subtitle: n_("Choose outputs; the shortcut moves to the next available one."),
+        keywords: n_("speakers, headphones, devices"),
+    },
+    // Audio Device Priority
+    SearchEntry {
+        page: "audio_priority",
+        row: "priority-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "audio_priority",
+        row: "priority-output",
+        title: n_("Output priority"),
+        subtitle: n_("Switch to the highest-priority output automatically"),
+        keywords: n_("speakers, headphones, devices"),
+    },
+    SearchEntry {
+        page: "audio_priority",
+        row: "priority-input",
+        title: n_("Microphone priority"),
+        subtitle: n_("Switch to the highest-priority microphone automatically"),
+        keywords: n_("input, mic"),
+    },
+    // Mute Microphone
+    SearchEntry {
+        page: "mic_mute",
+        row: "mic-mute-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "mic_mute",
+        row: "mic-mute-indicator",
+        title: n_("Show in the top bar while muted"),
+        subtitle: n_(
+            "While this feature mutes the microphone, a red, crossed-out microphone appears next to the Ubikit icon.",
+        ),
+        keywords: n_("indicator, icon, panel"),
+    },
+    SearchEntry {
+        page: "mic_mute",
+        row: "mic-mute-shortcut-enabled",
+        title: n_("Global shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "mic_mute",
+        row: "mic-mute-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    // Volume Mixer
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-output",
+        title: n_("Output"),
+        subtitle: "",
+        keywords: n_("speakers, headphones, volume"),
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-microphone",
+        title: n_("Microphone"),
+        subtitle: "",
+        keywords: n_("input, mic"),
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-apps",
+        title: n_("Apps"),
+        subtitle: "",
+        keywords: n_("applications, per-app volume"),
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-hide-inactive",
+        title: n_("Hide inactive apps"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-lower-on-disconnect",
+        title: n_("Lower volume when headphones disconnect"),
+        subtitle: n_("Sets the output volume when wired or Bluetooth headphones disconnect."),
+        keywords: n_("unplug"),
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-disconnect-volume",
+        title: n_("Volume after disconnect"),
+        subtitle: "",
+        keywords: n_("unplug"),
+    },
+    SearchEntry {
+        page: "mixer",
+        row: "mixer-app-list",
+        title: n_("Apps in the list"),
+        subtitle: "",
+        keywords: n_("hidden apps"),
+    },
+];
+
+/// Something search can find: a page (`row` is `None`) or a row on a page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub page: String,
+    pub row: Option<String>,
+    pub title: String,
+    pub subtitle: String,
+    pub keywords: Vec<String>,
+}
+
+/// Results for one page: the page itself, then its matching rows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    /// Index of the page item.
+    pub page: usize,
+    /// Indices of the matching row items, best first.
+    pub children: Vec<usize>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Results {
+    pub groups: Vec<Group>,
+    /// The best match, selected when the query changes.
+    pub best: Option<usize>,
+}
+
+/// The unaccented letters of a precomposed Latin letter.
+fn unaccented(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+        'æ' => "ae",
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => "c",
+        'ď' | 'đ' => "d",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => "e",
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => "g",
+        'ĥ' | 'ħ' => "h",
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => "i",
+        'ĵ' => "j",
+        'ķ' => "k",
+        'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => "l",
+        'ñ' | 'ń' | 'ņ' | 'ň' => "n",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => "o",
+        'œ' => "oe",
+        'ŕ' | 'ŗ' | 'ř' => "r",
+        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => "s",
+        'ß' => "ss",
+        'ţ' | 'ť' | 'ŧ' | 'ț' => "t",
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => "u",
+        'ŵ' => "w",
+        'ý' | 'ÿ' | 'ŷ' => "y",
+        'ź' | 'ż' | 'ž' => "z",
+        _ => return None,
+    })
+}
+
+/// Lowercases and strips accents so "ŞARKI", "şarkı" and "sarki" compare
+/// equal; Turkish dotted and dotless I both fold to "i". Runs of whitespace
+/// become one space and the ends are trimmed.
+pub fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        // "İ" lowercases to "i" + U+0307, whose dot goes with the other
+        // combining marks.
+        for c in word.chars().flat_map(char::to_lowercase) {
+            match unaccented(c) {
+                Some(base) => out.push_str(base),
+                None if ('\u{300}'..='\u{36f}').contains(&c) => {}
+                None => out.push(c),
+            }
+        }
+    }
+    out
+}
+
+/// 0 equal, 1 prefix, 2 at a word start, 3 anywhere; `None`: not found.
+fn quality(field: &str, query: &str) -> Option<u32> {
+    if field == query {
+        return Some(0);
+    }
+    if field.starts_with(query) {
+        return Some(1);
+    }
+    let mut found = None;
+    for (i, _) in field.char_indices() {
+        if !field[i..].starts_with(query) {
+            continue;
+        }
+        let word_start = field[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
+        if word_start {
+            return Some(2);
+        }
+        found = Some(3);
+    }
+    found
+}
+
+/// Rank of `item` for an already folded, non-empty query: lower is better,
+/// `None` when it does not match. Title matches (0–3) beat keyword matches
+/// (4–6), which beat subtitle matches (7–9): Vorssaint searches titles and
+/// keywords only, and descriptions here come last so they only add results
+/// (a feature found by what it does). A query whose words only match apart,
+/// in any field, ranks last (10).
+pub fn rank(item: &Item, query: &str) -> Option<u32> {
+    let title = fold(&item.title);
+    let subtitle = fold(&item.subtitle);
+    let keywords: Vec<String> = item.keywords.iter().map(|k| fold(k)).collect();
+    if let Some(q) = quality(&title, query) {
+        return Some(q);
+    }
+    // Below the title an exact match counts as a prefix match.
+    if let Some(q) = keywords.iter().filter_map(|k| quality(k, query)).min() {
+        return Some(3 + q.max(1));
+    }
+    if let Some(q) = quality(&subtitle, query) {
+        return Some(6 + q.max(1));
+    }
+    let fields = || std::iter::once(&title).chain([&subtitle]).chain(&keywords);
+    let words: Vec<&str> = query.split(' ').collect();
+    (words.len() > 1 && words.iter().all(|w| fields().any(|f| f.contains(w)))).then_some(10)
+}
+
+/// Matching items grouped by page, groups in order of their best match.
+/// Rows whose title repeats one already in the group are left out.
+pub fn search(items: &[Item], query: &str) -> Results {
+    let query = fold(query);
+    if query.is_empty() {
+        return Results::default();
+    }
+    let mut ranked: Vec<(u32, usize)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| rank(item, &query).map(|r| (r, i)))
+        .collect();
+    ranked.sort_by_key(|&(r, _)| r);
+
+    let mut results = Results::default();
+    for (_, i) in ranked {
+        let item = &items[i];
+        let Some(page) = items
+            .iter()
+            .position(|p| p.row.is_none() && p.page == item.page)
+        else {
+            continue;
+        };
+        let group = match results.groups.iter().position(|g| g.page == page) {
+            Some(g) => g,
+            None => {
+                results.groups.push(Group {
+                    page,
+                    children: Vec::new(),
+                });
+                results.groups.len() - 1
+            }
+        };
+        if item.row.is_some() {
+            let title = fold(&item.title);
+            let children = &mut results.groups[group].children;
+            if children.iter().any(|&c| fold(&items[c].title) == title) {
+                continue;
+            }
+            children.push(i);
+        }
+        results.best.get_or_insert(i);
+    }
+    results
+}
+
+/// How a key moves the selected result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    /// Up/Down: one row, wrapping around the ends.
+    Step(i32),
+    /// Page Up/Page Down: this many rows, stopping at the ends.
+    Page(i32),
+}
+
+/// The row to select among `count` results after `step`, from `current`
+/// (none selected: Down starts at the top, Up at the bottom).
+pub fn moved(count: usize, current: Option<usize>, step: Move) -> Option<usize> {
+    let count = i64::try_from(count).ok().filter(|&c| c > 0)?;
+    let next = match (current, step) {
+        (Some(i), Move::Step(n)) => (i as i64 + i64::from(n)).rem_euclid(count),
+        (Some(i), Move::Page(n)) => (i as i64 + i64::from(n)).clamp(0, count - 1),
+        (None, Move::Step(n) | Move::Page(n)) if n > 0 => 0,
+        (None, _) => count - 1,
+    };
+    usize::try_from(next).ok()
+}
+
+/// The row to select after the results were rebuilt: with `keep`, the one
+/// that was selected if it is still there; otherwise the best match.
+pub fn reselect<T: PartialEq>(
+    targets: &[T],
+    previous: Option<&T>,
+    best: Option<&T>,
+    keep: bool,
+) -> Option<usize> {
+    let find = |wanted: Option<&T>| wanted.and_then(|w| targets.iter().position(|t| t == w));
+    keep.then(|| find(previous))
+        .flatten()
+        .or_else(|| find(best))
+}
+
+/// Every item search can find right now: the sidebar pages, catalog
+/// features without a page of their own (they live on the hub, in rows
+/// named `feature:<id>`) and the rows of `ENTRIES` whose page is in the
+/// sidebar. Texts are translated.
+pub fn items(catalog: Option<&Catalog>) -> Vec<Item> {
+    let pages = sidebar_entries(catalog);
+    let shown = |page: &str| pages.iter().any(|(id, _)| id == page);
+    let feature = |id: &str| catalog.and_then(|c| c.features.iter().find(|f| f.id == id));
+    let mut out: Vec<Item> = pages
+        .iter()
+        .map(|(id, title)| Item {
+            page: id.clone(),
+            row: None,
+            title: title.clone(),
+            subtitle: feature(id)
+                .map(|f| f.description.clone())
+                .unwrap_or_default(),
+            keywords: Vec::new(),
+        })
+        .collect();
+    for f in catalog.iter().flat_map(|c| &c.features) {
+        if !shown(&f.id) {
+            out.push(Item {
+                page: "hub".into(),
+                row: Some(format!("feature:{}", f.id)),
+                title: f.name.clone(),
+                subtitle: f.description.clone(),
+                keywords: Vec::new(),
+            });
+        }
+    }
+    out.extend(ENTRIES.iter().filter(|e| shown(e.page)).map(entry_item));
+    out
+}
+
+/// `gettext("")` would return the catalog header, so "" stays "".
+fn translate(msgid: &str) -> String {
+    if msgid.is_empty() {
+        String::new()
+    } else {
+        gettext(msgid)
+    }
+}
+
+fn entry_item(entry: &SearchEntry) -> Item {
+    Item {
+        page: entry.page.to_string(),
+        row: Some(entry.row.to_string()),
+        title: translate(entry.title),
+        subtitle: translate(entry.subtitle),
+        keywords: translate(entry.keywords)
+            .split(',')
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .map(str::to_string)
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+    use ubikit_core::runtime::Runtime;
+    use ubikit_core::settings::MemoryBackend;
+
+    fn item(page: &str, row: Option<&str>, title: &str, subtitle: &str, kw: &[&str]) -> Item {
+        Item {
+            page: page.into(),
+            row: row.map(Into::into),
+            title: title.into(),
+            subtitle: subtitle.into(),
+            keywords: kw.iter().map(|k| k.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn fold_ignores_case_accents_and_turkish_i() {
+        assert_eq!(fold("ŞARKI Çalar"), "sarki calar");
+        assert_eq!(fold("İstanbul ISPARTA ılık"), "istanbul isparta ilik");
+        assert_eq!(fold("Géçmiş  ÖĞÜ\tdöner "), "gecmis ogu doner");
+        assert_eq!(fold("  Straße  "), "strasse");
+        // A decomposed accent (e + U+0301) folds like the composed one.
+        assert_eq!(fold("Me\u{301}tric"), "metric");
+    }
+
+    #[test]
+    fn ranks_title_before_keywords_before_subtitle() {
+        let q = fold("sleep");
+        let title = item("p", Some("a"), "Sleep", "", &[]);
+        let sub = item("p", Some("b"), "Other", "Sleep timer", &[]);
+        let kw = item("p", Some("c"), "Other", "", &["sleep"]);
+        let none = item("p", Some("d"), "Other", "Nothing", &["else"]);
+        let (t, s, k) = (rank(&title, &q), rank(&sub, &q), rank(&kw, &q));
+        assert!(t.unwrap() < k.unwrap() && k.unwrap() < s.unwrap());
+        assert_eq!(rank(&none, &q), None);
+    }
+
+    #[test]
+    fn ranks_exact_then_prefix_then_word_start_then_substring() {
+        let q = fold("mute");
+        let ranks: Vec<_> = ["Mute", "Mute Microphone", "Global Mute", "Unmuted"]
+            .iter()
+            .map(|t| rank(&item("p", None, t, "", &[]), &q).unwrap())
+            .collect();
+        assert!(ranks.windows(2).all(|w| w[0] < w[1]), "{ranks:?}");
+    }
+
+    #[test]
+    fn matches_case_and_accent_insensitively() {
+        let it = item("p", None, "Mikrofonu Sessize Al", "Kısayol", &["gürültü"]);
+        assert!(rank(&it, &fold("SESSİZ")).is_some());
+        assert!(rank(&it, &fold("kisayol")).is_some());
+        assert!(rank(&it, &fold("GURULTU")).is_some());
+    }
+
+    #[test]
+    fn multi_word_queries_match_words_anywhere_but_rank_last() {
+        let it = item("p", None, "Global shortcut", "Mute Microphone", &[]);
+        let contiguous = rank(&it, &fold("global short")).unwrap();
+        let scattered = rank(&it, &fold("mic short")).unwrap();
+        assert!(contiguous < scattered);
+        assert_eq!(rank(&it, &fold("mic volume")), None);
+    }
+
+    #[test]
+    fn groups_rows_under_their_page_in_order_of_best_match() {
+        let items = vec![
+            item("hub", None, "Features", "", &[]),
+            item("keep_awake", None, "Keep Awake", "", &[]),
+            item(
+                "keep_awake",
+                Some("ka-sleep"),
+                "Prevent Suspend",
+                "",
+                &["sleep"],
+            ),
+            item("mixer", None, "Volume Mixer", "", &[]),
+            item("mixer", Some("mx-sleep"), "Sleep Volume", "", &[]),
+            item("hub", Some("feature:sleep_timer"), "Sleep Timer", "", &[]),
+        ];
+        let results = search(&items, "sleep");
+        // Title prefix matches (mixer row, hub feature) beat the keyword one.
+        assert_eq!(
+            results.groups,
+            vec![
+                Group {
+                    page: 3,
+                    children: vec![4]
+                },
+                Group {
+                    page: 0,
+                    children: vec![5]
+                },
+                Group {
+                    page: 1,
+                    children: vec![2]
+                },
+            ]
+        );
+        assert_eq!(results.best, Some(4));
+    }
+
+    #[test]
+    fn a_matching_page_shows_without_rows_and_can_be_best() {
+        let items = vec![
+            item("mixer", None, "Volume Mixer", "", &[]),
+            item("mixer", Some("mx-x"), "Hide inactive apps", "", &[]),
+        ];
+        let results = search(&items, "  MIXER ");
+        assert_eq!(
+            results.groups,
+            vec![Group {
+                page: 0,
+                children: vec![]
+            }]
+        );
+        assert_eq!(results.best, Some(0));
+    }
+
+    #[test]
+    fn duplicate_titles_in_a_group_show_once() {
+        let items = vec![
+            item("mixer", None, "Volume Mixer", "", &[]),
+            item("mixer", Some("a"), "Output", "", &[]),
+            item("mixer", Some("b"), "output", "", &[]),
+        ];
+        assert_eq!(search(&items, "out").groups[0].children, vec![1]);
+    }
+
+    #[test]
+    fn blank_or_unmatched_queries_find_nothing() {
+        let items = vec![item("general", None, "General", "", &[])];
+        assert_eq!(search(&items, "   "), Results::default());
+        assert_eq!(search(&items, "zzz"), Results::default());
+    }
+
+    fn page_source(page: &str) -> &'static str {
+        match page {
+            "hub" => include_str!("hub.rs"),
+            "general" => include_str!("general.rs"),
+            "keep_awake" => include_str!("keep_awake.rs"),
+            "sound_output_switcher" => include_str!("output_switcher.rs"),
+            "audio_priority" => include_str!("audio_priority.rs"),
+            "mic_mute" => include_str!("mic_mute.rs"),
+            "mixer" => include_str!("mixer.rs"),
+            other => panic!("no source registered for page {other}"),
+        }
+    }
+
+    /// The literals a source passes to `gettext(…)`, whitespace allowed.
+    fn gettext_literals(source: &str) -> HashSet<String> {
+        // Spelled apart so po/check-extraction.sh does not take it for a msgid.
+        const CALL: &str = concat!("gettext", "(");
+        source
+            .split(CALL)
+            .skip(1)
+            .filter_map(|rest| {
+                let rest = rest.trim_start().strip_prefix('"')?;
+                Some(rest[..rest.find('"')?].to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_entry_names_a_real_page_and_a_unique_row() {
+        let mut rows = HashSet::new();
+        for entry in ENTRIES {
+            assert!(
+                matches!(entry.page, "hub" | "general") || crate::client::has_page(entry.page),
+                "unknown page {}",
+                entry.page
+            );
+            assert!(rows.insert(entry.row), "duplicate row id {}", entry.row);
+            assert!(
+                !entry.row.is_empty()
+                    && entry
+                        .row
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                "row id {} is not kebab-case",
+                entry.row
+            );
+            assert!(!entry.title.is_empty());
+        }
+    }
+
+    #[test]
+    fn every_entry_matches_its_page_source() {
+        for entry in ENTRIES {
+            let source = page_source(entry.page);
+            let named = [".name(", "set_widget_name("]
+                .iter()
+                .any(|call| source.contains(&format!("{call}\"{}\")", entry.row)));
+            assert!(
+                named,
+                "{} does not name a widget {} with .name(\"…\") or set_widget_name(\"…\")",
+                entry.page, entry.row
+            );
+            let texts = gettext_literals(source);
+            for msgid in [entry.title, entry.subtitle] {
+                assert!(
+                    msgid.is_empty() || texts.contains(msgid),
+                    "{}: {msgid:?} is not a msgid of the page",
+                    entry.row
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_feature_page_has_entries() {
+        for page in ["general", "hub"].into_iter().chain(
+            ubikit_core::catalog::CATALOG
+                .iter()
+                .map(|e| e.id)
+                .filter(|id| crate::client::has_page(id)),
+        ) {
+            assert!(
+                ENTRIES.iter().any(|e| e.page == page),
+                "page {page} has no search entries"
+            );
+        }
+    }
+
+    fn catalog(installed: &[&str]) -> Catalog {
+        let mut v = Runtime::new(MemoryBackend::with_defaults(), Vec::new())
+            .catalog_json(&|s: &str| s.to_string());
+        for f in v["features"].as_array_mut().unwrap() {
+            if installed.contains(&f["id"].as_str().unwrap()) {
+                f["installed"] = true.into();
+                f["implemented"] = true.into();
+            }
+        }
+        Catalog::parse(&v.to_string()).unwrap()
+    }
+
+    #[test]
+    fn items_cover_pages_hub_features_and_rows_of_shown_pages() {
+        let catalog = catalog(&["keep_awake"]);
+        let items = items(Some(&catalog));
+        let pages: Vec<_> = items
+            .iter()
+            .filter(|i| i.row.is_none())
+            .map(|i| i.page.as_str())
+            .collect();
+        assert_eq!(pages, ["hub", "general", "keep_awake"]);
+        // An installed feature with a page is found as that page...
+        assert!(!items
+            .iter()
+            .any(|i| i.row.as_deref() == Some("feature:keep_awake")));
+        // ...the others as their row on the hub.
+        let mixer = items
+            .iter()
+            .find(|i| i.row.as_deref() == Some("feature:mixer"))
+            .unwrap();
+        assert_eq!(mixer.page, "hub");
+        assert_eq!(mixer.title, "Volume Mixer");
+        assert!(!mixer.subtitle.is_empty());
+        // Rows of pages that are not in the sidebar are left out.
+        assert!(items
+            .iter()
+            .any(|i| i.page == "keep_awake" && i.row.is_some()));
+        assert!(!items.iter().any(|i| i.page == "mixer"));
+        // Without a catalog: only the always-present pages and their rows.
+        assert!(super::items(None)
+            .iter()
+            .all(|i| i.page == "hub" || i.page == "general"));
+    }
+
+    #[test]
+    fn up_and_down_wrap_page_keys_stop_at_the_ends() {
+        assert_eq!(moved(3, Some(0), Move::Step(1)), Some(1));
+        assert_eq!(moved(3, Some(2), Move::Step(1)), Some(0));
+        assert_eq!(moved(3, Some(0), Move::Step(-1)), Some(2));
+        assert_eq!(moved(3, None, Move::Step(1)), Some(0));
+        assert_eq!(moved(3, None, Move::Step(-1)), Some(2));
+        assert_eq!(moved(10, Some(2), Move::Page(5)), Some(7));
+        assert_eq!(moved(10, Some(7), Move::Page(5)), Some(9));
+        assert_eq!(moved(10, Some(3), Move::Page(-5)), Some(0));
+        assert_eq!(moved(10, None, Move::Page(-5)), Some(9));
+        assert_eq!(moved(0, Some(0), Move::Step(1)), None);
+    }
+
+    #[test]
+    fn rebuilt_results_keep_the_selection_or_take_the_best() {
+        let targets = ["a", "b", "c"];
+        assert_eq!(reselect(&targets, Some(&"c"), Some(&"a"), true), Some(2));
+        assert_eq!(reselect(&targets, Some(&"c"), Some(&"a"), false), Some(0));
+        // The selected one is gone: the best match again.
+        assert_eq!(reselect(&targets, Some(&"x"), Some(&"b"), true), Some(1));
+        assert_eq!(reselect(&targets, None, Some(&"b"), true), Some(1));
+        assert_eq!(reselect::<&str>(&[], Some(&"a"), Some(&"a"), true), None);
+    }
+
+    #[test]
+    fn keywords_split_on_commas() {
+        let entry = SearchEntry {
+            page: "general",
+            row: "x",
+            title: "T",
+            subtitle: "",
+            keywords: "backup, restore ,, json",
+        };
+        assert_eq!(entry_item(&entry).keywords, ["backup", "restore", "json"]);
+    }
+}
