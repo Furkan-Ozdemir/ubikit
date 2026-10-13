@@ -24,6 +24,14 @@ pub fn drop_index(from: usize, to: usize, after: bool) -> usize {
     }
 }
 
+/// Final index for dragging device `dragged` onto the row at `to`; `None`
+/// when the device is not in this list or would not move.
+pub fn drop_move(ids: &[String], dragged: &str, to: usize, after: bool) -> Option<usize> {
+    let from = ids.iter().position(|i| i == dragged)?;
+    let index = drop_index(from, to, after);
+    (index != from).then_some(index)
+}
+
 pub struct DeviceList {
     list: gtk::ListBox,
     on_move: Rc<dyn Fn(String, usize)>,
@@ -104,29 +112,31 @@ impl DeviceList {
     }
 
     fn add_drag_and_drop(&self, row: &adw::ActionRow, index: usize, ids: &Rc<Vec<String>>) {
+        // The payload is the device id, so a drop from another list (whose
+        // ids are not here) is refused instead of moving the wrong device.
         let source = gtk::DragSource::builder()
             .actions(gtk::gdk::DragAction::MOVE)
             .build();
+        let dragged = ids[index].clone();
         source.connect_prepare(move |_, _, _| {
-            Some(gtk::gdk::ContentProvider::for_value(
-                &(index as u32).to_value(),
-            ))
+            Some(gtk::gdk::ContentProvider::for_value(&dragged.to_value()))
         });
         row.add_controller(source);
 
-        let target = gtk::DropTarget::new(u32::static_type(), gtk::gdk::DragAction::MOVE);
+        let target = gtk::DropTarget::new(String::static_type(), gtk::gdk::DragAction::MOVE);
         let (on_move, ids, weak_row) = (self.on_move.clone(), ids.clone(), row.downgrade());
         target.connect_drop(move |_, value, _, y| {
-            let (Ok(from), Some(row)) = (value.get::<u32>(), weak_row.upgrade()) else {
-                return false;
-            };
-            let from = from as usize;
-            let Some(id) = ids.get(from) else {
+            let (Ok(dragged), Some(row)) = (value.get::<String>(), weak_row.upgrade()) else {
                 return false;
             };
             let after = y > f64::from(row.height()) / 2.0;
-            on_move(id.clone(), drop_index(from, index, after));
-            true
+            match drop_move(&ids, &dragged, index, after) {
+                Some(to) => {
+                    on_move(dragged, to);
+                    true
+                }
+                None => false,
+            }
         });
         row.add_controller(target);
     }
@@ -143,5 +153,15 @@ mod tests {
         assert_eq!(drop_index(3, 0, false), 0);
         assert_eq!(drop_index(3, 0, true), 1);
         assert_eq!(drop_index(1, 1, true), 1);
+    }
+
+    #[test]
+    fn drops_move_only_known_devices_to_a_new_place() {
+        let ids: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        assert_eq!(drop_move(&ids, "a", 2, true), Some(2));
+        assert_eq!(drop_move(&ids, "c", 0, false), Some(0));
+        assert_eq!(drop_move(&ids, "b", 1, true), None, "onto itself");
+        assert_eq!(drop_move(&ids, "a", 1, false), None, "no change");
+        assert_eq!(drop_move(&ids, "x", 0, false), None, "from another list");
     }
 }

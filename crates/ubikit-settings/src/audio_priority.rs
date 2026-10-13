@@ -52,7 +52,7 @@ impl Side {
         settings.bind(enabled_key, &switch, "active").build();
         group.add(&switch);
 
-        let (move_proxy, move_toast) = (proxy.clone(), toast.clone());
+        let (move_proxy, move_toast) = (proxy.clone(), toast.downgrade());
         let list = DeviceList::new(Rc::new(move |id, index| {
             live::send(
                 &move_proxy,
@@ -115,7 +115,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     let top = adw::PreferencesGroup::builder()
         .title(gettext("Audio Device Priority"))
         .description(gettext(
-            "Devices are chosen in priority order. A device with a higher priority becomes active when it connects. When the active device disconnects, the next available device takes over.",
+            "Devices are chosen in priority order. A higher-priority device takes over when it connects. When the active device disconnects, the next available one takes over.",
         ))
         .build();
     top.add(&enabled);
@@ -129,7 +129,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             kind: "output",
             enabled_key: PRIORITY_OUTPUT_ENABLED,
             title: gettext("Output priority"),
-            switch_title: gettext("Automatically switch to the highest-priority output"),
+            switch_title: gettext("Switch to the highest-priority output automatically"),
             empty: gettext("No outputs found"),
         },
     );
@@ -141,7 +141,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             kind: "input",
             enabled_key: PRIORITY_INPUT_ENABLED,
             title: gettext("Microphone priority"),
-            switch_title: gettext("Automatically switch to the highest-priority microphone"),
+            switch_title: gettext("Switch to the highest-priority microphone automatically"),
             empty: gettext("No microphones found"),
         },
     );
@@ -150,7 +150,8 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     outputs.group.set_visible(false);
     inputs.group.set_visible(false);
 
-    let (banner, toast, retry_proxy) = (shell.banner.clone(), shell.root.clone(), proxy.clone());
+    let (banner, toast, retry_proxy) =
+        (shell.banner.clone(), shell.root.downgrade(), proxy.clone());
     let owner: gtk::Widget = shell.root.clone().upcast();
     live::watch(proxy, ID, &owner, move |state| {
         let (retry_proxy, retry_toast) = (retry_proxy.clone(), toast.clone());

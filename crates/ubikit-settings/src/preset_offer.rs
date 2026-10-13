@@ -140,7 +140,9 @@ fn mark_offered(settings: &gio::Settings, ids: &[String]) {
         }
     }
     let refs: Vec<&str> = offered.iter().map(String::as_str).collect();
-    let _ = settings.set_strv(KEY_PRESET_OFFERED, refs.as_slice());
+    if let Err(e) = settings.set_strv(KEY_PRESET_OFFERED, refs.as_slice()) {
+        eprintln!("ubikit-settings: cannot save {KEY_PRESET_OFFERED}: {e}");
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Output Switcher settings: the cycle shortcut and which outputs it visits.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -36,7 +37,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .bind(SWITCHER_SHORTCUT_ENABLED, &shortcut_on, "active")
         .build();
     // Turning it on also asks the service to seed an empty selection.
-    let (toggle_proxy, toggle_toast) = (proxy.clone(), shell.root.clone());
+    let (toggle_proxy, toggle_toast) = (proxy.clone(), shell.root.downgrade());
     shortcut_on.connect_active_notify(move |row| {
         live::send(
             &toggle_proxy,
@@ -47,11 +48,13 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         );
     });
     top.add(&shortcut_on);
-    top.add(&shortcut_row(
-        &settings,
-        SWITCHER_SHORTCUT,
-        &gettext("Shortcut"),
-    ));
+    let shortcut = shortcut_row(&settings, SWITCHER_SHORTCUT, &gettext("Shortcut"));
+    // The shortcut and the outputs it cycles only matter while it is on.
+    shortcut_on
+        .bind_property("active", &shortcut, "visible")
+        .sync_create()
+        .build();
+    top.add(&shortcut);
 
     let alerts = adw::PreferencesGroup::new();
     let shortcut_alert = alert_row();
@@ -72,26 +75,42 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     shell.page.add(&alerts);
     shell.page.add(&outputs);
 
+    // Whether the cycle list shows: the feature runs and the shortcut is on.
+    let running = Rc::new(Cell::new(false));
+    let live_now: Rc<Cell<bool>> = Rc::default();
+    let show_outputs = {
+        let (outputs, shortcut_on, running) =
+            (outputs.clone(), shortcut_on.clone(), running.clone());
+        Rc::new(move || outputs.set_visible(running.get() && shortcut_on.is_active()))
+    };
+    {
+        let show_outputs = show_outputs.clone();
+        shortcut_on.connect_active_notify(move |_| show_outputs());
+    }
+
     let rows: RefCell<Vec<adw::ActionRow>> = RefCell::new(Vec::new());
     let last_devices: RefCell<Value> = RefCell::new(Value::Null);
-    let (banner, toast, retry_proxy) = (shell.banner.clone(), shell.root.clone(), proxy.clone());
+    let (banner, toast, retry_proxy) =
+        (shell.banner.clone(), shell.root.downgrade(), proxy.clone());
     let owner: gtk::Widget = shell.root.clone().upcast();
     let device_proxy = proxy.clone();
-    let device_toast = shell.root.clone();
+    let device_toast = shell.root.downgrade();
+    let device_live = live_now.clone();
     live::watch(proxy, ID, &owner, move |state| {
         let (retry_proxy, retry_toast) = (retry_proxy.clone(), toast.clone());
         live::show_status(&banner, &state, move || {
             live::send(&retry_proxy, ID, &retry_toast, "retry", json!({}));
         });
-        let live_now = is_live(&state);
-        let running = state["status"] == "running";
+        let is_live_now = is_live(&state);
+        live_now.set(is_live_now);
+        running.set(state["status"] == "running");
 
         set_alert(&shortcut_alert, state["shortcut_error"].as_str());
         set_alert(&cycle_alert, state["error"].as_str());
         alerts.set_visible(shortcut_alert.is_visible() || cycle_alert.is_visible());
 
-        outputs.set_visible(running);
-        outputs.set_sensitive(live_now);
+        show_outputs();
+        outputs.set_sensitive(is_live_now);
         let devices = state["devices"].clone();
         if *last_devices.borrow() != devices {
             for row in rows.borrow_mut().drain(..) {
@@ -107,7 +126,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
                 rows.borrow_mut().push(row);
             }
             for device in &list {
-                let row = device_row(device, &device_proxy, &device_toast);
+                let row = device_row(device, &device_proxy, &device_toast, &device_live);
                 outputs.add(&row);
                 rows.borrow_mut().push(row);
             }
@@ -136,7 +155,8 @@ fn set_alert(row: &adw::ActionRow, text: Option<&str>) {
 fn device_row(
     device: &Value,
     proxy: &UbikitProxy<'static>,
-    toast: &adw::ToastOverlay,
+    toast: &glib::WeakRef<adw::ToastOverlay>,
+    live_now: &Rc<Cell<bool>>,
 ) -> adw::ActionRow {
     let name = device["name"].as_str().unwrap_or_default();
     let title = if device["current"] == true {
@@ -155,8 +175,12 @@ fn device_row(
         .build();
     row.add_prefix(&check);
     let id = device["id"].as_str().unwrap_or_default().to_string();
-    let (proxy, toast) = (proxy.clone(), toast.clone());
+    let (proxy, toast, live_now) = (proxy.clone(), toast.clone(), live_now.clone());
     check.connect_toggled(move |check| {
+        // Not while the service is away: that would only raise error toasts.
+        if !live_now.get() {
+            return;
+        }
         live::send(
             &proxy,
             ID,

@@ -50,7 +50,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     let control_group = adw::PreferencesGroup::new();
     control_group.add(&control);
     shell.page.add(&control_group);
-    let (toggle_proxy, toggle_toast) = (proxy.clone(), shell.root.clone());
+    let (toggle_proxy, toggle_toast) = (proxy.clone(), shell.root.downgrade());
     button.connect_clicked(move |_| {
         live::send(&toggle_proxy, ID, &toggle_toast, "toggle", json!({}));
     });
@@ -82,7 +82,8 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     alerts.add(&shortcut_alert);
     shell.page.add(&alerts);
 
-    let (banner, toast, retry_proxy) = (shell.banner.clone(), shell.root.clone(), proxy.clone());
+    let (banner, toast, retry_proxy) =
+        (shell.banner.clone(), shell.root.downgrade(), proxy.clone());
     let owner: gtk::Widget = shell.root.clone().upcast();
     live::watch(proxy, ID, &owner, move |state| {
         let (retry_proxy, retry_toast) = (retry_proxy.clone(), toast.clone());

@@ -5,9 +5,10 @@
 use std::cell::RefCell;
 
 use adw::prelude::*;
+use futures_util::future::abortable;
 use futures_util::StreamExt;
 use gettextrs::gettext;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::client::{error_text, UbikitProxy};
 
@@ -17,41 +18,84 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
+/// What a watcher reacts to.
+enum Event {
+    State(String),
+    /// The daemon's bus name changed hands; `true` when someone owns it.
+    Owner(bool),
+}
+
+fn error_state(message: &str) -> Value {
+    json!({"status": "error", "message": message})
+}
+
 /// Calls `on_state` with the feature's state now and on every change, until
-/// `owner` is gone.
+/// `owner` is destroyed. If the service cannot be reached the callback gets
+/// an `error` state; when the daemon restarts the state is fetched again.
 pub fn watch(
     proxy: UbikitProxy<'static>,
     feature: &'static str,
     owner: &gtk::Widget,
     on_state: impl Fn(Value) + 'static,
 ) {
-    let owner = owner.downgrade();
+    let (task, handle) = abortable(follow(proxy, feature, owner.downgrade(), on_state));
+    // The page owns nothing of this task; dropping the page ends it.
+    owner.connect_destroy(move |_| handle.abort());
     glib::spawn_future_local(async move {
-        // Subscribe first so a change between the two calls is not lost.
-        let Ok(mut changes) = proxy.receive_feature_state_changed().await else {
-            return;
-        };
-        if let Ok(text) = proxy.get_state(feature).await {
-            if owner.upgrade().is_none() {
-                return;
-            }
+        let _ = task.await;
+    });
+}
+
+async fn fetch(proxy: &UbikitProxy<'_>, feature: &str, on_state: &impl Fn(Value)) {
+    match proxy.get_state(feature).await {
+        Ok(text) => {
             if let Ok(state) = serde_json::from_str(&text) {
                 on_state(state);
             }
         }
-        while let Some(signal) = changes.next().await {
-            if owner.upgrade().is_none() {
-                break;
+        Err(e) => on_state(error_state(&error_text(&e))),
+    }
+}
+
+async fn follow(
+    proxy: UbikitProxy<'static>,
+    feature: &'static str,
+    owner: glib::WeakRef<gtk::Widget>,
+    on_state: impl Fn(Value),
+) {
+    // Subscribe first so a change between the two calls is not lost.
+    let changes = match proxy.receive_feature_state_changed().await {
+        Ok(changes) => changes,
+        Err(e) => return on_state(error_state(&error_text(&e))),
+    };
+    let owners = match proxy.inner().receive_owner_changed().await {
+        Ok(owners) => owners,
+        Err(e) => return on_state(error_state(&error_text(&e))),
+    };
+    fetch(&proxy, feature, &on_state).await;
+    let changes = changes.filter_map(move |signal| async move {
+        let args = signal.args().ok()?;
+        (args.feature() == feature).then(|| Event::State(args.state().to_string()))
+    });
+    let owners = owners.map(|name| Event::Owner(name.is_some()));
+    let events = futures_util::stream::select(changes.boxed_local(), owners.boxed_local());
+    futures_util::pin_mut!(events);
+    while let Some(event) = events.next().await {
+        if owner.upgrade().is_none() {
+            break;
+        }
+        match event {
+            Event::State(text) => {
+                if let Ok(state) = serde_json::from_str(&text) {
+                    on_state(state);
+                }
             }
-            let Ok(args) = signal.args() else { continue };
-            if args.feature() != feature {
-                continue;
-            }
-            if let Ok(state) = serde_json::from_str(args.state()) {
-                on_state(state);
+            Event::Owner(true) => fetch(&proxy, feature, &on_state).await,
+            Event::Owner(false) => {
+                on_state(error_state(&gettext("Ubikit Service Unavailable")));
             }
         }
-    });
+    }
 }
 
 pub async fn invoke(
@@ -68,17 +112,22 @@ pub async fn invoke(
 }
 
 /// Fire-and-forget `Invoke`; a failure becomes a toast.
+///
+/// `toast` is weak: handlers owned by the page's widgets hold it, and a
+/// strong reference would keep the page alive forever.
 pub fn send(
     proxy: &UbikitProxy<'static>,
     feature: &'static str,
-    toast: &adw::ToastOverlay,
+    toast: &glib::WeakRef<adw::ToastOverlay>,
     action: &'static str,
     args: Value,
 ) {
     let (proxy, toast) = (proxy.clone(), toast.clone());
     glib::spawn_future_local(async move {
         if let Err(e) = invoke(&proxy, feature, action, args).await {
-            self::toast(&toast, &e);
+            if let Some(overlay) = toast.upgrade() {
+                self::toast(&overlay, &e);
+            }
         }
     });
 }

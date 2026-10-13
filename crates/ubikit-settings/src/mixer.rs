@@ -226,9 +226,7 @@ struct Ctx {
 
 impl Ctx {
     fn send(&self, action: &'static str, args: Value) {
-        if let Some(toast) = self.toast.upgrade() {
-            live::send(&self.proxy, ID, &toast, action, args);
-        }
+        live::send(&self.proxy, ID, &self.toast, action, args);
     }
 }
 
@@ -975,5 +973,19 @@ mod tests {
         c["apps"][0]["pinned"] = json!(true);
         assert_eq!(app_rows_key(&a), app_rows_key(&b));
         assert_ne!(app_rows_key(&a), app_rows_key(&c));
+    }
+
+    /// The only test that touches GTK: it must be the one that initializes it
+    /// (on its own thread), and it is skipped without a display.
+    #[test]
+    fn level_widgets_are_freed_together() {
+        if gtk::init().is_err() {
+            return;
+        }
+        let level = Level::new(1.0, Rc::new(|_| {}));
+        let (scale, label) = (level.scale.downgrade(), level.label.downgrade());
+        drop(level);
+        assert!(scale.upgrade().is_none(), "the scale leaked");
+        assert!(label.upgrade().is_none(), "the label leaked");
     }
 }
