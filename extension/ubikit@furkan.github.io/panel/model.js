@@ -91,3 +91,14 @@ export function micRowModel(state) {
 export function shouldReport(last, text, now) {
     return !last || last.text !== text || now - last.time >= 5000;
 }
+
+/**
+ * Shows an OSD on every monitor through whichever API the running Shell has:
+ * GNOME 46 `show(monitor, icon, label)` (-1 = all), newer Shells `showAll(icon, label)`.
+ */
+export function showOnAllMonitors(manager, icon, label) {
+    if (typeof manager.showAll === 'function')
+        manager.showAll(icon, label);
+    else
+        manager.show(-1, icon, label);
+}

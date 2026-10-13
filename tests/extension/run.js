@@ -2,7 +2,8 @@
 // Unit tests for the panel view model. Run: gjs -m tests/extension/run.js
 import System from 'system';
 
-import {buildPanelModel, formatAccelerator, formatUntil, micRowModel, shouldReport, TABS, wantedKeybindings}
+import {buildPanelModel, formatAccelerator, formatUntil, micRowModel, shouldReport, showOnAllMonitors, TABS,
+    wantedKeybindings}
     from '../../extension/ubikit@furkan.github.io/panel/model.js';
 import {appListSummary, appRow, inputPicker, isBoost, mixerModel, mixerSections, outputPicker, parsePercent,
     percentOf, showReset, structureKey} from '../../extension/ubikit@furkan.github.io/panel/mixer-model.js';
@@ -256,6 +257,13 @@ test('errors repeat only after 5 s', () => {
     eq(shouldReport({text: 'a', time: 0}, 'a', 4999), false);
     eq(shouldReport({text: 'a', time: 0}, 'a', 5000), true);
     eq(shouldReport({text: 'a', time: 0}, 'b', 1), true);
+});
+
+test('OSD uses showAll on newer Shells and show(-1, ...) on GNOME 46', () => {
+    const calls = [];
+    showOnAllMonitors({showAll: (...a) => calls.push(['showAll', ...a])}, 'icon', 'label');
+    showOnAllMonitors({show: (...a) => calls.push(['show', ...a])}, 'icon', 'label');
+    eq(calls, [['showAll', 'icon', 'label'], ['show', -1, 'icon', 'label']]);
 });
 
 if (failures > 0)

@@ -8,11 +8,10 @@ import Shell from 'gi://Shell';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {wantedKeybindings} from './panel/model.js';
+import {showOnAllMonitors, wantedKeybindings} from './panel/model.js';
 
-/** GNOME 46: show(monitorIndex, icon, label, level, maxLevel); -1 = every monitor. */
 export function showOsd(iconName, label) {
-    Main.osdWindowManager.show(-1, Gio.ThemedIcon.new(iconName), label);
+    showOnAllMonitors(Main.osdWindowManager, Gio.ThemedIcon.new(iconName), label);
 }
 
 export function showMicOutcome(outcome) {
