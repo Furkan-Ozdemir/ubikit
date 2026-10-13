@@ -6,7 +6,6 @@ pub mod hub;
 pub mod pulse;
 #[cfg(test)]
 mod smoke;
-pub mod testing;
 
 use async_trait::async_trait;
 use gettextrs::gettext;

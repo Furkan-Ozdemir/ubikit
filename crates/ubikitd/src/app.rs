@@ -95,8 +95,8 @@ async fn serve() -> anyhow::Result<()> {
     if fake.is_some() {
         conn.object_server()
             .at(
-                crate::audio::testing::PATH,
-                crate::audio::testing::Testing::new(tx.clone()),
+                crate::testing::PATH,
+                crate::testing::Testing::new(tx.clone()),
             )
             .await?;
     }

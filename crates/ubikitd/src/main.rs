@@ -9,6 +9,10 @@ mod gio_backend;
 mod i18n;
 mod launcher;
 mod logging;
+// Task 13 wires the monitor features up.
+#[allow(dead_code)]
+mod metrics;
+mod testing;
 
 use std::cell::Cell;
 use std::process::ExitCode;
