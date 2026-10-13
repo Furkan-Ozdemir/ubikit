@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 16:19+0300\n"
+"POT-Creation-Date: 2026-10-13 16:33+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1146,6 +1146,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/window.rs:102
 #: crates/ubikit-settings/src/window.rs:170
+#: crates/ubikit-settings/src/search.rs:469
 msgid "Features"
 msgstr ""
 
@@ -1752,6 +1753,142 @@ msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:373
 msgid "ceiling, axis"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:378
+msgid "Readings"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:385
+msgid "Update Interval"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:387
+msgid "refresh, frequency, seconds"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:392
+msgid "Temperatures"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:394
+msgid "celsius, fahrenheit"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:399
+msgid "Network Speed Unit"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:401
+msgid "bits, bytes, Mbps"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:406
+msgid "Measure Memory As"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:408
+msgid "RAM, used, app"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:413
+msgid "Alerts"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:414
+msgid ""
+"Ubikit checks these while the feature runs and sends a GNOME notification. "
+"The same alert repeats only after the time below."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:415
+msgid "notification, warning"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:420
+msgid "High CPU"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:422
+#: crates/ubikit-settings/src/search.rs:429
+#: crates/ubikit-settings/src/search.rs:436
+#: crates/ubikit-settings/src/search.rs:443
+#: crates/ubikit-settings/src/search.rs:450
+#: crates/ubikit-settings/src/search.rs:457
+msgid "alert"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:427
+msgid "High CPU Temperature"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:434
+msgid "Critical Memory Pressure"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:441
+msgid "Low Disk Space"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:448
+msgid "Low Battery"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:455
+msgid "High Battery Temperature"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:462
+msgid "Repeat the Same Alert After"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:464
+msgid "cooldown"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:471
+msgid "enable, access, permission"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:476
+msgid "Speed Test"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:477
+msgid ""
+"The speed test connects to speed.cloudflare.com only when you start it. "
+"Cloudflare sees your IP address; Ubikit sends nothing else and keeps no "
+"results."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:478
+msgid "cloudflare, privacy"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:483
+msgid "Excluded Drives"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:484
+msgid "Drives on this list are never ejected by Eject All."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:485
+msgid "eject, disk"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:490
+msgid "Administrator Helper"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:491
+msgid ""
+"Some readings need administrator permission. Ubikit reads them only after "
+"you allow it, through a read-only helper."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:492
+msgid "root, polkit, pkexec, permission"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:30

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 16:15+0300\n"
+"POT-Creation-Date: 2026-10-13 16:29+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -1195,6 +1195,7 @@ msgstr "Yakında · Aşama {}"
 
 #: crates/ubikit-settings/src/window.rs:102
 #: crates/ubikit-settings/src/window.rs:170
+#: crates/ubikit-settings/src/search.rs:469
 msgid "Features"
 msgstr "Özellikler"
 
@@ -1354,8 +1355,8 @@ msgstr "Otomatik olarak en yüksek öncelikli mikrofona geç"
 msgid "No microphones found"
 msgstr "Mikrofon bulunamadı"
 
-#: crates/ubikit-settings/src/device_list.rs:131
 #
+#: crates/ubikit-settings/src/device_list.rs:131
 msgid "Hidden"
 msgstr "Gizli"
 
@@ -1693,20 +1694,22 @@ msgstr "Üst Barda"
 msgid "Choose what appears next to the Ubikit icon."
 msgstr "Ubikit simgesinin yanında görünecekleri seçin."
 
-#: crates/ubikit-settings/src/search.rs:240
 #
+#: crates/ubikit-settings/src/search.rs:240
 msgid "readouts, indicator, panel"
 msgstr "ölçümler, gösterge, üst bar"
 
-#: crates/ubikit-settings/src/search.rs:245
 #
+#: crates/ubikit-settings/src/search.rs:245
 msgid "Usage Display"
 msgstr "Kullanım Gösterimi"
 
 #: crates/ubikit-settings/src/search.rs:246
 msgid ""
 "Bars apply to CPU, GPU, memory and disk usage. Other readings stay numeric."
-msgstr "Çubuklar CPU, GPU, bellek ve disk kullanımına uygulanır. Diğer okumalar sayısal kalır."
+msgstr ""
+"Çubuklar CPU, GPU, bellek ve disk kullanımına uygulanır. Diğer okumalar "
+"sayısal kalır."
 
 #: crates/ubikit-settings/src/search.rs:247
 msgid "bars, values, style"
@@ -1720,8 +1723,8 @@ msgstr "Çubuk Renkleri ve Sınırları"
 msgid "color, threshold"
 msgstr "renk, eşik"
 
-#: crates/ubikit-settings/src/search.rs:259
 #
+#: crates/ubikit-settings/src/search.rs:259
 msgid "Combine Usage and Temperature"
 msgstr "Kullanım ve Sıcaklığı Birleştir"
 
@@ -1761,8 +1764,8 @@ msgstr "Bölümleri sürükleyerek sıralayın, gözle gösterin veya gizleyin."
 msgid "sections, blocks, order, hide"
 msgstr "bölümler, bloklar, sıra, gizle"
 
-#: crates/ubikit-settings/src/search.rs:294
 #
+#: crates/ubikit-settings/src/search.rs:294
 msgid "Memory pressure dot"
 msgstr "Bellek basıncı noktası"
 
@@ -1774,13 +1777,13 @@ msgstr "RAM"
 msgid "Show upload first"
 msgstr "Yüklemeyi üstte göster"
 
-#: crates/ubikit-settings/src/search.rs:303
 #
+#: crates/ubikit-settings/src/search.rs:303
 msgid "network"
 msgstr "ağ"
 
-#: crates/ubikit-settings/src/search.rs:308
 #
+#: crates/ubikit-settings/src/search.rs:308
 msgid "Disk display"
 msgstr "Disk gösterimi"
 
@@ -1806,13 +1809,13 @@ msgstr "geçmiş, grafik"
 msgid "graph"
 msgstr "grafik"
 
-#: crates/ubikit-settings/src/search.rs:350
 #
+#: crates/ubikit-settings/src/search.rs:350
 msgid "Disk activity"
 msgstr "Disk etkinliği"
 
-#: crates/ubikit-settings/src/search.rs:357
 #
+#: crates/ubikit-settings/src/search.rs:357
 msgid "System power"
 msgstr "Sistem gücü"
 
@@ -1823,6 +1826,152 @@ msgstr "Grafik Ölçeğini Göster"
 #: crates/ubikit-settings/src/search.rs:373
 msgid "ceiling, axis"
 msgstr "tavan, eksen"
+
+#: crates/ubikit-settings/src/search.rs:378
+msgid "Readings"
+msgstr "Ölçümler"
+
+#: crates/ubikit-settings/src/search.rs:385
+msgid "Update Interval"
+msgstr "Güncelleme Sıklığı"
+
+#: crates/ubikit-settings/src/search.rs:387
+msgid "refresh, frequency, seconds"
+msgstr "yenileme, sıklık, saniye"
+
+#: crates/ubikit-settings/src/search.rs:392
+#
+msgid "Temperatures"
+msgstr "Sıcaklıklar"
+
+#: crates/ubikit-settings/src/search.rs:394
+msgid "celsius, fahrenheit"
+msgstr "santigrat, fahrenhayt"
+
+#: crates/ubikit-settings/src/search.rs:399
+#
+msgid "Network Speed Unit"
+msgstr "Ağ Hızı Birimi"
+
+#: crates/ubikit-settings/src/search.rs:401
+msgid "bits, bytes, Mbps"
+msgstr "bit, bayt, Mbps"
+
+#: crates/ubikit-settings/src/search.rs:406
+msgid "Measure Memory As"
+msgstr "Belleği Şöyle Ölç"
+
+#: crates/ubikit-settings/src/search.rs:408
+msgid "RAM, used, app"
+msgstr "RAM, kullanılan, uygulama"
+
+#: crates/ubikit-settings/src/search.rs:413
+msgid "Alerts"
+msgstr "Uyarılar"
+
+#: crates/ubikit-settings/src/search.rs:414
+msgid ""
+"Ubikit checks these while the feature runs and sends a GNOME notification. "
+"The same alert repeats only after the time below."
+msgstr "Ubikit bunları özellik çalışırken denetler ve bir GNOME bildirimi gönderir. Aynı uyarı ancak aşağıdaki süreden sonra yinelenir."
+
+#: crates/ubikit-settings/src/search.rs:415
+msgid "notification, warning"
+msgstr "bildirim, uyarı"
+
+#: crates/ubikit-settings/src/search.rs:420
+msgid "High CPU"
+msgstr "Yüksek CPU"
+
+#: crates/ubikit-settings/src/search.rs:422
+#: crates/ubikit-settings/src/search.rs:429
+#: crates/ubikit-settings/src/search.rs:436
+#: crates/ubikit-settings/src/search.rs:443
+#: crates/ubikit-settings/src/search.rs:450
+#: crates/ubikit-settings/src/search.rs:457
+msgid "alert"
+msgstr "uyarı"
+
+#
+#: crates/ubikit-settings/src/search.rs:427
+#
+msgid "High CPU Temperature"
+msgstr "Yüksek CPU Sıcaklığı"
+
+#
+#: crates/ubikit-settings/src/search.rs:434
+#
+msgid "Critical Memory Pressure"
+msgstr "Kritik Bellek Basıncı"
+
+#: crates/ubikit-settings/src/search.rs:441
+msgid "Low Disk Space"
+msgstr "Düşük Disk Alanı"
+
+#: crates/ubikit-settings/src/search.rs:448
+#
+msgid "Low Battery"
+msgstr "Düşük Pil"
+
+#
+#: crates/ubikit-settings/src/search.rs:455
+#
+msgid "High Battery Temperature"
+msgstr "Yüksek Pil Sıcaklığı"
+
+#: crates/ubikit-settings/src/search.rs:462
+msgid "Repeat the Same Alert After"
+msgstr "Aynı Uyarıyı Şu Süre Sonra Yinele"
+
+#: crates/ubikit-settings/src/search.rs:464
+msgid "cooldown"
+msgstr "bekleme süresi"
+
+#: crates/ubikit-settings/src/search.rs:471
+msgid "enable, access, permission"
+msgstr "etkinleştir, erişim, yetki"
+
+#: crates/ubikit-settings/src/search.rs:476
+msgid "Speed Test"
+msgstr "Hız Testi"
+
+#: crates/ubikit-settings/src/search.rs:477
+msgid ""
+"The speed test connects to speed.cloudflare.com only when you start it. "
+"Cloudflare sees your IP address; Ubikit sends nothing else and keeps no "
+"results."
+msgstr "Hız testi yalnızca siz başlattığınızda speed.cloudflare.com'a bağlanır. Cloudflare IP adresinizi görür; Ubikit başka hiçbir veri göndermez ve sonuçları saklamaz."
+
+#: crates/ubikit-settings/src/search.rs:478
+msgid "cloudflare, privacy"
+msgstr "cloudflare, gizlilik"
+
+#: crates/ubikit-settings/src/search.rs:483
+msgid "Excluded Drives"
+msgstr "Hariç Tutulan Sürücüler"
+
+#: crates/ubikit-settings/src/search.rs:484
+msgid "Drives on this list are never ejected by Eject All."
+msgstr "Bu listedeki sürücüler Tümünü Çıkar kullanıldığında asla çıkarılmaz."
+
+#: crates/ubikit-settings/src/search.rs:485
+msgid "eject, disk"
+msgstr "çıkar, disk"
+
+#: crates/ubikit-settings/src/search.rs:490
+#
+msgid "Administrator Helper"
+msgstr "Yönetici Yardımcısı"
+
+#: crates/ubikit-settings/src/search.rs:491
+msgid ""
+"Some readings need administrator permission. Ubikit reads them only after "
+"you allow it, through a read-only helper."
+msgstr "Bazı ölçümler yönetici yetkisi gerektirir. Ubikit bunları yalnızca siz yetki verdiğinizde, salt okunur bir yardımcıyla okur."
+
+#: crates/ubikit-settings/src/search.rs:492
+msgid "root, polkit, pkexec, permission"
+msgstr "root, polkit, pkexec, yetki"
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:30
 msgid "Mixer"
