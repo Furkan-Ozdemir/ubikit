@@ -5,10 +5,14 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../audio/pw-fixtures.sh"
 
 # ubk_burn N SECONDS → N busy processes for SECONDS (one per core to load).
+# Waits only for its own processes, so it also works next to other jobs.
 ubk_burn() {
-    local i
-    for ((i = 0; i < $1; i++)); do timeout "$2" yes >/dev/null & done
-    wait
+    local i pids=()
+    for ((i = 0; i < $1; i++)); do
+        timeout "$2" yes >/dev/null &
+        pids+=($!)
+    done
+    wait "${pids[@]}"
 }
 
 # ubk_signals FEATURE SECONDS → FeatureStateChanged signals of FEATURE seen in SECONDS.
