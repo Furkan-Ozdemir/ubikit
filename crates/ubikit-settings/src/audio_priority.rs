@@ -96,6 +96,7 @@ impl Side {
                     subtitle: (!available).then(|| gettext("Unavailable")),
                     current: d["current"] == true,
                     dimmed: !available,
+                    toggle: None,
                 }
             })
             .collect();

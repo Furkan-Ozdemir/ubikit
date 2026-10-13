@@ -6,12 +6,22 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gettextrs::gettext;
 
+/// A switch on a row of a list made with `DeviceList::with_toggle`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toggle {
+    /// A check button before the title: on or off.
+    Check(bool),
+    /// An eye button after the title: shown or hidden.
+    Eye(bool),
+}
+
 pub struct ListItem {
     pub id: String,
     pub title: String,
     pub subtitle: Option<String>,
     pub current: bool,
     pub dimmed: bool,
+    pub toggle: Option<Toggle>,
 }
 
 /// Final index of a row dragged from `from` and dropped before/after the row at `to`.
@@ -35,6 +45,8 @@ pub fn drop_move(ids: &[String], dragged: &str, to: usize, after: bool) -> Optio
 pub struct DeviceList {
     list: gtk::ListBox,
     on_move: Rc<dyn Fn(String, usize)>,
+    /// `on_toggle(id, on)`; lists with it show no position numbers.
+    on_toggle: Option<Rc<dyn Fn(String, bool)>>,
 }
 
 impl DeviceList {
@@ -44,7 +56,29 @@ impl DeviceList {
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["boxed-list"])
             .build();
-        Rc::new(DeviceList { list, on_move })
+        Rc::new(DeviceList {
+            list,
+            on_move,
+            on_toggle: None,
+        })
+    }
+
+    /// Like `new`, and rows with a `toggle` call `on_toggle(id, on)` when the
+    /// user flips it. The order of such a list is a layout, not a ranking,
+    /// so its rows are not numbered.
+    pub fn with_toggle(
+        on_move: Rc<dyn Fn(String, usize)>,
+        on_toggle: Rc<dyn Fn(String, bool)>,
+    ) -> Rc<DeviceList> {
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        Rc::new(DeviceList {
+            list,
+            on_move,
+            on_toggle: Some(on_toggle),
+        })
     }
 
     pub fn widget(&self) -> gtk::ListBox {
@@ -81,15 +115,26 @@ impl DeviceList {
     }
 
     fn row(&self, index: usize, item: &ListItem, ids: &Rc<Vec<String>>) -> adw::ActionRow {
+        let title = if self.on_toggle.is_some() {
+            item.title.clone()
+        } else {
+            format!("{}. {}", index + 1, item.title)
+        };
         let row = adw::ActionRow::builder()
             .use_markup(false)
-            .title(format!("{}. {}", index + 1, item.title))
+            .title(title)
             .build();
+        let hidden = item.toggle == Some(Toggle::Eye(false));
         if let Some(subtitle) = &item.subtitle {
             row.set_subtitle(subtitle);
+        } else if hidden {
+            row.set_subtitle(&gettext("Hidden"));
         }
-        if item.dimmed {
+        if item.dimmed || hidden {
             row.add_css_class("dim-label");
+        }
+        if let (Some(toggle), Some(on_toggle)) = (item.toggle, &self.on_toggle) {
+            self.add_toggle(&row, item, toggle, on_toggle);
         }
         if item.current {
             row.add_suffix(
@@ -103,6 +148,52 @@ impl DeviceList {
         row.add_suffix(&self.menu(&row, index, ids));
         self.add_drag_and_drop(&row, index, ids);
         row
+    }
+
+    /// The check or eye button; its handler gets the id and the new value
+    /// and does not capture the button.
+    fn add_toggle(
+        &self,
+        row: &adw::ActionRow,
+        item: &ListItem,
+        toggle: Toggle,
+        on_toggle: &Rc<dyn Fn(String, bool)>,
+    ) {
+        let (on_toggle, id) = (on_toggle.clone(), item.id.clone());
+        match toggle {
+            Toggle::Check(on) => {
+                let check = gtk::CheckButton::builder()
+                    .active(on)
+                    .valign(gtk::Align::Center)
+                    .sensitive(!item.dimmed)
+                    .build();
+                check.update_property(&[gtk::accessible::Property::Label(&item.title)]);
+                check.connect_toggled(move |check| on_toggle(id.clone(), check.is_active()));
+                row.add_prefix(&check);
+                row.set_activatable_widget(Some(&check));
+            }
+            Toggle::Eye(shown) => {
+                let tip = if shown {
+                    gettext("Hide")
+                } else {
+                    gettext("Show")
+                };
+                let eye = gtk::ToggleButton::builder()
+                    .active(shown)
+                    .icon_name(if shown {
+                        "view-reveal-symbolic"
+                    } else {
+                        "view-conceal-symbolic"
+                    })
+                    .tooltip_text(&tip)
+                    .css_classes(["flat"])
+                    .valign(gtk::Align::Center)
+                    .build();
+                eye.update_property(&[gtk::accessible::Property::Label(&tip)]);
+                eye.connect_toggled(move |eye| on_toggle(id.clone(), eye.is_active()));
+                row.add_suffix(&eye);
+            }
+        }
     }
 
     fn menu(&self, row: &adw::ActionRow, index: usize, ids: &Rc<Vec<String>>) -> gtk::MenuButton {

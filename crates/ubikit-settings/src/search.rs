@@ -9,7 +9,7 @@
 use gettextrs::gettext;
 use ubikit_core::catalog::n_;
 
-use crate::client::Catalog;
+use crate::client::{self, Catalog};
 use crate::window::sidebar_entries;
 
 /// One searchable setting row on a page.
@@ -230,6 +230,147 @@ pub const ENTRIES: &[SearchEntry] = &[
         title: n_("Apps in the list"),
         subtitle: "",
         keywords: n_("hidden apps"),
+    },
+    // System Monitor
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-topbar",
+        title: n_("In the Top Bar"),
+        subtitle: n_("Choose what appears next to the Ubikit icon."),
+        keywords: n_("readouts, indicator, panel"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-readout-appearance",
+        title: n_("Usage Display"),
+        subtitle: n_("Bars apply to CPU, GPU, memory and disk usage. Other readings stay numeric."),
+        keywords: n_("bars, values, style"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-bar-colors",
+        title: n_("Bar Colors and Thresholds"),
+        subtitle: "",
+        keywords: n_("color, threshold"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-combine",
+        title: n_("Combine Usage and Temperature"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-separate",
+        title: n_("Separate Readouts"),
+        subtitle: n_("Show each reading as its own top bar item."),
+        keywords: n_("split"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-spacing",
+        title: n_("Top Bar Spacing"),
+        subtitle: "",
+        keywords: n_("compact, standard, width"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-hide-icon",
+        title: n_("Hide the App Icon While Showing Readings"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-panel",
+        title: n_("In the Panel"),
+        subtitle: n_("Drag sections to reorder them; show or hide them with the eye."),
+        keywords: n_("sections, blocks, order, hide"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-memory-dot",
+        title: n_("Memory pressure dot"),
+        subtitle: "",
+        keywords: n_("RAM"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-upload-first",
+        title: n_("Show upload first"),
+        subtitle: "",
+        keywords: n_("network"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-disk-style",
+        title: n_("Disk display"),
+        subtitle: "",
+        keywords: n_("free, used, space"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graphs",
+        title: n_("Graphs"),
+        subtitle: "",
+        keywords: n_("history, chart"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-cpu",
+        title: n_("CPU"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-gpu",
+        title: n_("GPU"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-memory",
+        title: n_("Memory"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-network",
+        title: n_("Network"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-disk",
+        title: n_("Disk activity"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-power",
+        title: n_("System power"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-battery",
+        title: n_("Battery"),
+        subtitle: "",
+        keywords: n_("graph"),
+    },
+    SearchEntry {
+        page: "monitor",
+        row: "monitor-graph-scale",
+        title: n_("Show Graph Scale"),
+        subtitle: "",
+        keywords: n_("ceiling, axis"),
     },
 ];
 
@@ -463,7 +604,16 @@ pub fn items(catalog: Option<&Catalog>) -> Vec<Item> {
         })
         .collect();
     for f in catalog.iter().flat_map(|c| &c.features) {
-        if !shown(&f.id) {
+        if client::is_monitor(&f.id) && f.installed && f.implemented {
+            // Found on the shared page, at the feature's own row.
+            out.push(Item {
+                page: client::MONITOR_PAGE.into(),
+                row: Some(crate::monitor::feature_row(&f.id)),
+                title: f.name.clone(),
+                subtitle: f.description.clone(),
+                keywords: Vec::new(),
+            });
+        } else if !shown(&f.id) {
             out.push(Item {
                 page: "hub".into(),
                 row: Some(format!("feature:{}", f.id)),
@@ -639,15 +789,26 @@ mod tests {
         assert_eq!(search(&items, "zzz"), Results::default());
     }
 
-    fn page_source(page: &str) -> &'static str {
+    fn page_source(page: &str) -> String {
         match page {
-            "hub" => include_str!("hub.rs"),
-            "general" => include_str!("general.rs"),
-            "keep_awake" => include_str!("keep_awake.rs"),
-            "sound_output_switcher" => include_str!("output_switcher.rs"),
-            "audio_priority" => include_str!("audio_priority.rs"),
-            "mic_mute" => include_str!("mic_mute.rs"),
-            "mixer" => include_str!("mixer.rs"),
+            "hub" => include_str!("hub.rs").to_string(),
+            "general" => include_str!("general.rs").to_string(),
+            "keep_awake" => include_str!("keep_awake.rs").to_string(),
+            "sound_output_switcher" => include_str!("output_switcher.rs").to_string(),
+            "audio_priority" => include_str!("audio_priority.rs").to_string(),
+            "mic_mute" => include_str!("mic_mute.rs").to_string(),
+            "mixer" => include_str!("mixer.rs").to_string(),
+            "monitor" => [
+                include_str!("monitor/mod.rs"),
+                include_str!("monitor/topbar.rs"),
+                include_str!("monitor/panel_layout.rs"),
+                include_str!("monitor/readings.rs"),
+                include_str!("monitor/alerts.rs"),
+                include_str!("monitor/features.rs"),
+                include_str!("monitor/access.rs"),
+                include_str!("monitor/helper_install.rs"),
+            ]
+            .concat(),
             other => panic!("no source registered for page {other}"),
         }
     }
@@ -692,7 +853,7 @@ mod tests {
     #[test]
     fn every_entry_matches_its_page_source() {
         for entry in ENTRIES {
-            let source = page_source(entry.page);
+            let source = &page_source(entry.page);
             let named = [".name(", "set_widget_name("]
                 .iter()
                 .any(|call| source.contains(&format!("{call}\"{}\")", entry.row)));
@@ -714,12 +875,20 @@ mod tests {
 
     #[test]
     fn every_feature_page_has_entries() {
-        for page in ["general", "hub"].into_iter().chain(
-            ubikit_core::catalog::CATALOG
-                .iter()
-                .map(|e| e.id)
-                .filter(|id| crate::client::has_page(id)),
-        ) {
+        let mut pages = vec!["general", "hub"];
+        for id in ubikit_core::catalog::CATALOG
+            .iter()
+            .map(|e| e.id)
+            .filter(|id| crate::client::has_page(id))
+        {
+            // The seven monitors share one page.
+            let page = crate::client::page_of(id);
+            if !pages.contains(&page) {
+                pages.push(page);
+            }
+        }
+        assert!(pages.contains(&"monitor"));
+        for page in pages {
             assert!(
                 ENTRIES.iter().any(|e| e.page == page),
                 "page {page} has no search entries"
@@ -770,6 +939,20 @@ mod tests {
         assert!(super::items(None)
             .iter()
             .all(|i| i.page == "hub" || i.page == "general"));
+    }
+
+    #[test]
+    fn installed_monitors_are_found_on_their_shared_page() {
+        let items = items(Some(&catalog(&["monitor_cpu"])));
+        assert!(items.iter().any(|i| i.page == "monitor" && i.row.is_none()));
+        let cpu = items
+            .iter()
+            .find(|i| i.row.as_deref() == Some("monitor-feature-cpu"))
+            .unwrap();
+        assert_eq!(cpu.page, "monitor");
+        assert!(items
+            .iter()
+            .any(|i| i.row.as_deref() == Some("feature:monitor_gpu") && i.page == "hub"));
     }
 
     #[test]

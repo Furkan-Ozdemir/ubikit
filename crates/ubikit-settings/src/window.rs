@@ -12,7 +12,9 @@ use gettextrs::gettext;
 
 use crate::client::{self, Catalog, UbikitProxy};
 use crate::search::{self, Item, Move};
-use crate::{audio_priority, general, hub, keep_awake, landing, mic_mute, mixer, output_switcher};
+use crate::{
+    audio_priority, general, hub, keep_awake, landing, mic_mute, mixer, monitor, output_switcher,
+};
 
 thread_local! {
     static WINDOW: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) };
@@ -24,6 +26,8 @@ struct State {
     catalog: Option<Catalog>,
     error: Option<String>,
     page: String,
+    /// A row `present` asked for before the catalog was loaded.
+    pending_row: Option<String>,
 }
 
 /// Where a search result leads: a page, and on it maybe a row to land on.
@@ -61,6 +65,8 @@ pub struct Ui {
     /// Sound pages by feature id: one catalog change must not rebuild the
     /// page the user is working on (focus, scroll, a drag in progress).
     pages: RefCell<HashMap<String, gtk::Widget>>,
+    /// The shared System Monitor page, kept like the sound pages.
+    monitor: RefCell<Option<Rc<monitor::MonitorPage>>>,
     state: RefCell<State>,
 }
 
@@ -72,21 +78,44 @@ pub fn present(app: &adw::Application, page: &str) {
         ui.connect();
         ui
     });
-    ui.state.borrow_mut().page = page.to_string();
+    let (page, row) = route(page);
+    let loaded = {
+        let mut state = ui.state.borrow_mut();
+        state.page = page.clone();
+        state.pending_row = None;
+        state.catalog.is_some()
+    };
     ui.render();
     ui.window.present();
+    match row {
+        Some(row) if loaded => ui.land_on(&page, &row),
+        // Landed on once the catalog arrives (see `reload`).
+        row => ui.state.borrow_mut().pending_row = row,
+    }
 }
 
-/// Sidebar pages: the hub, General, then each installed feature with settings.
+/// Sidebar pages: the hub, General, then each installed feature with
+/// settings; the System Monitor features share one "monitor" entry, placed
+/// where the first of them is.
 pub fn sidebar_entries(catalog: Option<&Catalog>) -> Vec<(String, String)> {
     let mut entries = vec![
         ("hub".to_string(), gettext("Features")),
         ("general".to_string(), gettext("General")),
     ];
-    if let Some(catalog) = catalog {
-        entries.extend(catalog.pages().map(|f| (f.id.clone(), f.name.clone())));
+    for f in catalog.iter().flat_map(|c| c.pages()) {
+        if !client::is_monitor(&f.id) {
+            entries.push((f.id.clone(), f.name.clone()));
+        } else if !entries.iter().any(|(id, _)| id == client::MONITOR_PAGE) {
+            entries.push((client::MONITOR_PAGE.to_string(), gettext("System Monitor")));
+        }
     }
     entries
+}
+
+/// A requested page: a monitor feature opens the shared page on its row.
+pub fn route(page: &str) -> (String, Option<String>) {
+    let row = client::is_monitor(page).then(|| monitor::feature_row(page));
+    (client::page_of(page).to_string(), row)
 }
 
 impl Ui {
@@ -179,6 +208,7 @@ impl Ui {
             body,
             hub: RefCell::new(None),
             pages: RefCell::new(HashMap::new()),
+            monitor: RefCell::new(None),
             state: RefCell::new(State::default()),
         });
         let weak = Rc::downgrade(&ui);
@@ -213,6 +243,7 @@ impl Ui {
             if let Some(ui) = weak.upgrade() {
                 // The pages hold the old proxy, if there was one.
                 ui.pages.borrow_mut().clear();
+                *ui.monitor.borrow_mut() = None;
                 ui.state.borrow_mut().proxy = Some(proxy.clone());
                 ui.reload().await;
             }
@@ -242,6 +273,14 @@ impl Ui {
             }
         }
         self.render();
+        let pending = {
+            let mut state = self.state.borrow_mut();
+            let row = state.pending_row.take();
+            row.map(|row| (state.page.clone(), row))
+        };
+        if let Some((page, row)) = pending {
+            self.land_on(&page, &row);
+        }
     }
 
     fn reloader(self: &Rc<Self>) -> Rc<dyn Fn()> {
@@ -288,6 +327,9 @@ impl Ui {
         self.pages
             .borrow_mut()
             .retain(|id, _| entries.iter().any(|(entry, _)| entry == id));
+        if !entries.iter().any(|(id, _)| id == client::MONITOR_PAGE) {
+            *self.monitor.borrow_mut() = None;
+        }
 
         self.sidebar.remove_all();
         for (id, title) in &entries {
@@ -352,6 +394,13 @@ impl Ui {
                         _ => mixer::build(proxy),
                     })
                     .clone()
+            }
+            client::MONITOR_PAGE => {
+                let mut slot = self.monitor.borrow_mut();
+                let page = slot
+                    .get_or_insert_with(|| monitor::MonitorPage::new(proxy, catalog, &self.toast));
+                page.update(catalog);
+                page.widget()
             }
             _ => {
                 let mut slot = self.hub.borrow_mut();
@@ -556,19 +605,25 @@ impl Ui {
         self.state.borrow_mut().page = target.page.clone();
         self.split.set_show_content(true);
         self.render();
-        let Some(row) = &target.row else { return };
+        if let Some(row) = &target.row {
+            self.land_on(&target.page, row);
+        }
+    }
+
+    /// Scrolls to and highlights the row named `row` on the shown `page`.
+    fn land_on(self: &Rc<Self>, page: &str, row: &str) {
         // The page may be gone (the catalog changed meanwhile).
         let shown = sidebar_entries(self.state.borrow().catalog.as_ref())
             .iter()
-            .any(|(id, _)| *id == target.page);
+            .any(|(id, _)| id == page);
         if !shown {
             return;
         }
-        let Some(page) = self.body.content() else {
+        let Some(content) = self.body.content() else {
             return;
         };
-        if let Some(widget) = landing::find_named(&page, row) {
-            landing::land(&page, &widget, target.page == "hub");
+        if let Some(widget) = landing::find_named(&content, row) {
+            landing::land(&content, &widget, page == "hub");
         }
     }
 
@@ -678,5 +733,43 @@ mod tests {
         }
         let catalog = Catalog::parse(&v.to_string()).unwrap();
         assert_eq!(ids(Some(&catalog)), ["hub", "general", "keep_awake"]);
+    }
+
+    fn catalog(installed: &[&str]) -> Catalog {
+        let mut v = Runtime::new(MemoryBackend::with_defaults(), Vec::new())
+            .catalog_json(&|s: &str| s.to_string());
+        for f in v["features"].as_array_mut().unwrap() {
+            if installed.contains(&f["id"].as_str().unwrap()) {
+                f["installed"] = true.into();
+                f["implemented"] = true.into();
+            }
+        }
+        Catalog::parse(&v.to_string()).unwrap()
+    }
+
+    #[test]
+    fn monitors_share_one_sidebar_entry() {
+        let c = catalog(&["keep_awake", "monitor_cpu", "monitor_disk"]);
+        let ids: Vec<_> = sidebar_entries(Some(&c))
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        assert_eq!(ids, ["hub", "general", "keep_awake", "monitor"]);
+    }
+
+    #[test]
+    fn monitor_pages_route_to_their_row() {
+        assert_eq!(
+            route("monitor_gpu"),
+            ("monitor".into(), Some("monitor-feature-gpu".into()))
+        );
+        assert_eq!(
+            route("connected_devices"),
+            (
+                "monitor".into(),
+                Some("monitor-feature-connected-devices".into())
+            )
+        );
+        assert_eq!(route("keep_awake"), ("keep_awake".into(), None));
     }
 }

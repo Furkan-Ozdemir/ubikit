@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 12:30+0300\n"
+"POT-Creation-Date: 2026-10-13 16:19+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -38,7 +38,7 @@ msgid "Energy and Display"
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:50
-#: extension/ubikit@furkan.github.io/panel/indicator.js:25
+#: extension/ubikit@furkan.github.io/panel/indicator.js:33
 msgid "Tools"
 msgstr ""
 
@@ -47,6 +47,7 @@ msgid "Dynamic Island"
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:52
+#: crates/ubikit-settings/src/window.rs:109
 msgid "System Monitor"
 msgstr ""
 
@@ -296,7 +297,7 @@ msgid "Cycle sound outputs with a shortcut."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:572
-#: crates/ubikit-settings/src/audio_priority.rs:119
+#: crates/ubikit-settings/src/audio_priority.rs:120
 msgid "Audio Device Priority"
 msgstr ""
 
@@ -308,7 +309,7 @@ msgstr ""
 #: crates/ubikit-settings/src/mic_mute.rs:36
 #: crates/ubikit-settings/src/mic_mute.rs:45
 #: crates/ubikit-settings/src/mic_mute.rs:117
-#: extension/ubikit@furkan.github.io/panel/indicator.js:254
+#: extension/ubikit@furkan.github.io/panel/indicator.js:352
 msgid "Mute Microphone"
 msgstr ""
 
@@ -614,6 +615,7 @@ msgid "A small animated companion that lives in the Dynamic Island."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1047
+#: crates/ubikit-settings/src/search.rs:322
 msgid "CPU"
 msgstr ""
 
@@ -622,6 +624,7 @@ msgid "Processor usage and temperature."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1060
+#: crates/ubikit-settings/src/search.rs:329
 msgid "GPU"
 msgstr ""
 
@@ -630,6 +633,7 @@ msgid "Graphics usage and temperature."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1073
+#: crates/ubikit-settings/src/search.rs:336
 msgid "Memory"
 msgstr ""
 
@@ -638,6 +642,7 @@ msgid "Memory use and pressure."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1086
+#: crates/ubikit-settings/src/search.rs:343
 msgid "Network"
 msgstr ""
 
@@ -696,6 +701,7 @@ msgid "App switcher, window layout and Dock tools."
 msgstr ""
 
 #: crates/ubikit-core/src/presets.rs:42
+#: crates/ubikit-settings/src/search.rs:364
 msgid "Battery"
 msgstr ""
 
@@ -783,19 +789,19 @@ msgstr ""
 msgid "Cannot open settings: {}"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:85 crates/ubikitd/src/features/args.rs:44
+#: crates/ubikitd/src/audio/mod.rs:84 crates/ubikitd/src/features/args.rs:44
 msgid "Not connected to the sound server"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:86
+#: crates/ubikitd/src/audio/mod.rs:85
 msgid "The sound server did not answer in time"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:87
+#: crates/ubikitd/src/audio/mod.rs:86
 msgid "No such device or stream: {}"
 msgstr ""
 
-#: crates/ubikitd/src/audio/mod.rs:88
+#: crates/ubikitd/src/audio/mod.rs:87
 msgid "The sound server refused: {}"
 msgstr ""
 
@@ -920,11 +926,11 @@ msgstr ""
 msgid "Unexpected reply from the Ubikit service"
 msgstr ""
 
-#: crates/ubikit-settings/src/client.rs:130
+#: crates/ubikit-settings/src/client.rs:156
 msgid "Cannot reach the Ubikit service"
 msgstr ""
 
-#: crates/ubikit-settings/src/client.rs:138
+#: crates/ubikit-settings/src/client.rs:164
 msgid "The Ubikit service uses API version {}, but this app needs version {}."
 msgstr ""
 
@@ -1043,7 +1049,7 @@ msgid "Turn it on from the Controls tab of the Ubikit menu in the top bar."
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:28
-#: crates/ubikit-settings/src/audio_priority.rs:115
+#: crates/ubikit-settings/src/audio_priority.rs:116
 #: crates/ubikit-settings/src/mic_mute.rs:32
 #: crates/ubikit-settings/src/mixer.rs:941
 #: crates/ubikit-settings/src/output_switcher.rs:33
@@ -1138,30 +1144,30 @@ msgstr ""
 msgid "Coming soon · Phase {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:83
-#: crates/ubikit-settings/src/window.rs:141
+#: crates/ubikit-settings/src/window.rs:102
+#: crates/ubikit-settings/src/window.rs:170
 msgid "Features"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:84
+#: crates/ubikit-settings/src/window.rs:103
 msgid "General"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:98
-#: crates/ubikit-settings/src/window.rs:105
+#: crates/ubikit-settings/src/window.rs:127
+#: crates/ubikit-settings/src/window.rs:134
 msgid "Search settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:111
+#: crates/ubikit-settings/src/window.rs:140
 msgid "No Results"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:577
+#: crates/ubikit-settings/src/window.rs:632
 #: crates/ubikit-settings/src/live.rs:153
 msgid "Try Again"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:598
+#: crates/ubikit-settings/src/window.rs:653
 #: crates/ubikit-settings/src/live.rs:95
 msgid "Ubikit Service Unavailable"
 msgstr ""
@@ -1241,7 +1247,7 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:121
+#: crates/ubikit-settings/src/audio_priority.rs:122
 #: extension/ubikit@furkan.github.io/panel/priority.js:83
 msgid ""
 "Devices are chosen in priority order. A higher-priority device takes over "
@@ -1249,19 +1255,19 @@ msgid ""
 "takes over."
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:134
+#: crates/ubikit-settings/src/audio_priority.rs:135
 #: crates/ubikit-settings/src/search.rs:135
 #: extension/ubikit@furkan.github.io/panel/priority.js:86
 msgid "Output priority"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:135
+#: crates/ubikit-settings/src/audio_priority.rs:136
 #: crates/ubikit-settings/src/search.rs:136
 #: extension/ubikit@furkan.github.io/panel/priority.js:87
 msgid "Switch to the highest-priority output automatically"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:136
+#: crates/ubikit-settings/src/audio_priority.rs:137
 #: crates/ubikit-settings/src/mixer.rs:318
 #: crates/ubikit-settings/src/output_switcher.rs:126
 #: extension/ubikit@furkan.github.io/panel/mixer.js:188
@@ -1271,38 +1277,50 @@ msgstr ""
 msgid "No outputs found"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:146
+#: crates/ubikit-settings/src/audio_priority.rs:147
 #: crates/ubikit-settings/src/search.rs:142
 #: extension/ubikit@furkan.github.io/panel/priority.js:92
 msgid "Microphone priority"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:147
+#: crates/ubikit-settings/src/audio_priority.rs:148
 #: crates/ubikit-settings/src/search.rs:143
 #: extension/ubikit@furkan.github.io/panel/priority.js:93
 msgid "Switch to the highest-priority microphone automatically"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:148
+#: crates/ubikit-settings/src/audio_priority.rs:149
 #: crates/ubikit-settings/src/mixer.rs:439
 #: extension/ubikit@furkan.github.io/panel/mixer.js:204
 #: extension/ubikit@furkan.github.io/panel/priority.js:94
 msgid "No microphones found"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:97
+#: crates/ubikit-settings/src/device_list.rs:131
+msgid "Hidden"
+msgstr ""
+
+#: crates/ubikit-settings/src/device_list.rs:142
 #: extension/ubikit@furkan.github.io/panel/priority.js:38
 msgid "Current"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:110
+#: crates/ubikit-settings/src/device_list.rs:177
+msgid "Hide"
+msgstr ""
+
+#: crates/ubikit-settings/src/device_list.rs:179
+msgid "Show"
+msgstr ""
+
+#: crates/ubikit-settings/src/device_list.rs:201
 #: crates/ubikit-settings/src/mixer.rs:656
 #: extension/ubikit@furkan.github.io/panel/priority.js:41
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:603
 msgid "Move Up"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:111
+#: crates/ubikit-settings/src/device_list.rs:202
 #: crates/ubikit-settings/src/mixer.rs:657
 #: extension/ubikit@furkan.github.io/panel/priority.js:43
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:606
@@ -1320,7 +1338,7 @@ msgid "Turns your microphone off in every app with one click or a shortcut."
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:51
-#: extension/ubikit@furkan.github.io/panel/indicator.js:268
+#: extension/ubikit@furkan.github.io/panel/indicator.js:366
 #: extension/ubikit@furkan.github.io/shortcuts.js:20
 msgid "Microphone muted"
 msgstr ""
@@ -1350,7 +1368,7 @@ msgid "Shortcut"
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:115
-#: extension/ubikit@furkan.github.io/panel/indicator.js:254
+#: extension/ubikit@furkan.github.io/panel/indicator.js:352
 msgid "Unmute Microphone"
 msgstr ""
 
@@ -1605,72 +1623,203 @@ msgstr ""
 msgid "hidden apps"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:22
-msgid "Mixer"
+#: crates/ubikit-settings/src/search.rs:238
+msgid "In the Top Bar"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:23
-msgid "System"
+#: crates/ubikit-settings/src/search.rs:239
+msgid "Choose what appears next to the Ubikit icon."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:24
-msgid "Controls"
+#: crates/ubikit-settings/src/search.rs:240
+msgid "readouts, indicator, panel"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:29
-msgid "For 15 minutes"
+#: crates/ubikit-settings/src/search.rs:245
+msgid "Usage Display"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:246
+msgid ""
+"Bars apply to CPU, GPU, memory and disk usage. Other readings stay numeric."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:247
+msgid "bars, values, style"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:252
+msgid "Bar Colors and Thresholds"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:254
+msgid "color, threshold"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:259
+msgid "Combine Usage and Temperature"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:266
+msgid "Separate Readouts"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:267
+msgid "Show each reading as its own top bar item."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:268
+msgid "split"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:273
+msgid "Top Bar Spacing"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:275
+msgid "compact, standard, width"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:280
+msgid "Hide the App Icon While Showing Readings"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:287
+msgid "In the Panel"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:288
+msgid "Drag sections to reorder them; show or hide them with the eye."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:289
+msgid "sections, blocks, order, hide"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:294
+msgid "Memory pressure dot"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:296
+msgid "RAM"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:301
+msgid "Show upload first"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:303
+msgid "network"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:308
+msgid "Disk display"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:310
+msgid "free, used, space"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:315
+msgid "Graphs"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:317
+msgid "history, chart"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:324
+#: crates/ubikit-settings/src/search.rs:331
+#: crates/ubikit-settings/src/search.rs:338
+#: crates/ubikit-settings/src/search.rs:345
+#: crates/ubikit-settings/src/search.rs:352
+#: crates/ubikit-settings/src/search.rs:359
+#: crates/ubikit-settings/src/search.rs:366
+msgid "graph"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:350
+msgid "Disk activity"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:357
+msgid "System power"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:371
+msgid "Show Graph Scale"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:373
+msgid "ceiling, axis"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:30
-msgid "For 1 hour"
+msgid "Mixer"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:31
-msgid "For 3 hours"
+msgid "System"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:32
+msgid "Controls"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:37
+msgid "For 15 minutes"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:38
+msgid "For 1 hour"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:39
+msgid "For 3 hours"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:40
 msgid "Until turned off"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:66
+#: extension/ubikit@furkan.github.io/panel/indicator.js:81
 msgid "Ubikit Settings"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:91
+#: extension/ubikit@furkan.github.io/panel/indicator.js:112
 #: data/io.github.furkan.Ubikit.desktop.in:4
 msgid "Ubikit"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:128
+#: extension/ubikit@furkan.github.io/panel/indicator.js:222
 msgid "Loading…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:132
+#: extension/ubikit@furkan.github.io/panel/indicator.js:226
 msgid "Ubikit service is not running"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:133
+#: extension/ubikit@furkan.github.io/panel/indicator.js:227
 msgid "Restart service"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:137
+#: extension/ubikit@furkan.github.io/panel/indicator.js:231
 msgid "Version mismatch: update Ubikit"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:151
+#: extension/ubikit@furkan.github.io/panel/indicator.js:249
 msgid "Install features from the Features hub…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:217
-#: extension/ubikit@furkan.github.io/panel/indicator.js:250
+#: extension/ubikit@furkan.github.io/panel/indicator.js:315
+#: extension/ubikit@furkan.github.io/panel/indicator.js:348
 #: extension/ubikit@furkan.github.io/panel/mixer.js:158
 #: extension/ubikit@furkan.github.io/panel/priority.js:73
 #: extension/ubikit@furkan.github.io/panel/switcher.js:24
 msgid "Try again"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:224
+#: extension/ubikit@furkan.github.io/panel/indicator.js:322
 #, javascript-format
 msgid "until %s"
 msgstr ""
