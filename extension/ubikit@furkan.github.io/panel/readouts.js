@@ -24,6 +24,27 @@ const DETAIL_OF = {
     'power': 'power',
 };
 const LEVELS = ['normal', 'elevated', 'critical'];
+
+/** The accessible name of a separate readout: the settings app's title for it. */
+function readoutName(id) {
+    switch (id) {
+    case 'cpu': return _('CPU usage');
+    case 'cpu-temperature': return _('CPU temperature');
+    case 'gpu': return _('GPU usage');
+    case 'gpu-temperature': return _('GPU temperature');
+    case 'memory': return _('Memory');
+    case 'battery': return _('Battery');
+    case 'battery-time': return _('Battery time remaining');
+    case 'battery-temperature': return _('Battery temperature');
+    case 'peripheral-battery': return _('Peripheral battery');
+    case 'network': return _('Network speed');
+    case 'disk-usage': return _('Disk usage');
+    case 'disk-activity': return _('Disk activity');
+    case 'connected-devices': return _('Connected Devices');
+    case 'power': return _('System power');
+    default: return id;
+    }
+}
 // One sampling tick arrives as up to seven back-to-back state signals
 // (§6.6); they are rendered once, so a "refresh" is a tick, not a signal.
 const BURST_MS = 150;
@@ -373,7 +394,7 @@ export class ReadoutView {
             widget.update(block, this._templates(block), this._prefs.bar_colors);
             this._widgets.set(id, widget);
             if (separate) {
-                const button = new ReadoutButton(block.label ?? id, () => this._onDetail(DETAIL_OF[id] ?? 'cpu'));
+                const button = new ReadoutButton(readoutName(id), () => this._onDetail(DETAIL_OF[id] ?? 'cpu'));
                 button.add_child(widget.actor);
                 Main.panel.addToStatusArea(`${this._uuid}-readout-${id}`, button, Math.max(position, 0), 'right');
                 position++;

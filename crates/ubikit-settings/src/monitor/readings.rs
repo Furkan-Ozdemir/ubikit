@@ -47,7 +47,7 @@ pub fn group(ctx: &Rc<Ctx>) -> Option<adw::PreferencesGroup> {
     let speed = adw::ComboRow::builder()
         .name("monitor-speed-unit")
         .title(gettext("Network Speed Unit"))
-        .model(&string_list(&["MB/s".to_string(), "Mbps".to_string()]))
+        .model(&string_list(&[gettext("MB/s"), gettext("Mbps")]))
         .build();
     bind_choice(settings, MON_SPEED_UNIT, &speed, &["bytes", "bits"]);
     group.add(&speed);

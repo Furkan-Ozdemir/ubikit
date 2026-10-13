@@ -603,7 +603,8 @@ export class SystemView {
 
     _speed() {
         const box = vbox('ubikit-block');
-        const unit = new St.Button({label: this._prefs.speed_unit === 'bits' ? 'bit/s' : 'B/s', style_class: 'ubikit-unit-button', can_focus: true});
+        // The settings app's names for the two units.
+        const unit = new St.Button({label: this._prefs.speed_unit === 'bits' ? _('Mbps') : _('MB/s'), style_class: 'ubikit-unit-button', can_focus: true});
         unit.connect('clicked', () => this._client?.invoke('monitor_network', 'set_speed_unit',
             {unit: this._prefs.speed_unit === 'bits' ? 'bytes' : 'bits'}));
         const cols = hbox('ubikit-speed');
@@ -672,7 +673,8 @@ export class SystemView {
             const running = ['latency', 'download', 'upload'].includes(t.phase);
             button.reactive = !running;
             button.label = running ? _('Testing…') : t.phase === 'done' || t.phase === 'failed' ? _('Test again') : _('Speed test');
-            result.text = t.phase === 'done' ? `↓ ${F.mbps(t.down_mbps, this.loc)}  ↑ ${F.mbps(t.up_mbps, this.loc)} Mbps` : '';
+            const mbps = v => _('%s Mbps').replace('%s', () => F.mbps(v, this.loc));
+            result.text = t.phase === 'done' ? `↓ ${mbps(t.down_mbps)}  ↑ ${mbps(t.up_mbps)}` : '';
             note.visible = t.phase === 'done' || t.phase === 'failed';
             note.style_class = t.phase === 'failed' ? 'ubikit-warning-text' : 'ubikit-secondary';
             note.text = t.phase === 'failed' ? _('Test failed')
