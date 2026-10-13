@@ -192,6 +192,27 @@ test('structure key ignores values but not structure', () => {
     eq(a === c, false);
 });
 
+test('structure key follows picker state, not values', () => {
+    const app = {key: 'a', persistent: true, name: 'A', icon: null, volume: 1, muted: false, playing: true,
+        pinned: false, output: '', output_available: true, streams: 1};
+    const withSink = {...MIXER, output: {...MIXER.output, devices: [
+        {id: 's1', name: 'One', current: true, headphones: false},
+        {id: 's2', name: 'Two', current: false, headphones: false}], current: 's1'}};
+    const key = state => structureKey(mixerModel(state));
+    const base = key({...withSink, apps: [app]});
+    eq(base === key({...withSink, apps: [{...app, output: 's2'}]}), false);
+    eq(base === key({...withSink, apps: [{...app, name: 'B'}]}), false);
+    eq(base === key({...withSink, apps: [{...app, icon: 'x'}]}), false);
+    eq(base === key({...withSink, apps: [{...app, volume: 0.4, muted: true, playing: false}]}), true);
+    const input = {devices: [{id: 'm1', name: 'M1', current: true}, {id: 'm2', name: 'M2', current: false}],
+        selected: '', preferred_unavailable: false, volume: 0.5, muted: false, locked: false};
+    const a = key({...withSink, input});
+    eq(a === key({...withSink, input: {...input, selected: 'm2'}}), false);
+    eq(a === key({...withSink, input: {...input, volume: 0.9, muted: true}}), true);
+    const list = [{key: 'a', name: 'A', hidden: false}];
+    eq(key({...withSink, app_list: list}) === key({...withSink, app_list: [{...list[0], name: 'Z'}]}), false);
+});
+
 test('mixer sections embed the switcher and priority', () => {
     eq(mixerSections(new Set(['mixer', 'sound_output_switcher'])),
         {mixer: true, switcher: 'embedded', priority: null});

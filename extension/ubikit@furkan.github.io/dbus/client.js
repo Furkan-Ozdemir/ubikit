@@ -154,14 +154,20 @@ export class UbikitClient {
     async invoke(feature, action, args = {}) {
         if (!this._proxy || this._versionMismatch())
             return null;
+        let json;
         try {
-            const [json] = await this._proxy.InvokeAsync(feature, action, JSON.stringify(args));
-            return JSON.parse(json);
+            [json] = await this._proxy.InvokeAsync(feature, action, JSON.stringify(args));
         } catch (e) {
             if (this._destroyed)
                 return null;
             this._report(messageOf(e));
             this.refresh();
+            return null;
+        }
+        try {
+            return JSON.parse(json);
+        } catch (e) {
+            console.warn(`Ubikit: bad reply from ${feature}.${action}: ${e.message}`);
             return null;
         }
     }

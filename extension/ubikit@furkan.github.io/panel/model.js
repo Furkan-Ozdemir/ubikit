@@ -82,7 +82,7 @@ export function micRowModel(state) {
         kind: 'ok',
         muted: running && state.muted === true,
         sensitive: running,
-        shortcut: running && state.shortcut_enabled ? formatAccelerator(state.shortcut?.[0]) : null,
+        shortcut: running && state.shortcut_enabled === true ? formatAccelerator(state.shortcut?.[0]) : null,
         indicator: state?.show_indicator !== false,
     };
 }

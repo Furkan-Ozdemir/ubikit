@@ -122,17 +122,21 @@ export function mixerSections(installed) {
     return {mixer, switcher: place('sound_output_switcher'), priority: place('audio_priority')};
 }
 
-/** Changes only when rows, pickers or sections change, not when values move. */
+/**
+ * Changes when rows, pickers (options, checkmarks, labels) or sections change,
+ * not when only volumes, mute states or the playing dot move.
+ */
 export function structureKey(model) {
     if (model.kind !== 'ok')
         return model.kind;
+    const option = o => [o.kind ?? 'device', o.id, o.name, o.current, o.checked];
     return JSON.stringify([
-        model.output.options.map(o => [o.id, o.current]),
-        model.input.options.map(o => [o.kind, o.id, o.current]),
+        model.output.button, model.output.options.map(option),
+        model.input.button, model.input.options.map(option),
         model.outputHasVolume, model.input.volume === null,
-        model.apps.map(a => [a.key, a.pinned, a.persistent, a.routeMissing,
-            a.output.options.map(o => [o.kind, o.id])]),
-        model.appList.rows.map(r => [r.key, r.hidden]),
+        model.apps.map(a => [a.key, a.name, a.icon, a.pinned, a.persistent, a.routeMissing,
+            a.output.button, a.output.options.map(option)]),
+        model.appList.rows.map(r => [r.key, r.name, r.hidden]),
         model.options.lower_volume_on_headphones_disconnect === true,
     ]);
 }
