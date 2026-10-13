@@ -116,3 +116,18 @@
 .ubikit-graph-power { -ubikit-graph-primary: #ffa348; }
 .ubikit-graph-battery { -ubikit-graph-primary: #2ec27e; }
 .ubikit-core-matrix { color: rgba(255, 255, 255, 0.8); margin: 4px 0; }
+
+/* Top bar readouts (spec §8.7). */
+.ubikit-readouts { spacing: 8px; margin-right: 6px; }
+.ubikit-readout { spacing: 3px; }
+.ubikit-readout-column { spacing: 0; }
+.ubikit-readout-label { font-size: 7pt; letter-spacing: 0.05em; color: rgba(255, 255, 255, 0.7); }
+.ubikit-readout-value { font-size: 10pt; font-weight: bold; font-feature-settings: "tnum"; }
+.ubikit-readout-line { font-size: 8pt; font-weight: bold; font-feature-settings: "tnum"; }
+.ubikit-readout-letters { font-size: 6pt; font-weight: bold; color: rgba(255, 255, 255, 0.7); }
+.ubikit-readout-icon { icon-size: 16px; }
+.ubikit-readout-dot { width: 6px; height: 6px; border-radius: 3px; margin: 0 2px; }
+.ubikit-readout-dot-normal { background-color: #2ec27e; }
+.ubikit-readout-dot-caution { background-color: #f6d32d; }
+.ubikit-readout-dot-critical { background-color: #e01b24; }
+.ubikit-readout-dot-unknown { background-color: rgba(255, 255, 255, 0.4); }

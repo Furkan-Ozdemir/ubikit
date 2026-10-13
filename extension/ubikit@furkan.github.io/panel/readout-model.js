@@ -90,6 +90,30 @@ export function paddedTemplate(text, minDigits) {
     return t.slice(0, at) + '0'.repeat(missing) + t.slice(at);
 }
 
+/**
+ * Separate mode (§8.7): a block whose value vanished keeps its place for
+ * `limit` empty refreshes so the top bar does not flicker.
+ *
+ * @param {string[]} previous ids shown last time
+ * @param {string[]} current ids that have a block now
+ * @param {object} misses id → empty refreshes so far
+ * @param {string[]} order the readout order
+ * @param {number} limit refreshes to hold
+ * @returns {{ids: string[], misses: object}} ids to show (in `order`) and the new counts
+ */
+export function holdBlocks(previous, current, misses, order, limit = 5) {
+    const now = new Set(current);
+    const next = {};
+    for (const id of previous) {
+        if (now.has(id))
+            continue;
+        const n = (misses[id] ?? 0) + 1;
+        if (n <= limit)
+            next[id] = n;
+    }
+    return {ids: order.filter(id => now.has(id) || id in next), misses: next};
+}
+
 export function batteryIcon(percent, charging) {
     const tier = percent >= 85 ? 100 : percent >= 60 ? 70 : percent >= 35 ? 50 : percent >= 10 ? 20 : 0;
     if (charging && tier === 100)

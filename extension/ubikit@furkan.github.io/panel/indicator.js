@@ -17,6 +17,7 @@ import {HistoryStore} from './graph-model.js';
 import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
 import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender} from './model.js';
+import {ReadoutView} from './readouts.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 import {SystemView} from './system.js';
 import {monitorPrefs} from './system-model.js';
@@ -55,7 +56,8 @@ class UbikitIndicator extends PanelMenu.Button {
 
         const gicon = Gio.icon_new_for_string(`${extension.path}/icons/ubikit-symbolic.svg`);
         this._box = new St.BoxLayout({style_class: 'panel-status-indicators-box'});
-        this._box.add_child(new St.Icon({gicon, style_class: 'system-status-icon'}));
+        this._icon = new St.Icon({gicon, style_class: 'system-status-icon'});
+        this._box.add_child(this._icon);
         this._micIcon = new St.Icon({icon_name: 'microphone-disabled-symbolic',
             style_class: 'system-status-icon ubikit-mic-muted', visible: false});
         this._box.add_child(this._micIcon);
@@ -86,12 +88,15 @@ class UbikitIndicator extends PanelMenu.Button {
                 this._updateMicIcon();
                 // The service may have restarted and lost every lease.
                 this._leases?.resend();
+                this._readouts?.update(this._states);
                 this._queueRender();
             },
             onState: (id, state) => {
                 this._states.set(id, state);
                 this._shortcuts?.update(this._states);
                 this._updateMicIcon();
+                if (id.startsWith('monitor_') || id === 'connected_devices')
+                    this._readouts?.update(this._states);
                 if (stateChangeNeedsRender(this._catalog, this._activeTab, id))
                     this._queueRender();
             },
@@ -100,6 +105,7 @@ class UbikitIndicator extends PanelMenu.Button {
                 if (health.serviceDown || health.versionMismatch) {
                     this._shortcuts?.removeAll();
                     this._micIcon.visible = false;
+                    this._readouts?.update(new Map());
                 }
                 this._queueRender();
             },
@@ -116,6 +122,11 @@ class UbikitIndicator extends PanelMenu.Button {
         this._monitorSettingsId = this._monitorSettings?.connect('changed', () => this._queuePrefs()) ?? 0;
         this._monitorPrefs = this._readMonitorPrefs();
         this._systemView.setPrefs(this._monitorPrefs);
+        this._readouts = new ReadoutView({
+            indicator: this, box: this._box, icon: this._icon, uuid: extension.uuid, leases: this._leases,
+            onDetail: kind => this.openDetail(kind),
+        });
+        this._readouts.setPrefs(this._monitorPrefs);
         this._shortcuts = new ShortcutManager(extension, this._client);
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
@@ -157,6 +168,7 @@ class UbikitIndicator extends PanelMenu.Button {
             this._prefsId = 0;
             this._monitorPrefs = this._readMonitorPrefs();
             this._systemView?.setPrefs(this._monitorPrefs);
+            this._readouts?.setPrefs(this._monitorPrefs);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -369,6 +381,8 @@ class UbikitIndicator extends PanelMenu.Button {
             this._prefsId = 0;
         }
         // Before the client: the views' last `unwatch` calls still go out.
+        this._readouts?.destroy();
+        this._readouts = null;
         this._systemView?.destroy();
         this._systemView = null;
         this._leases?.destroy();

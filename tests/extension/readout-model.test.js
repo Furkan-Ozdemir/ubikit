@@ -27,4 +27,17 @@ test('compact templates keep the session high-water digits', () => {
     eq(R.paddedTemplate('%42', 3), '%000');
 });
 
+test('separate mode holds a vanished block for five refreshes', () => {
+    const order = ['cpu', 'memory', 'network'];
+    let r = R.holdBlocks(['cpu', 'memory'], ['cpu'], {}, order);
+    eq(r, {ids: ['cpu', 'memory'], misses: {memory: 1}});
+    for (let i = 2; i <= 5; i++)
+        r = R.holdBlocks(r.ids, ['cpu'], r.misses, order);
+    eq(r, {ids: ['cpu', 'memory'], misses: {memory: 5}});
+    r = R.holdBlocks(r.ids, ['cpu'], r.misses, order);
+    eq(r, {ids: ['cpu'], misses: {}});
+    r = R.holdBlocks(['cpu'], ['network', 'cpu'], {}, order);
+    eq(r, {ids: ['cpu', 'network'], misses: {}});
+});
+
 done();
