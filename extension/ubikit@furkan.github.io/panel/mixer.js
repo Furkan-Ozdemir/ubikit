@@ -221,7 +221,10 @@ export class MixerView {
                 onOutput: (key, id) => this._mixer('set_app_output', {key, id}),
                 onPin: (key, pinned) => this._mixer('set_app_pinned', {key, pinned}),
                 onMove: (key, delta) => this._mixer('move_app', {key, delta}),
-                onHide: key => this._mixer('set_app_hidden', {key, hidden: true}),
+                onHide: key => {
+                    closeOpenStrip(); // a hidden app must not reopen its strip when it returns
+                    this._mixer('set_app_hidden', {key, hidden: true});
+                },
             };
             const apps = model.apps;
             apps.forEach((app, i) => {

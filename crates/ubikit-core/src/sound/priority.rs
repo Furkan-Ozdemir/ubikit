@@ -8,24 +8,34 @@ use super::{Device, DeviceId, PortType, Tier};
 
 pub const MAX_ENTRIES: usize = 64;
 
-/// virtual: no card; builtin: internal form factor, or an analog PCI card;
-/// hardware: everything else (USB, Bluetooth, HDMI/S/PDIF).
+/// True for a name, port or profile that points at HDMI, DisplayPort or S/PDIF.
+fn is_digital_hint(text: &str) -> bool {
+    let t = text.to_lowercase();
+    ["hdmi", "displayport", "iec958", "spdif", "s/pdif"]
+        .iter()
+        .any(|h| t.contains(h))
+}
+
+/// virtual: no card; hardware: HDMI/DisplayPort/S/PDIF (checked first, as
+/// Intel HDA marks every port of its card `internal`) and everything that is
+/// not on-board; builtin: internal form factor, or an analog PCI card.
 pub fn tier(d: &Device) -> Tier {
-    let Some(card) = &d.card_props else {
+    if d.card_props.is_none() {
         return Tier::Virtual;
-    };
-    let get = |k: &str| card.get(k).or_else(|| d.props.get(k)).map(String::as_str);
-    let form = get("device.form_factor").or_else(|| get("device.form-factor"));
-    if form == Some("internal") {
-        return Tier::Builtin;
     }
-    let digital_port = d
-        .active_port
-        .as_ref()
-        .is_some_and(|p| matches!(p.port_type, PortType::Hdmi | PortType::Spdif));
-    let id = d.id.to_lowercase();
-    let digital_name = id.contains("hdmi") || id.contains("iec958");
-    if get("device.bus") == Some("pci") && !digital_port && !digital_name {
+    let digital = d.active_port.as_ref().is_some_and(|p| {
+        matches!(p.port_type, PortType::Hdmi | PortType::Spdif)
+            || is_digital_hint(&p.name)
+            || is_digital_hint(&p.description)
+    }) || is_digital_hint(&d.id)
+        || d.prop("device.profile.name").is_some_and(is_digital_hint);
+    if digital {
+        return Tier::Hardware;
+    }
+    let form = d
+        .prop("device.form_factor")
+        .or_else(|| d.prop("device.form-factor"));
+    if form == Some("internal") || d.prop("device.bus") == Some("pci") {
         return Tier::Builtin;
     }
     Tier::Hardware
@@ -178,6 +188,53 @@ mod tests {
         assert_eq!(tier(&spdif), Tier::Hardware);
         assert_eq!(tier(&usb("alsa_output.usb-x")), Tier::Hardware);
         assert_eq!(tier(&virt("ubikit-test-x")), Tier::Virtual);
+    }
+
+    #[test]
+    fn on_board_hdmi_is_hardware_even_on_an_internal_card() {
+        // Intel HDA reports form_factor=internal for every port of the card.
+        let mut by_port = builtin("alsa_output.pci-0000_00_1f.3.analog-stereo");
+        by_port.active_port = Some(Port {
+            port_type: PortType::Hdmi,
+            ..Port::default()
+        });
+        assert_eq!(tier(&by_port), Tier::Hardware);
+        let mut by_port_name = builtin("alsa_output.pci-0000_00_1f.3.analog-stereo");
+        by_port_name.active_port = Some(Port {
+            name: "hdmi-output-1".into(),
+            description: "DisplayPort / HDMI Output".into(),
+            ..Port::default()
+        });
+        assert_eq!(tier(&by_port_name), Tier::Hardware);
+        assert_eq!(
+            tier(&builtin("alsa_output.pci-0000_00_1f.3.hdmi-stereo-extra1")),
+            Tier::Hardware
+        );
+        assert_eq!(
+            tier(&builtin("alsa_output.pci-0000_00_1f.3.iec958-stereo")),
+            Tier::Hardware
+        );
+        let mut profile = builtin("alsa_output.pci-0000_00_1f.3.stereo");
+        profile
+            .card_props
+            .as_mut()
+            .unwrap()
+            .insert("device.profile.name".into(), "hdmi-stereo".into());
+        assert_eq!(tier(&profile), Tier::Hardware);
+        // The analog output of the same card stays builtin.
+        assert_eq!(
+            tier(&builtin("alsa_output.pci-0000_00_1f.3.analog-stereo")),
+            Tier::Builtin
+        );
+    }
+
+    #[test]
+    fn device_properties_take_precedence_over_the_card() {
+        let mut d = builtin("alsa_output.pci-x.analog-stereo");
+        d.props
+            .insert("device.form_factor".into(), "headset".into());
+        d.props.insert("device.bus".into(), "usb".into());
+        assert_eq!(tier(&d), Tier::Hardware);
     }
 
     #[test]

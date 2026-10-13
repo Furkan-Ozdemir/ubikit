@@ -49,7 +49,8 @@ pub fn normalize(text: &str) -> String {
         .join(" ")
 }
 
-/// Port type first, then the form factor, then a name heuristic.
+/// Port type first, then a clear form factor, then a name heuristic
+/// (also used for ambiguous form factors such as hands-free or portable).
 pub fn looks_like_headphones(d: &Device) -> bool {
     let port_type = d.active_port.as_ref().map(|p| p.port_type);
     if matches!(port_type, Some(PortType::Headphones | PortType::Headset)) {
@@ -59,7 +60,14 @@ pub fn looks_like_headphones(d: &Device) -> bool {
         .prop("device.form_factor")
         .or_else(|| d.prop("device.form-factor"))
     {
-        return matches!(ff, "headphone" | "headset");
+        match ff {
+            "headphone" | "headset" => return true,
+            // Clearly not headphones; the name must not overrule these.
+            "speaker" | "internal" | "tv" | "car" | "hifi" | "computer" | "webcam"
+            | "microphone" => return false,
+            // hands-free, portable, unknown or empty: let the name decide.
+            _ => {}
+        }
     }
     if matches!(
         port_type,
@@ -259,6 +267,44 @@ mod tests {
             "hdmi-output-0",
             PortType::Hdmi
         )));
+    }
+
+    #[test]
+    fn ambiguous_form_factors_fall_back_to_the_name() {
+        assert!(looks_like_headphones(&with_ff(
+            dev("bluez_output.FF", "AirPods Pro"),
+            "hands-free"
+        )));
+        assert!(!looks_like_headphones(&with_ff(
+            dev("bluez_output.GG", "Portable Speaker"),
+            "portable"
+        )));
+        assert!(looks_like_headphones(&with_ff(
+            dev("bluez_output.HH", "Galaxy Buds2"),
+            "portable"
+        )));
+        assert!(looks_like_headphones(&with_ff(
+            dev("bluez_output.II", "Sony WH-1000XM4"),
+            ""
+        )));
+        assert!(!looks_like_headphones(&with_ff(
+            dev("bluez_output.JJ", "Headphones Dock"),
+            "speaker"
+        )));
+        for ff in [
+            "internal",
+            "tv",
+            "car",
+            "hifi",
+            "computer",
+            "webcam",
+            "microphone",
+        ] {
+            assert!(
+                !looks_like_headphones(&with_ff(dev("x", "Headset Thing"), ff)),
+                "{ff}"
+            );
+        }
     }
 
     fn hp() -> Device {

@@ -264,10 +264,11 @@ export const PercentLabel = GObject.registerClass({
         this.set_style(`width: ${width}em;`);
         this.set_child(this._button);
         this._finish = null;
-        // An entry that vanishes (menu closed) must not stay "editing" forever.
+        // An entry that vanishes (menu closed) must not stay "editing"
+        // forever; it commits what was typed, like leaving the field does.
         this.connect('notify::mapped', () => {
             if (!this.mapped && this.editing)
-                this._finish?.(false);
+                this._finish?.(true);
         });
         this.connect('destroy', () => {
             this._finish = null;

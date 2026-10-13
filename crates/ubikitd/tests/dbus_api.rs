@@ -128,21 +128,34 @@ fn start() -> (Daemon, zbus::blocking::Connection) {
 
 /// Starts ubikitd on the fake sound backend (tests never touch real audio).
 fn start_in(state_dir: &Path) -> (Daemon, zbus::blocking::Connection) {
+    start_with(state_dir, true)
+}
+
+/// `fake_audio = false` leaves the real backend selected; that is safe here
+/// only because no sound feature is installed, so Pulse never connects.
+fn start_with(state_dir: &Path, fake_audio: bool) -> (Daemon, zbus::blocking::Connection) {
     let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schemas");
     assert!(
         schemas.join("gschemas.compiled").exists(),
         "run `make schemas` first"
     );
-    let child = Command::new(env!("CARGO_BIN_EXE_ubikitd"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ubikitd"));
+    command
         .env("GSETTINGS_SCHEMA_DIR", &schemas)
         .env("GSETTINGS_BACKEND", "memory")
         .env("UBIKIT_NO_WIZARD", "1")
         .env("UBIKIT_LOG", "debug")
-        .env("UBIKIT_AUDIO_BACKEND", "fake")
-        .env("UBIKIT_AUDIO_FAKE_FIXTURE", FIXTURE)
-        .env("XDG_STATE_HOME", state_dir)
-        .spawn()
-        .expect("spawn ubikitd");
+        .env("XDG_STATE_HOME", state_dir);
+    if fake_audio {
+        command
+            .env("UBIKIT_AUDIO_BACKEND", "fake")
+            .env("UBIKIT_AUDIO_FAKE_FIXTURE", FIXTURE);
+    } else {
+        command
+            .env_remove("UBIKIT_AUDIO_BACKEND")
+            .env_remove("UBIKIT_AUDIO_FAKE_FIXTURE");
+    }
+    let child = command.spawn().expect("spawn ubikitd");
     // Dropping `daemon` kills the child, including on the panics below.
     let mut daemon = Daemon { child };
     let conn = zbus::blocking::Connection::session().expect("session bus");
@@ -623,6 +636,21 @@ fn microphone_mute_survives_a_restart() {
     wait_call(&t, "re-mute after restart", |c| {
         c["op"] == "set_mute" && c["id"] == "usb-mic" && c["value"]["muted"] == true
     });
+}
+
+#[test]
+fn the_testing_object_exists_only_with_the_fake_backend() {
+    guard!();
+    let (_daemon, conn) = start_with(&temp_state("real-audio"), false);
+    // The daemon is up and answers on its normal object ...
+    assert_eq!(proxy(&conn).api_version().unwrap(), 1);
+    // ... but exposes no Testing object.
+    let err = testing(&conn).calls().unwrap_err();
+    let name = error_name(err);
+    assert!(
+        name.ends_with("UnknownObject") || name.ends_with("UnknownMethod"),
+        "unexpected error {name}"
+    );
 }
 
 #[test]

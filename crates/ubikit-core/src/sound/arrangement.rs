@@ -62,6 +62,10 @@ impl Arrangement {
 
     /// Pins or unpins; `order` is untouched. `true` when something changed.
     pub fn set_pinned(&mut self, key: &str, pinned: bool) -> bool {
+        let Some(key) = clean_id(key) else {
+            return false;
+        };
+        let key = key.as_str();
         if self.is_pinned(key) == pinned {
             return false;
         }
@@ -206,6 +210,20 @@ mod tests {
         assert!(a.place("c", "b", false, &abc()));
         assert_eq!(a.ordered(&abc()), ["c", "b", "a"]);
         assert!(a.is_pinned("c"));
+    }
+
+    #[test]
+    fn pin_keys_are_cleaned_and_invalid_ones_ignored() {
+        let mut a = Arrangement::default();
+        assert!(!a.set_pinned("  ", true));
+        assert!(!a.set_pinned("bad\nkey", true));
+        assert!(!a.set_pinned(&"x".repeat(1000), true));
+        assert!(a.set_pinned("  b ", true));
+        assert_eq!(a.pinned, ["b"]);
+        assert!(a.is_pinned("b"));
+        assert!(!a.set_pinned("b", true));
+        assert!(a.set_pinned(" b", false));
+        assert!(a.pinned.is_empty());
     }
 
     #[test]

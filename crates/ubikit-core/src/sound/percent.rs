@@ -27,17 +27,18 @@ pub fn parse_percent(text: &str, max_percent: u32) -> Option<f64> {
     if !n.is_finite() {
         return None;
     }
-    Some((n / 100.0).clamp(0.0, f64::from(max_percent) / 100.0))
+    // `+ 0.0` turns -0.0 into 0.0.
+    Some((n / 100.0).clamp(0.0, f64::from(max_percent) / 100.0) + 0.0)
 }
 
 /// App gain: finite values clamped to [0, 2].
 pub fn clamp_gain(v: f64) -> Option<f64> {
-    v.is_finite().then(|| v.clamp(0.0, 2.0))
+    v.is_finite().then(|| v.clamp(0.0, 2.0) + 0.0)
 }
 
 /// Device level: finite values clamped to [0, 1].
 pub fn clamp_level(v: f64) -> Option<f64> {
-    v.is_finite().then(|| v.clamp(0.0, 1.0))
+    v.is_finite().then(|| v.clamp(0.0, 1.0) + 0.0)
 }
 
 /// Stored gains keep three decimals (0.1%).
@@ -82,5 +83,18 @@ mod tests {
         assert_eq!(clamp_level(1.2), Some(1.0));
         assert_eq!(clamp_level(f64::INFINITY), None);
         assert_eq!(round_gain(0.123456), 0.123);
+    }
+
+    #[test]
+    fn negative_zero_is_normalised() {
+        for v in [
+            clamp_gain(-0.0).unwrap(),
+            clamp_gain(-1.0).unwrap(),
+            parse_percent("-0", 200).unwrap(),
+            parse_percent("-5", 200).unwrap(),
+        ] {
+            assert!(v == 0.0 && v.is_sign_positive(), "{v:?}");
+        }
+        assert!(clamp_level(-0.0).unwrap().is_sign_positive());
     }
 }

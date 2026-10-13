@@ -44,7 +44,7 @@ fn audio_backend() -> (Rc<dyn AudioBackend>, Option<Rc<FakeBackend>>) {
             Default::default()
         })
     };
-    tracing::info!("using the fake audio backend");
+    tracing::warn!("using the fake audio backend");
     let fake = FakeBackend::new(snapshot);
     (fake.clone(), Some(fake))
 }
