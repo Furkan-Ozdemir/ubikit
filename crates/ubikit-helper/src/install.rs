@@ -32,7 +32,9 @@ pub struct InstallFile {
     pub mode: u32,
 }
 
-/// What a /usr/local install writes (polkit only reads /usr/share).
+/// What a /usr/local install writes. Polkit reads /usr/local/share too
+/// (Ubuntu 24.04's polkitd 124-2ubuntu1.24.04.1 and later); /usr/share is
+/// left to the .deb, whose policy file an uninstall must not remove.
 pub fn plan() -> Vec<InstallFile> {
     let render = |t: &str| Content::Text(t.replace("@LIBEXECDIR@", LIBEXEC));
     vec![
@@ -57,7 +59,7 @@ pub fn plan() -> Vec<InstallFile> {
             mode: 0o644,
         },
         InstallFile {
-            path: "/usr/share/polkit-1/actions/io.github.furkan.Ubikit.policy",
+            path: "/usr/local/share/polkit-1/actions/io.github.furkan.Ubikit.policy",
             content: render(POLICY),
             mode: 0o644,
         },
@@ -269,12 +271,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_plan_renders_paths_and_keeps_policy_in_usr_share() {
+    fn the_plan_renders_paths_and_stays_out_of_package_directories() {
         let p = plan();
         assert_eq!(p.len(), 5);
         assert!(p
             .iter()
-            .any(|f| f.path == "/usr/share/polkit-1/actions/io.github.furkan.Ubikit.policy"));
+            .any(|f| f.path == "/usr/local/share/polkit-1/actions/io.github.furkan.Ubikit.policy"));
+        // /usr/share belongs to the .deb, which ships the same policy there.
+        assert!(p.iter().all(|f| !f.path.starts_with("/usr/share/")));
         for f in &p {
             if let Content::Text(t) = &f.content {
                 assert!(!t.contains("@LIBEXECDIR@"), "{}", f.path);
@@ -330,10 +334,18 @@ mod tests {
             self_install(&["--grant".into(), "everything".into()], &cfg),
             2
         );
+        // The .deb's copy of the policy is not ours to remove.
+        let package_policy = target(
+            &root,
+            "/usr/share/polkit-1/actions/io.github.furkan.Ubikit.policy",
+        );
+        create_dirs(package_policy.parent().unwrap(), 0o755).unwrap();
+        fs::write(&package_policy, POLICY).unwrap();
         assert_eq!(self_uninstall(&[], &cfg), 0);
         for f in plan() {
             assert!(!target(&root, f.path).exists(), "{}", f.path);
         }
+        assert!(package_policy.exists());
         assert!(!target(&root, GRANTS_PATH).exists());
         fs::remove_dir_all(&root).unwrap();
     }

@@ -335,7 +335,7 @@ fn dry_run_lists_every_file() {
             "/usr/local/share/dbus-1/system-services/io.github.furkan.UbikitHelper1.service",
             "/etc/dbus-1/system.d/io.github.furkan.UbikitHelper1.conf",
             "/usr/local/lib/systemd/system/ubikit-helper.service",
-            "/usr/share/polkit-1/actions/io.github.furkan.Ubikit.policy",
+            "/usr/local/share/polkit-1/actions/io.github.furkan.Ubikit.policy",
             "/var/lib/ubikit-helper/grants.json",
         ]
     );
