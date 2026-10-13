@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! GPU usage sources (§4.7): amdgpu's busy percent, the NVIDIA driver's
-//! nvidia-smi stream, or DRM fdinfo engine time of the user's own clients.
+//! nvidia-smi stream, or DRM fdinfo engine time (or GPU cycles) of the user's
+//! own clients.
 //! nouveau reports nothing (fdinfo has no drm-* keys on this machine).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -46,7 +47,8 @@ impl UsageSource {
     }
 }
 
-/// Drivers known to publish `drm-engine-*` in fdinfo.
+/// Drivers known to publish `drm-engine-*` (or, for xe, `drm-cycles-*` with
+/// `drm-total-cycles-*`) in fdinfo.
 pub const FDINFO_DRIVERS: &[&str] = &[
     "i915", "xe", "msm", "panfrost", "panthor", "v3d", "etnaviv", "lima", "asahi", "powervr",
 ];
@@ -70,6 +72,11 @@ pub struct DrmClientSample {
     pub engines: BTreeMap<String, u64>,
     /// Engine class → capacity (missing = 1).
     pub capacity: BTreeMap<String, u32>,
+    /// Engine class → busy GPU cycles (`drm-cycles-*`, e.g. xe).
+    pub cycles: BTreeMap<String, u64>,
+    /// Engine class → GPU timestamp in the same unit
+    /// (`drm-total-cycles-*`); with `cycles` it replaces `engines`.
+    pub total_cycles: BTreeMap<String, u64>,
 }
 
 /// One `/proc/<pid>/fdinfo/<fd>` of a DRM fd; `None` without `drm-pdev` and
@@ -89,7 +96,15 @@ pub fn parse_fdinfo(pid: u32, text: &str) -> Option<DrmClientSample> {
             "drm-pdev" => pdev = Some(value.to_string()),
             "drm-client-id" => client = value.parse().ok(),
             k => {
-                if let Some(class) = k.strip_prefix("drm-engine-capacity-") {
+                if let Some(class) = k.strip_prefix("drm-total-cycles-") {
+                    if let Ok(c) = value.parse() {
+                        s.total_cycles.insert(class.to_string(), c);
+                    }
+                } else if let Some(class) = k.strip_prefix("drm-cycles-") {
+                    if let Ok(c) = value.parse() {
+                        s.cycles.insert(class.to_string(), c);
+                    }
+                } else if let Some(class) = k.strip_prefix("drm-engine-capacity-") {
                     if let Ok(c) = value.parse() {
                         s.capacity.insert(class.to_string(), c);
                     }
@@ -107,6 +122,31 @@ pub fn parse_fdinfo(pid: u32, text: &str) -> Option<DrmClientSample> {
     s.pdev = pdev?;
     s.client_id = client?;
     Some(s)
+}
+
+/// Busy share of the GPU clock from `drm-cycles-*` / `drm-total-cycles-*`
+/// (xe); `None` when either scan lacks the pair. A stalled timestamp is idle.
+fn cycle_fraction(cur: &DrmClientSample, prev: &DrmClientSample, class: &str) -> Option<f64> {
+    let pair = |s: &DrmClientSample| Some((*s.cycles.get(class)?, *s.total_cycles.get(class)?));
+    let ((busy, total), (busy0, total0)) = (pair(cur)?, pair(prev)?);
+    let span = total.saturating_sub(total0);
+    Some(if span == 0 {
+        0.0
+    } else {
+        busy.saturating_sub(busy0) as f64 / span as f64
+    })
+}
+
+/// Busy share of wall time from `drm-engine-*` nanoseconds.
+fn ns_fraction(
+    cur: &DrmClientSample,
+    prev: &DrmClientSample,
+    class: &str,
+    dt_ns: f64,
+) -> Option<f64> {
+    let ns = *cur.engines.get(class)?;
+    let before = prev.engines.get(class).copied().unwrap_or(ns);
+    Some(ns.saturating_sub(before) as f64 / dt_ns)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -152,10 +192,16 @@ impl FdinfoMeter {
             usage.per_gpu.entry(c.pdev.clone()).or_insert(0.0);
             let Some(p) = prev.get(key) else { continue };
             let mut client_max: f64 = 0.0;
-            for (class, ns) in &c.engines {
-                let before = p.engines.get(class).copied().unwrap_or(*ns);
+            let classes: BTreeSet<&String> =
+                c.engines.keys().chain(c.total_cycles.keys()).collect();
+            for class in classes {
                 let cap = f64::from(c.capacity.get(class).copied().unwrap_or(1).max(1));
-                let busy = ns.saturating_sub(before) as f64 / (dt_ns * cap);
+                let Some(fraction) =
+                    cycle_fraction(c, p, class).or_else(|| ns_fraction(c, p, class, dt_ns))
+                else {
+                    continue;
+                };
+                let busy = fraction / cap;
                 *class_busy
                     .entry((c.pdev.clone(), class.clone()))
                     .or_insert(0.0) += busy;
@@ -259,7 +305,7 @@ drm-engine-video:\t0 ns\ndrm-engine-video-enhance:\t0 ns\n";
             pdev: "0000:00:02.0".into(),
             client_id: id,
             engines: BTreeMap::from([("render".into(), render_ns), ("copy".into(), 0)]),
-            capacity: BTreeMap::new(),
+            ..Default::default()
         }
     }
 
@@ -306,6 +352,76 @@ drm-engine-video:\t0 ns\ndrm-engine-video-enhance:\t0 ns\n";
         let u = m.update(&[b.clone()], ms(1000), gap).unwrap();
         assert!((u.per_gpu["0000:00:02.0"] - 0.5).abs() < 1e-9);
         assert_eq!(m.update(&[a], ms(60_000), gap), None);
+    }
+
+    /// Trimmed from the kernel's xe usage-stats example: busy and total GPU
+    /// cycles per class, no `drm-engine-*` nanoseconds.
+    const XE_FD: &str = "drm-driver:\txe\ndrm-client-id:\t3\ndrm-pdev:\t0000:03:00.0\n\
+drm-total-gtt:\t192 KiB\n\
+drm-cycles-rcs:\t28257900\ndrm-total-cycles-rcs:\t7655183225\n\
+drm-cycles-vcs:\t0\ndrm-total-cycles-vcs:\t7655183225\ndrm-engine-capacity-vcs:\t2\n";
+
+    fn xe_client(rcs: (u64, u64), vcs: (u64, u64)) -> DrmClientSample {
+        DrmClientSample {
+            pid: 7,
+            pdev: "0000:03:00.0".into(),
+            client_id: 3,
+            cycles: BTreeMap::from([("rcs".into(), rcs.0), ("vcs".into(), vcs.0)]),
+            total_cycles: BTreeMap::from([("rcs".into(), rcs.1), ("vcs".into(), vcs.1)]),
+            capacity: BTreeMap::from([("vcs".into(), 2)]),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn parses_xe_cycles() {
+        let s = parse_fdinfo(7, XE_FD).unwrap();
+        assert!(s.engines.is_empty());
+        assert_eq!(s.cycles["rcs"], 28_257_900);
+        assert_eq!(s.total_cycles["rcs"], 7_655_183_225);
+        assert_eq!(s.total_cycles["vcs"], 7_655_183_225);
+        assert_eq!(s.capacity["vcs"], 2);
+        assert!(usage_source("xe", false) == Some(UsageSource::Fdinfo));
+    }
+
+    #[test]
+    fn xe_usage_comes_from_cycle_deltas() {
+        let mut m = FdinfoMeter::default();
+        let gap = Duration::from_secs(30);
+        m.update(&[xe_client((0, 1000), (0, 1000))], ms(0), gap);
+        // rcs busy 250 of 1000 cycles; vcs 1000 of 1000 over two engines.
+        let u = m
+            .update(&[xe_client((250, 2000), (1000, 2000))], ms(1000), gap)
+            .unwrap();
+        assert!((u.per_gpu["0000:03:00.0"] - 0.5).abs() < 1e-9);
+        assert!((u.per_pid[&7] - 50.0).abs() < 1e-9);
+        // A stalled GPU timestamp reads as idle, not NaN.
+        let u = m
+            .update(&[xe_client((250, 2000), (1000, 2000))], ms(2000), gap)
+            .unwrap();
+        assert_eq!(u.per_gpu["0000:03:00.0"], 0.0);
+        assert_eq!(u.per_pid[&7], 0.0);
+    }
+
+    #[test]
+    fn cycles_win_over_ns_and_lone_cycles_are_ignored() {
+        // Busy cycles without a total (panthor style) do not replace the ns.
+        let mut m = FdinfoMeter::default();
+        let gap = Duration::from_secs(30);
+        let mut a = client(1, 1, 0);
+        a.cycles.insert("render".into(), 0);
+        let mut b = client(1, 1, 300_000_000);
+        b.cycles.insert("render".into(), 999);
+        m.update(&[a.clone()], ms(0), gap);
+        let u = m.update(&[b.clone()], ms(1000), gap).unwrap();
+        assert!((u.per_gpu["0000:00:02.0"] - 0.3).abs() < 1e-9);
+        // With a total too, the cycle ratio is used instead of the ns.
+        a.total_cycles.insert("render".into(), 0);
+        b.total_cycles.insert("render".into(), 999 * 10);
+        let mut m = FdinfoMeter::default();
+        m.update(&[a], ms(0), gap);
+        let u = m.update(&[b], ms(1000), gap).unwrap();
+        assert!((u.per_gpu["0000:00:02.0"] - 0.1).abs() < 1e-9);
     }
 
     #[test]
