@@ -3,6 +3,7 @@
 //! Low disk space alert and disk-health access.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use gettextrs::gettext;
@@ -14,7 +15,7 @@ use ubikit_core::monitor::alerts::{low_disk, AlertKind};
 use ubikit_core::monitor::disk::{is_excluded, SmartView};
 use ubikit_core::monitor::format;
 use ubikit_core::monitor::prefs::{clean_excluded, AlertPrefs};
-use ubikit_core::monitor::{int, num1, Family, Kind, Need};
+use ubikit_core::monitor::{int, num1, Family, Kind, Mono, Need};
 use ubikit_core::settings::{get_str_list, DISK_EJECT_EXCLUDED};
 
 use super::args::{invalid, str_arg};
@@ -22,10 +23,13 @@ use super::monitor_access::{self as access, Messages};
 use super::monitor_common::{self as common, View};
 use crate::i18n::fill;
 use crate::metrics::hub::MetricsHub;
+use crate::metrics::SourceError;
 
 pub const ID: &str = "monitor_disk";
 const F: Family = Family::Disk;
 const CAP: Capability = Capability::DiskHealth;
+/// After UDisks2 could not be reached, ejects fail at once this long.
+const UDISKS_RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct EjectOutcome {
@@ -41,7 +45,25 @@ pub struct MonitorDisk {
     excluded: Vec<String>,
     busy: bool,
     last: Option<EjectOutcome>,
+    /// When an eject last found UDisks2 unreachable.
+    udisks_down_at: Option<Mono>,
     messages: Messages,
+}
+
+fn unreachable_text() -> String {
+    gettext("Cannot reach the disk service")
+}
+
+/// The `eject.last` message: UDisks' own error text, otherwise ours.
+fn eject_message(e: &SourceError) -> String {
+    match e {
+        SourceError::Failed(text) => text.clone(),
+        SourceError::Unavailable(_) => unreachable_text(),
+        SourceError::NotFound => gettext("The disk was not found"),
+        SourceError::Denied | SourceError::NotAuthorized => {
+            gettext("Not allowed to eject this disk")
+        }
+    }
 }
 
 fn smart_json(s: &SmartView) -> Value {
@@ -61,7 +83,19 @@ impl MonitorDisk {
             excluded: Vec::new(),
             busy: false,
             last: None,
+            udisks_down_at: None,
             messages: Messages::new(),
+        }
+    }
+
+    /// UDisks2 was unreachable moments ago (spec §12: `eject` fails).
+    fn udisks_down(&self) -> Result<(), InvokeError> {
+        let now = self.hub.now();
+        match self.udisks_down_at {
+            Some(at) if now.saturating_sub(at) < UDISKS_RETRY => {
+                Err(InvokeError::Failed(unreachable_text()))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -159,13 +193,20 @@ impl MonitorDisk {
     /// Ejects the given volumes one after another, reporting each.
     fn eject(&mut self, ids: Vec<String>) {
         self.busy = true;
-        let (disks, hub) = (self.hub.sources().disks.clone(), self.hub.clone());
+        let (disks, weak) = (self.hub.sources().disks.clone(), Rc::downgrade(&self.hub));
         self.hub.spawn(async move {
             let count = ids.len();
             for (i, id) in ids.into_iter().enumerate() {
                 let result = disks.eject(&id).await;
-                let message = result.as_ref().err().map(|e| e.to_string());
-                hub.post(ID, "_eject", json!({"id": id, "ok": result.is_ok(), "message": message, "done": i + 1 == count}));
+                let unreachable = matches!(result, Err(SourceError::Unavailable(_)));
+                let message = result.as_ref().err().map(eject_message);
+                let Some(hub) = weak.upgrade() else { return };
+                hub.post(
+                    ID,
+                    "_eject",
+                    json!({"id": id, "ok": result.is_ok(), "message": message,
+                    "unreachable": unreachable, "done": i + 1 == count}),
+                );
             }
         });
     }
@@ -189,6 +230,8 @@ impl Feature for MonitorDisk {
         self.view.clear();
         self.busy = false;
         self.last = None;
+        self.udisks_down_at = None;
+        self.messages.clear();
     }
 
     async fn invoke(
@@ -214,6 +257,10 @@ impl Feature for MonitorDisk {
                 if args["done"].as_bool().unwrap_or(true) {
                     self.busy = false;
                 }
+                self.udisks_down_at = args["unreachable"]
+                    .as_bool()
+                    .unwrap_or(false)
+                    .then(|| hub.now());
                 hub.read_now(Kind::DiskUsage);
                 self.refresh(true);
                 return Ok(Value::Null);
@@ -234,6 +281,7 @@ impl Feature for MonitorDisk {
                 if !ejectable {
                     return Err(invalid("id"));
                 }
+                self.udisks_down()?;
                 if !self.busy {
                     self.eject(vec![id]);
                 }
@@ -247,6 +295,9 @@ impl Feature for MonitorDisk {
                     .filter(|v| v.ejectable && !is_excluded(v, &self.excluded))
                     .map(|v| v.id.clone())
                     .collect();
+                if !ids.is_empty() {
+                    self.udisks_down()?;
+                }
                 if !ids.is_empty() && !self.busy {
                     self.eject(ids);
                 }
@@ -378,6 +429,53 @@ mod tests {
             json!({"busy": false, "last": {"id": "/dev/sdc1", "outcome": "ejected", "message": null}})
         );
         assert_eq!(s["volumes"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn eject_failures_keep_the_udisks_text_or_name_the_missing_service() {
+        let h = harness();
+        h.patch(json!({"udisks": {"eject_fail": {"/dev/sdc1": "Device is busy"}}}));
+        let mut f = MonitorDisk::new(h.hub.clone());
+        block_on(f.start(&h.ctx())).unwrap();
+        block_on(f.invoke(
+            &h.ctx(),
+            "watch",
+            json!({"client": "panel", "needs": ["usage"]}),
+        ))
+        .unwrap();
+        let eject = json!({"id": "/dev/sdc1"});
+        block_on(f.invoke(&h.ctx(), "eject", eject.clone())).unwrap();
+        deliver(&h, &mut f);
+        assert_eq!(
+            f.state()["eject"],
+            json!({"busy": false, "last": {"id": "/dev/sdc1", "outcome": "failed", "message": "Device is busy"}})
+        );
+
+        // UDisks2 missing: a translated text, then refused at once for 30 s.
+        h.patch(json!({"udisks": {"available": false}}));
+        block_on(f.invoke(&h.ctx(), "eject", eject.clone())).unwrap();
+        deliver(&h, &mut f);
+        assert_eq!(
+            f.state()["eject"]["last"],
+            json!({"id": "/dev/sdc1", "outcome": "failed", "message": "Cannot reach the disk service"})
+        );
+        h.calls("eject");
+        let refused = Err(InvokeError::Failed("Cannot reach the disk service".into()));
+        assert_eq!(
+            block_on(f.invoke(&h.ctx(), "eject", eject.clone())),
+            refused
+        );
+        assert_eq!(
+            block_on(f.invoke(&h.ctx(), "eject_all", json!({}))),
+            refused
+        );
+        assert!(h.calls("eject").is_empty());
+        h.advance(30_000);
+        let s = block_on(f.invoke(&h.ctx(), "eject", eject)).unwrap();
+        assert_eq!(s["eject"]["busy"], true);
+        assert_eq!(h.calls("eject").len(), 0); // queued, not run yet
+        h.spawner.run();
+        assert_eq!(h.calls("eject").len(), 1);
     }
 
     #[test]

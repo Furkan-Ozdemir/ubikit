@@ -142,6 +142,8 @@ struct HubState {
     release: Option<TickHandle>,
     gpu_defer_until: Option<Mono>,
     nvidia_on: bool,
+    /// The `-lms` period nvidia-smi runs with while on.
+    nvidia_interval_ms: u32,
     upower_busy: bool,
     upower_retry_at: Option<Mono>,
     helper_busy: bool,
@@ -171,6 +173,7 @@ impl HubState {
             release: None,
             gpu_defer_until: None,
             nvidia_on: false,
+            nvidia_interval_ms: 0,
             upower_busy: false,
             upower_retry_at: None,
             helper_busy: false,
@@ -269,6 +272,7 @@ impl MetricsHub {
     }
 
     /// The feature stopped: its leases, alert needs, history and readings go.
+    /// A pending grant ends too: the dialog's answer can no longer arrive.
     pub fn detach(&self, f: Family) {
         {
             let mut st = self.st.borrow_mut();
@@ -279,6 +283,11 @@ impl MetricsHub {
             st.meters.reset(f);
         }
         self.reset_readings(f);
+        self.readings
+            .borrow_mut()
+            .access
+            .pending
+            .retain(|c| c.family() != f);
         self.tick_now();
     }
 
@@ -648,6 +657,14 @@ impl MetricsHub {
         let mut st = self.st.borrow_mut();
         for k in dropped {
             match k {
+                Kind::Cpu => st.meters.cpu_carry.clear(),
+                // The smoother's carry has no age limit: a new session must
+                // start raw, not from the previous session's value (§4.2).
+                Kind::Gpu => {
+                    st.meters.gpu = GpuSmoother::new();
+                    st.meters.gpu_usage.clear();
+                    r.gpu.usage = None;
+                }
                 Kind::Cores => {
                     r.cpu.cores = None;
                     st.meters.cores.reset();
@@ -680,7 +697,8 @@ impl MetricsHub {
         }
     }
 
-    /// nvidia-smi runs only while GPU kinds are planned; UPower and UDisks
+    /// nvidia-smi runs only while GPU kinds are planned, restarted with the
+    /// new `-lms` period when the interval changes (§4.7); UPower and UDisks
     /// are released 60 s after the plan stops needing them.
     fn manage_connections(&self) {
         let (gpu_on, interval, need_power, need_disks) = {
@@ -693,17 +711,22 @@ impl MetricsHub {
                 p.has(Kind::Smart),
             )
         };
-        let toggle_nvidia = {
+        let interval_ms = interval * 1000;
+        let set_nvidia = {
             let mut st = self.st.borrow_mut();
             let toggle =
                 st.nvidia_on != gpu_on && (st.nvidia_on || self.src.system.nvidia_available());
+            let retime = st.nvidia_on && gpu_on && st.nvidia_interval_ms != interval_ms;
             if toggle {
                 st.nvidia_on = gpu_on;
             }
-            toggle
+            if toggle || retime {
+                st.nvidia_interval_ms = interval_ms;
+            }
+            toggle || retime
         };
-        if toggle_nvidia {
-            self.src.system.set_nvidia_active(gpu_on, interval * 1000);
+        if set_nvidia {
+            self.src.system.set_nvidia_active(gpu_on, interval_ms);
         }
         let release = if need_power && need_disks {
             None
@@ -1028,6 +1051,8 @@ impl MetricsHub {
                     .map(|c| self.items(&energy(c, gpu), false));
                 r.power.energy_apps = Some(apps(energy_items));
                 mark(fresh, Family::Power, Kind::ProcsCpu);
+            } else {
+                r.power.energy_apps = None;
             }
         }
         if has(Kind::ProcsMem) {
@@ -1719,5 +1744,71 @@ mod tests {
             t.hub.access(Capability::DiskHealth).state,
             AccessState::Pending
         );
+        // Stopped while the dialog was open: the answer will never arrive.
+        t.hub.detach(Family::Disk);
+        t.hub.attach(Family::Disk);
+        assert_eq!(
+            t.hub.access(Capability::DiskHealth).state,
+            AccessState::NeedsPermission
+        );
+    }
+
+    fn amd(busy: f64) -> Value {
+        json!({"gpus": [{"pci": "0000:03:00.0", "card": "card0", "driver": "amdgpu",
+            "boot_vga": true, "amd_busy": busy}]})
+    }
+
+    #[test]
+    fn the_gpu_smoother_starts_over_after_a_plan_gap() {
+        let t = setup(amd(80.0));
+        t.hub.attach(Family::Gpu);
+        t.hub
+            .watch(Family::Gpu, Client::Panel, needs(&[Need::Usage]));
+        t.advance(900);
+        t.hub.tick_now();
+        assert_eq!(t.hub.readings().gpu.usage, Some(0.8));
+        t.hub.unwatch(Family::Gpu, Client::Panel);
+        assert_eq!(t.hub.readings().gpu.usage, None);
+        t.advance(60_000);
+        t.fake.set(&amd(10.0)).unwrap();
+        t.hub
+            .watch(Family::Gpu, Client::Panel, needs(&[Need::Usage]));
+        t.advance(900);
+        t.hub.tick_now();
+        // The first sample of a new session is raw (§4.2), not smoothed
+        // against the previous session's 80 %.
+        assert_eq!(t.hub.readings().gpu.usage, Some(0.1));
+    }
+
+    #[test]
+    fn nvidia_smi_follows_the_sampling_interval() {
+        let t = setup(
+            json!({"nvidia_available": true, "gpus": [{"pci": "0000:01:00.0",
+            "card": "card1", "driver": "nvidia", "boot_vga": true}]}),
+        );
+        let nvidia = |t: &T| -> Vec<Value> {
+            t.fake
+                .take_calls()
+                .into_iter()
+                .filter(|c| c.op == "nvidia")
+                .map(|c| c.detail)
+                .collect()
+        };
+        t.hub.attach(Family::Gpu);
+        let set_interval = |i: u32| {
+            let mut p = t.hub.prefs();
+            p.interval = i;
+            t.hub.set_prefs(p);
+        };
+        // Off: an interval change starts nothing.
+        set_interval(5);
+        assert!(nvidia(&t).is_empty());
+        t.hub
+            .watch(Family::Gpu, Client::Panel, needs(&[Need::Usage]));
+        assert_eq!(nvidia(&t), [json!({"on": true, "interval_ms": 5000})]);
+        set_interval(1);
+        assert_eq!(nvidia(&t), [json!({"on": true, "interval_ms": 1000})]);
+        t.hub.unwatch(Family::Gpu, Client::Panel);
+        assert_eq!(nvidia(&t), [json!({"on": false, "interval_ms": 1000})]);
     }
 }

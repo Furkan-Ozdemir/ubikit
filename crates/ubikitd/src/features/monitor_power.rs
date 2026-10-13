@@ -176,6 +176,7 @@ impl Feature for MonitorPower {
         self.hub.detach(F);
         self.view.clear();
         self.temp_gate.reset();
+        self.messages.clear();
     }
 
     async fn invoke(
@@ -338,5 +339,33 @@ mod tests {
         deliver(&h, &mut f);
         assert_eq!(f.state()["upower"], "unavailable");
         assert_eq!(f.state()["battery"], json!({"present": false}));
+    }
+
+    #[test]
+    fn stopping_during_the_access_dialog_does_not_leave_it_pending() {
+        let h = MonitorHarness::new(json!({
+            "rapl_present": true,
+            "helper": {"installed": true, "caps": {"system_power": {"supported": true, "granted": false}},
+                       "grant_result": "denied"}
+        }));
+        let mut f = MonitorPower::new(h.hub.clone());
+        block_on(f.start(&h.ctx())).unwrap();
+        deliver(&h, &mut f); // helper status
+        let grant = json!({"capability": "system_power"});
+        block_on(f.invoke(&h.ctx(), "grant_access", grant.clone())).unwrap();
+        deliver(&h, &mut f); // refused
+        assert_eq!(
+            f.state()["access"]["system_power"]["message"],
+            "Access was not granted."
+        );
+        let s = block_on(f.invoke(&h.ctx(), "grant_access", grant)).unwrap();
+        assert_eq!(s["access"]["system_power"]["state"], "pending");
+        // Turned off while the dialog is open: its answer is never delivered.
+        block_on(f.stop());
+        block_on(f.start(&h.ctx())).unwrap();
+        assert_eq!(
+            f.state()["access"]["system_power"],
+            json!({"state": "needs_permission", "reason": null})
+        );
     }
 }

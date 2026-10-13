@@ -108,8 +108,9 @@ fn grant(
     Ok(())
 }
 
-/// `_access`: the dialog closed. Success refreshes the helper status, which
-/// starts the measurement at once (plan rule 6).
+/// `_access`: the dialog closed. The helper status is asked again: success
+/// starts the measurement at once (plan rule 6), and a helper that vanished
+/// during the dialog shows as missing.
 pub fn on_result(hub: &MetricsHub, args: &Value, messages: &mut Messages) {
     let Some(cap) = args["capability"].as_str().and_then(Capability::parse) else {
         return;
@@ -118,12 +119,12 @@ pub fn on_result(hub: &MetricsHub, args: &Value, messages: &mut Messages) {
     match args["result"].as_str() {
         Some("ok") => {
             messages.remove(&cap);
-            hub.refresh_access();
         }
         _ => {
             messages.insert(cap, gettext("Access was not granted."));
         }
     }
+    hub.refresh_access();
 }
 
 /// One `access` entry with the optional message.
