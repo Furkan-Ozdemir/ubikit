@@ -136,8 +136,6 @@ pub fn resync() -> Change {
     }
 }
 
-// Used by the monitor feature tests of Tasks 10–11; Task 13 drops these allows.
-#[allow(dead_code)]
 /// A monitor test bench: the fake system, a hub on manual timers and a
 /// queue spawner, and the settings a feature reads.
 pub struct MonitorHarness {
@@ -149,7 +147,6 @@ pub struct MonitorHarness {
     pub rx: async_channel::Receiver<Msg>,
 }
 
-#[allow(dead_code)]
 impl MonitorHarness {
     /// `patch` is merged into an empty fake snapshot.
     pub fn new(patch: Value) -> MonitorHarness {
@@ -234,7 +231,6 @@ impl MonitorHarness {
     }
 }
 
-#[allow(dead_code)]
 /// A /proc/stat with one core and the given busy and idle ticks.
 pub fn proc_stat(busy: u64, idle: u64) -> String {
     format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 {busy} 0 0 {idle} 0 0 0 0 0 0\n")
