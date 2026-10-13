@@ -15,7 +15,9 @@
 //! table) and only reads the files at startup, so its next unrelated save
 //! can write `ubikit-smoke-*` lines back until WirePlumber restarts. They
 //! name nodes that no longer exist and are harmless; the cleanup prints how
-//! to remove them for good.
+//! to remove them for good. The test stream has its own `media.role`: the
+//! table is keyed by role, and pw-play's default role ("Music") would make
+//! WirePlumber start every real Music stream at the test's 50% gain.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -338,7 +340,7 @@ fn real_pipewire_smoke() {
             Command::new("pw-play")
                 .args([
                     "-P",
-                    "{ application.id = \"ubikit.smoke\" application.name = \"Ubikit Smoke\" }",
+                    "{ application.id = \"ubikit.smoke\" application.name = \"Ubikit Smoke\" media.role = \"ubikit-smoke\" }",
                 ])
                 .args(["--target", "ubikit-smoke-a"])
                 .arg(&cleanup.wav)
