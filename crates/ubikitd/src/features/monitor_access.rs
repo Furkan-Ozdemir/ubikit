@@ -83,6 +83,10 @@ fn grant(
         }
         HelperState::Installed => {}
     }
+    if hub.access_pending(cap) {
+        // Its dialog is already open; its answer will come as `_access`.
+        return Ok(());
+    }
     messages.remove(&cap);
     hub.set_access_pending(cap, true);
     let (helper, weak) = (hub.sources().helper.clone(), Rc::downgrade(hub));
@@ -181,6 +185,40 @@ mod tests {
             &mut m
         )
         .is_none());
+    }
+
+    #[test]
+    fn a_second_grant_while_one_is_pending_opens_no_second_dialog() {
+        let h = MonitorHarness::new(json!({
+            "rapl_present": true,
+            "helper": {"installed": true, "caps": {"system_power": {"supported": true, "granted": false}}}
+        }));
+        h.hub.attach(Family::Power);
+        h.spawner.run();
+        h.fake.take_calls();
+        let mut m = Messages::new();
+        let args = json!({"capability": "system_power"});
+        for _ in 0..2 {
+            assert_eq!(
+                handle(
+                    &h.hub,
+                    "monitor_power",
+                    Capability::SystemPower,
+                    "grant_access",
+                    &args,
+                    &mut m
+                ),
+                Some(Ok(()))
+            );
+        }
+        h.spawner.run();
+        let grants = h
+            .fake
+            .take_calls()
+            .into_iter()
+            .filter(|c| c.op == "helper_grant")
+            .count();
+        assert_eq!(grants, 1);
     }
 
     #[test]

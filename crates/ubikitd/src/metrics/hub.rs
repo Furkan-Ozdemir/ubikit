@@ -436,6 +436,11 @@ impl MetricsHub {
         }
     }
 
+    /// A grant dialog for `cap` is open.
+    pub fn access_pending(&self, cap: Capability) -> bool {
+        self.readings.borrow().access.pending.contains(&cap)
+    }
+
     pub fn set_access_pending(&self, cap: Capability, pending: bool) {
         {
             let mut r = self.readings.borrow_mut();
