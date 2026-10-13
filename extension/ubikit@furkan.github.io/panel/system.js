@@ -184,10 +184,27 @@ export class SystemView {
             this._open, structureKey(section, blocks, this._states)]);
         if (key !== this._key) {
             this._key = key;
+            // A live update (new app ranking, addresses arriving) rebuilds
+            // too: keep the keyboard focus on the rebuilt counterpart.
+            const focused = this._focusedId();
             this._rebuild(visible, section, blocks);
+            if (focused !== null)
+                (this._focusables.get(focused) ?? this._focusables.values().next().value)?.grab_key_focus();
         }
         this._refresh();
         this._syncLeases(section);
+    }
+
+    /** The registered widget holding the key focus, '' for another one inside the view, else null. */
+    _focusedId() {
+        const focus = global.stage.get_key_focus();
+        if (!focus || !this._box.contains(focus))
+            return null;
+        for (const [id, actor] of this._focusables) {
+            if (actor.contains(focus))
+                return id;
+        }
+        return '';
     }
 
     /**
