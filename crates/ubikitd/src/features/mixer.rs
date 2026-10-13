@@ -586,16 +586,12 @@ impl<S: Scheduler> Mixer<S> {
                 match self.hub.backend().set_default(Direction::Output, id).await {
                     Ok(()) => {
                         self.output_error = None;
-                        // Hidden apps are left alone: their route stays saved.
-                        let routed: Vec<AppKey> = self
-                            .routes
-                            .keys()
-                            .filter(|k| !self.hidden.contains_key(*k))
-                            .cloned()
+                        // Every saved route goes (hidden apps' too), but the
+                        // live streams of hidden apps are not touched.
+                        let routed: Vec<AppKey> = std::mem::take(&mut self.routes)
+                            .into_keys()
+                            .filter(|k| !self.hidden.contains_key(k))
                             .collect();
-                        for key in &routed {
-                            self.routes.remove(key);
-                        }
                         self.save_routes(ctx);
                         for row in self
                             .rows(&snap)
@@ -1243,7 +1239,7 @@ mod tests {
     }
 
     #[test]
-    fn switching_the_system_output_leaves_hidden_apps_alone() {
+    fn switching_the_system_output_clears_routes_but_not_hidden_streams() {
         let (mut h, mut m) = setup(
             two_outputs(),
             &[
@@ -1265,7 +1261,7 @@ mod tests {
         );
         assert_eq!(
             h.get(ID, MIXER_APP_OUTPUTS),
-            Some(SettingValue::Str(r#"{"firefox":"spk"}"#.into()))
+            Some(SettingValue::Str("{}".into()))
         );
     }
 

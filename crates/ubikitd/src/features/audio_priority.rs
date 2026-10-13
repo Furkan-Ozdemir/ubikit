@@ -684,6 +684,9 @@ mod tests {
     fn a_reconnect_starts_a_new_baseline_and_enforces_nothing() {
         let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
         h.fake.drop_connection();
+        // A device showed up as the connection dropped: a baseline taken now
+        // would find it unplaced and schedule a placement.
+        h.fake.add_sink(usb("usb2"));
         let state = call(
             &mut h,
             &mut p,
@@ -694,7 +697,10 @@ mod tests {
             }),
         );
         assert_eq!(state["server"], "reconnecting");
-        assert!(h.take_timers().is_empty());
+        assert!(
+            h.take_timers().is_empty(),
+            "nothing is baselined while reconnecting"
+        );
         // A device came and went during the outage.
         h.fake.remove_sink("usb");
         h.fake.restore_connection();
@@ -731,6 +737,38 @@ mod tests {
             audio(Change {
                 streams: true,
                 policy: true,
+                ..Change::default()
+            }),
+        );
+        assert!(h.take_timers().is_empty());
+    }
+
+    #[test]
+    fn an_input_only_change_arms_only_the_input_side() {
+        let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
+        // A microphone appears: the output set is unchanged.
+        h.fake.add_source(source("mic2", "Mic 2"));
+        call(
+            &mut h,
+            &mut p,
+            "_audio",
+            audio(Change {
+                sources: true,
+                ..Change::default()
+            }),
+        );
+        let timers = h.take_timers();
+        assert!(timers.contains(&(250, "_enforce", 1)));
+        call(&mut h, &mut p, "_enforce", json!({"token": 1}));
+        // An output device vanishes, but only sources are reported: the
+        // output side is not a trigger for this event.
+        h.fake.remove_sink("usb");
+        call(
+            &mut h,
+            &mut p,
+            "_audio",
+            audio(Change {
+                sources: true,
                 ..Change::default()
             }),
         );
