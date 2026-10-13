@@ -58,9 +58,9 @@ fn button_row(
     label: &str,
 ) -> gtk::Button {
     let row = adw::ActionRow::builder()
+        .use_markup(false)
         .title(title)
         .subtitle(subtitle)
-        .use_markup(false)
         .build();
     let button = gtk::Button::builder()
         .label(label)

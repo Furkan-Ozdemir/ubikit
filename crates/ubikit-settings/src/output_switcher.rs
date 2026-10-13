@@ -79,14 +79,15 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     let running = Rc::new(Cell::new(false));
     let live_now: Rc<Cell<bool>> = Rc::default();
     let show_outputs = {
-        let (outputs, shortcut_on, running) =
-            (outputs.clone(), shortcut_on.clone(), running.clone());
-        Rc::new(move || outputs.set_visible(running.get() && shortcut_on.is_active()))
+        let (outputs, running) = (outputs.clone(), running.clone());
+        // The switch is passed in: capturing it would make a reference cycle.
+        Rc::new(move |shortcut_on: bool| outputs.set_visible(running.get() && shortcut_on))
     };
     {
         let show_outputs = show_outputs.clone();
-        shortcut_on.connect_active_notify(move |_| show_outputs());
+        shortcut_on.connect_active_notify(move |row| show_outputs(row.is_active()));
     }
+    let shortcut_switch = shortcut_on.downgrade();
 
     let rows: RefCell<Vec<adw::ActionRow>> = RefCell::new(Vec::new());
     let last_devices: RefCell<Value> = RefCell::new(Value::Null);
@@ -109,7 +110,9 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         set_alert(&cycle_alert, state["error"].as_str());
         alerts.set_visible(shortcut_alert.is_visible() || cycle_alert.is_visible());
 
-        show_outputs();
+        if let Some(switch) = shortcut_switch.upgrade() {
+            show_outputs(switch.is_active());
+        }
         outputs.set_sensitive(is_live_now);
         let devices = state["devices"].clone();
         if *last_devices.borrow() != devices {
@@ -169,8 +172,8 @@ fn device_row(
         .valign(gtk::Align::Center)
         .build();
     let row = adw::ActionRow::builder()
-        .title(title)
         .use_markup(false)
+        .title(title)
         .activatable_widget(&check)
         .build();
     row.add_prefix(&check);

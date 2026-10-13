@@ -73,7 +73,13 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .build();
     options.add(&indicator);
     options.add(&shortcut_on);
-    options.add(&shortcut_row(&settings, MIC_SHORTCUT, &gettext("Shortcut")));
+    let shortcut = shortcut_row(&settings, MIC_SHORTCUT, &gettext("Shortcut"));
+    // The recorder only matters while the shortcut is on.
+    shortcut_on
+        .bind_property("active", &shortcut, "visible")
+        .sync_create()
+        .build();
+    options.add(&shortcut);
     shell.page.add(&options);
 
     let alerts = adw::PreferencesGroup::builder().visible(false).build();

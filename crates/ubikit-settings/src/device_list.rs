@@ -62,8 +62,8 @@ impl DeviceList {
 
     fn row(&self, index: usize, item: &ListItem, ids: &Rc<Vec<String>>) -> adw::ActionRow {
         let row = adw::ActionRow::builder()
-            .title(format!("{}. {}", index + 1, item.title))
             .use_markup(false)
+            .title(format!("{}. {}", index + 1, item.title))
             .build();
         if let Some(subtitle) = &item.subtitle {
             row.set_subtitle(subtitle);

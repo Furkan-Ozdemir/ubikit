@@ -108,10 +108,14 @@ test('parsePercent matches the core vectors', () => {
     eq(parsePercent('75%', 200), 0.75);
     eq(parsePercent(' 75 % ', 200), 0.75);
     eq(parsePercent('7,5', 200), 0.075);
+    eq(parsePercent('%58', 100), 0.58);
+    eq(parsePercent('% 58', 100), 0.58);
+    eq(parsePercent(' %7,5 ', 100), 0.075);
+    eq(parsePercent('58 %', 100), 0.58);
     eq(parsePercent('250', 200), 2);
     eq(parsePercent('250', 100), 1);
     eq(parsePercent('-5', 200), 0);
-    for (const bad of ['', '%', 'abc', 'NaN', 'inf', 'Infinity', '1e999', '5 5', '0x10'])
+    for (const bad of ['', '%', 'abc', 'NaN', 'inf', 'Infinity', '1e999', '5 5', '0x10', '%%', '%5%'])
         eq(parsePercent(bad, 200), null);
 });
 

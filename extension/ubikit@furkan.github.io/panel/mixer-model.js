@@ -7,8 +7,11 @@ const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 /** Same rules as ubikit_core::sound::percent::parse_percent. */
 export function parsePercent(text, max) {
     let t = String(text ?? '').trim();
+    // A trailing or a leading sign ("%58" in Turkish).
     if (t.endsWith('%'))
         t = t.slice(0, -1).trim();
+    else if (t.startsWith('%'))
+        t = t.slice(1).trim();
     t = t.replace(',', '.');
     if (!NUMBER.test(t))
         return null;

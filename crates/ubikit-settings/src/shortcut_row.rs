@@ -98,8 +98,8 @@ fn hint() -> String {
 
 pub fn shortcut_row(settings: &gio::Settings, key: &'static str, title: &str) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
-        .title(title)
         .use_markup(false)
+        .title(title)
         .activatable(true)
         .build();
     let label = gtk::ShortcutLabel::builder()

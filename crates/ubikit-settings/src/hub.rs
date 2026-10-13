@@ -42,9 +42,9 @@ impl Hub {
                 .build();
             for feature in catalog.features.iter().filter(|f| f.group == group.id) {
                 let row = adw::ActionRow::builder()
+                    .use_markup(false)
                     .title(feature.name.as_str())
                     .subtitle(feature.description.as_str())
-                    .use_markup(false)
                     .build();
                 if feature.support == "none" {
                     row.set_sensitive(false);
@@ -146,9 +146,9 @@ fn presets_group(
         .build();
     for preset in &catalog.presets {
         let row = adw::ActionRow::builder()
+            .use_markup(false)
             .title(preset.name.as_str())
             .subtitle(preset.description.as_str())
-            .use_markup(false)
             .build();
         let apply = gtk::Button::builder()
             .label(gettext("Apply"))

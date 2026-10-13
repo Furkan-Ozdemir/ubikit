@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 09:44+0300\n"
+"POT-Creation-Date: 2026-10-13 09:56+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -323,7 +323,7 @@ msgstr "Tercih ettiğiniz ses cihazlarını otomatik kullanın."
 #: crates/ubikit-core/src/catalog.rs:585
 #: crates/ubikit-settings/src/mic_mute.rs:26
 #: crates/ubikit-settings/src/mic_mute.rs:35
-#: crates/ubikit-settings/src/mic_mute.rs:98
+#: crates/ubikit-settings/src/mic_mute.rs:104
 #: extension/ubikit@furkan.github.io/panel/indicator.js:240
 msgid "Mute Microphone"
 msgstr "Mikrofonu Sessize Al"
@@ -887,7 +887,7 @@ msgid "This output is no longer available"
 msgstr "Bu çıkış artık kullanılamıyor"
 
 #: crates/ubikitd/src/features/mixer.rs:615
-#: crates/ubikit-settings/src/mixer.rs:492
+#: crates/ubikit-settings/src/mixer.rs:501
 #: extension/ubikit@furkan.github.io/panel/mixer.js:179
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:508
 msgid "Output unavailable"
@@ -1260,7 +1260,7 @@ msgstr "Otomatik olarak en yüksek öncelikli çıkışa geç"
 
 #: crates/ubikit-settings/src/audio_priority.rs:133
 #: crates/ubikit-settings/src/mixer.rs:317
-#: crates/ubikit-settings/src/output_switcher.rs:122
+#: crates/ubikit-settings/src/output_switcher.rs:125
 #: extension/ubikit@furkan.github.io/panel/mixer.js:179
 #: extension/ubikit@furkan.github.io/panel/priority.js:83
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:509
@@ -1279,6 +1279,7 @@ msgid "Switch to the highest-priority microphone automatically"
 msgstr "Otomatik olarak en yüksek öncelikli mikrofona geç"
 
 #: crates/ubikit-settings/src/audio_priority.rs:145
+#: crates/ubikit-settings/src/mixer.rs:437
 #: extension/ubikit@furkan.github.io/panel/mixer.js:195
 #: extension/ubikit@furkan.github.io/panel/priority.js:89
 msgid "No microphones found"
@@ -1290,14 +1291,14 @@ msgid "Current"
 msgstr "Geçerli"
 
 #: crates/ubikit-settings/src/device_list.rs:90
-#: crates/ubikit-settings/src/mixer.rs:642
+#: crates/ubikit-settings/src/mixer.rs:654
 #: extension/ubikit@furkan.github.io/panel/priority.js:41
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:544
 msgid "Move Up"
 msgstr "Yukarı Taşı"
 
 #: crates/ubikit-settings/src/device_list.rs:91
-#: crates/ubikit-settings/src/mixer.rs:643
+#: crates/ubikit-settings/src/mixer.rs:655
 #: extension/ubikit@furkan.github.io/panel/priority.js:43
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:547
 msgid "Move Down"
@@ -1340,7 +1341,7 @@ msgstr "Genel kısayol"
 msgid "Shortcut"
 msgstr "Kısayol"
 
-#: crates/ubikit-settings/src/mic_mute.rs:96
+#: crates/ubikit-settings/src/mic_mute.rs:102
 #: extension/ubikit@furkan.github.io/panel/indicator.js:240
 msgid "Unmute Microphone"
 msgstr "Mikrofonun Sesini Aç"
@@ -1357,7 +1358,7 @@ msgstr "Ses"
 
 #: crates/ubikit-settings/src/mixer.rs:258
 #: crates/ubikit-settings/src/mixer.rs:261
-#: crates/ubikit-settings/src/mixer.rs:549
+#: crates/ubikit-settings/src/mixer.rs:561
 #: extension/ubikit@furkan.github.io/panel/mixer.js:178
 msgid "Output"
 msgstr "Çıkış"
@@ -1369,102 +1370,102 @@ msgid "Microphone"
 msgstr "Mikrofon"
 
 #: crates/ubikit-settings/src/mixer.rs:404
-#: crates/ubikit-settings/src/mixer.rs:489
+#: crates/ubikit-settings/src/mixer.rs:498
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:169
 msgid "Default"
 msgstr "Varsayılan"
 
-#: crates/ubikit-settings/src/mixer.rs:432
+#: crates/ubikit-settings/src/mixer.rs:435
 #: extension/ubikit@furkan.github.io/panel/mixer.js:200
 msgid "Using default until this microphone returns."
 msgstr "Bu mikrofon geri gelene kadar varsayılan kullanılıyor."
 
-#: crates/ubikit-settings/src/mixer.rs:579
+#: crates/ubikit-settings/src/mixer.rs:591
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:519
 msgid "Reset to 100%"
 msgstr "%100'e sıfırla"
 
-#: crates/ubikit-settings/src/mixer.rs:591
-#: crates/ubikit-settings/src/mixer.rs:735
+#: crates/ubikit-settings/src/mixer.rs:603
+#: crates/ubikit-settings/src/mixer.rs:747
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:522
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:595
 msgid "Mute"
 msgstr "Sessize Al"
 
-#: crates/ubikit-settings/src/mixer.rs:636
+#: crates/ubikit-settings/src/mixer.rs:648
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:542
 msgid "Unpin"
 msgstr "Sabitlemeyi Kaldır"
 
-#: crates/ubikit-settings/src/mixer.rs:638
+#: crates/ubikit-settings/src/mixer.rs:650
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:542
 msgid "Pin to Top"
 msgstr "Üste Sabitle"
 
-#: crates/ubikit-settings/src/mixer.rs:644
+#: crates/ubikit-settings/src/mixer.rs:656
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:550
 msgid "Hide from the List"
 msgstr "Listeden Gizle"
 
-#: crates/ubikit-settings/src/mixer.rs:676
+#: crates/ubikit-settings/src/mixer.rs:688
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:504
 msgid "More actions"
 msgstr "Diğer eylemler"
 
-#: crates/ubikit-settings/src/mixer.rs:733
+#: crates/ubikit-settings/src/mixer.rs:745
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:595
 msgid "Unmute"
 msgstr "Sesi Aç"
 
-#: crates/ubikit-settings/src/mixer.rs:743
+#: crates/ubikit-settings/src/mixer.rs:755
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:529
 msgid "Using default until this device returns."
 msgstr "Bu cihaz geri gelene kadar varsayılan kullanılıyor."
 
-#: crates/ubikit-settings/src/mixer.rs:762
+#: crates/ubikit-settings/src/mixer.rs:774
 msgid "Apps"
 msgstr "Uygulamalar"
 
-#: crates/ubikit-settings/src/mixer.rs:785
+#: crates/ubikit-settings/src/mixer.rs:797
 #: extension/ubikit@furkan.github.io/panel/mixer.js:215
 msgid "Apps that use audio show up here"
 msgstr "Ses kullanan uygulamalar burada görünür"
 
-#: crates/ubikit-settings/src/mixer.rs:818
+#: crates/ubikit-settings/src/mixer.rs:831
 #: extension/ubikit@furkan.github.io/panel/mixer.js:279
 msgid "Apps in the list"
 msgstr "Listedeki uygulamalar"
 
-#: crates/ubikit-settings/src/mixer.rs:865
+#: crates/ubikit-settings/src/mixer.rs:878
 #: extension/ubikit@furkan.github.io/panel/mixer.js:351
 msgid "All"
 msgstr "Tümü"
 
-#: crates/ubikit-settings/src/mixer.rs:867
+#: crates/ubikit-settings/src/mixer.rs:880
 msgid "Hidden: {}"
 msgstr "Gizli: {}"
 
-#: crates/ubikit-settings/src/mixer.rs:878
+#: crates/ubikit-settings/src/mixer.rs:891
 #: extension/ubikit@furkan.github.io/panel/mixer.js:243
 msgid "Options"
 msgstr "Seçenekler"
 
-#: crates/ubikit-settings/src/mixer.rs:881
+#: crates/ubikit-settings/src/mixer.rs:894
 #: extension/ubikit@furkan.github.io/panel/mixer.js:253
 msgid "Hide inactive apps"
 msgstr "Etkin olmayan uygulamaları gizle"
 
-#: crates/ubikit-settings/src/mixer.rs:889
+#: crates/ubikit-settings/src/mixer.rs:902
 #: extension/ubikit@furkan.github.io/panel/mixer.js:258
 msgid "Lower volume when headphones disconnect"
 msgstr "Kulaklık çıkarılınca sesi kıs"
 
-#: crates/ubikit-settings/src/mixer.rs:891
+#: crates/ubikit-settings/src/mixer.rs:904
 #: extension/ubikit@furkan.github.io/panel/mixer.js:262
 msgid "Sets the output volume when wired or Bluetooth headphones disconnect."
 msgstr "Kablolu veya Bluetooth kulaklık ayrıldığında çıkış sesini ayarlar."
 
-#: crates/ubikit-settings/src/mixer.rs:899
+#: crates/ubikit-settings/src/mixer.rs:912
 #: extension/ubikit@furkan.github.io/panel/mixer.js:294
 msgid "Volume after disconnect"
 msgstr "Ayrıldıktan sonraki ses"
@@ -1484,7 +1485,7 @@ msgstr "Döngüdeki çıkışlar"
 msgid "Choose outputs; the shortcut moves to the next available one."
 msgstr "Çıkışları seçin; kısayol sıradaki kullanılabilir çıkışa geçer."
 
-#: crates/ubikit-settings/src/output_switcher.rs:163
+#: crates/ubikit-settings/src/output_switcher.rs:166
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:188
 #: extension/ubikit@furkan.github.io/panel/switcher.js:43
 #, c-format, javascript-format

@@ -428,8 +428,13 @@ impl Input {
         };
         self.combo.set_selected(selection(index));
         self.updating.set(false);
+        // Nothing to choose from (a saved but absent choice still can be cleared).
+        let none = devices.is_empty() && !priority && !unavailable;
+        self.combo.set_sensitive(!none);
         self.combo.set_subtitle(&if unavailable {
             gettext("Using default until this microphone returns.")
+        } else if none {
+            gettext("No microphones found")
         } else {
             String::new()
         });
@@ -459,16 +464,20 @@ struct AppWidgets {
     updating: Rc<Cell<bool>>,
 }
 
-fn app_icon(key: &str, icon: &Value) -> gtk::Image {
-    let desktop_id = format!("{key}.desktop");
+/// Icons of the installed desktop apps by desktop-file id.
+type DesktopIcons = HashMap<String, gio::Icon>;
+
+fn desktop_icons() -> DesktopIcons {
+    gio::AppInfo::all()
+        .into_iter()
+        .filter_map(|info| Some((info.id()?.to_string(), info.icon()?)))
+        .collect()
+}
+
+fn app_icon(key: &str, icon: &Value, desktop: &DesktopIcons) -> gtk::Image {
     let from_desktop = (!key.starts_with("stream:"))
-        .then(|| {
-            gio::AppInfo::all()
-                .into_iter()
-                .find(|info| info.id().is_some_and(|id| id == desktop_id.as_str()))
-        })
-        .flatten()
-        .and_then(|info| info.icon());
+        .then(|| desktop.get(&format!("{key}.desktop")).cloned())
+        .flatten();
     let image = match (from_desktop, icon.as_str().filter(|n| !n.is_empty())) {
         (Some(icon), _) => gtk::Image::from_gicon(&icon),
         (None, Some(name))
@@ -512,6 +521,7 @@ impl AppWidgets {
         index: usize,
         outputs: &[Value],
         pinned_map: &PinnedMap,
+        desktop: &DesktopIcons,
     ) -> AppWidgets {
         let app = &apps[index];
         let key = text(&app["key"]).to_string();
@@ -520,13 +530,15 @@ impl AppWidgets {
         let updating = Rc::new(Cell::new(false));
 
         let row = adw::ActionRow::builder().use_markup(false).build();
-        row.add_prefix(&app_icon(&key, &app["icon"]));
+        row.add_prefix(&app_icon(&key, &app["icon"], desktop));
+        if pinned {
+            // Next to the name, which is the row's title.
+            let pin = gtk::Image::from_icon_name("view-pin-symbolic");
+            row.add_prefix(&pin);
+        }
 
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         controls.set_valign(gtk::Align::Center);
-        if pinned {
-            controls.append(&gtk::Image::from_icon_name("view-pin-symbolic"));
-        }
 
         let level = {
             let (ctx, key) = (ctx.clone(), key.clone());
@@ -788,8 +800,9 @@ impl Apps {
                 self.group.add(&row);
                 *self.placeholder.borrow_mut() = Some(row);
             }
+            let desktop = desktop_icons();
             for index in 0..apps.len() {
-                let widgets = AppWidgets::new(ctx, apps, index, outputs, &self.pinned);
+                let widgets = AppWidgets::new(ctx, apps, index, outputs, &self.pinned, &desktop);
                 self.group.add(&widgets.row);
                 self.rows.borrow_mut().push(widgets);
             }
@@ -846,8 +859,8 @@ impl AppList {
                 .valign(gtk::Align::Center)
                 .build();
             let row = adw::ActionRow::builder()
-                .title(text(&entry["name"]))
                 .use_markup(false)
+                .title(text(&entry["name"]))
                 .activatable_widget(&check)
                 .build();
             row.add_prefix(&check);

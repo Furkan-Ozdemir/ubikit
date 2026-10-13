@@ -14,12 +14,16 @@ pub fn percent_text(v: f64) -> u32 {
 }
 
 /// Parses what a user typed into a percent label: surrounding spaces and a
-/// trailing `%` are optional, `.` and `,` are decimal separators. Returns a
+/// trailing or leading `%` (Turkish writes "%58") are optional, `.` and `,` are decimal separators. Returns a
 /// fraction (75 → 0.75) clamped to `[0, max_percent / 100]`, or `None` when
 /// the text is not a finite number.
 pub fn parse_percent(text: &str, max_percent: u32) -> Option<f64> {
     let t = text.trim();
-    let t = t.strip_suffix('%').unwrap_or(t).trim();
+    let t = t
+        .strip_suffix('%')
+        .or_else(|| t.strip_prefix('%'))
+        .unwrap_or(t)
+        .trim();
     if t.is_empty() {
         return None;
     }
@@ -55,6 +59,10 @@ mod tests {
         assert_eq!(parse_percent("75", 200), Some(0.75));
         assert_eq!(parse_percent("75%", 200), Some(0.75));
         assert_eq!(parse_percent(" 75 % ", 200), Some(0.75));
+        assert_eq!(parse_percent("%58", 100), Some(0.58));
+        assert_eq!(parse_percent("% 58", 100), Some(0.58));
+        assert_eq!(parse_percent(" %7,5 ", 100), Some(0.075));
+        assert_eq!(parse_percent("58 %", 100), Some(0.58));
         assert_eq!(parse_percent("7,5", 200), Some(0.075));
         assert_eq!(parse_percent("7.5", 100), Some(0.075));
         assert_eq!(parse_percent("250", 200), Some(2.0));
