@@ -13,15 +13,16 @@ use ubikit_core::monitor::readouts::{readout_blocks, readout_values, Bar, Block,
 use super::Ctx;
 
 /// The preview looks like the (dark) top bar in light and dark styles.
-pub const CSS: &str = "
-.ubikit-readout-preview {
-  background-color: #1e1e1e;
-  color: #ffffff;
-  border-radius: 12px;
-  padding: 6px 14px;
-}
-.ubikit-readout-preview .caption { font-size: 0.7em; font-weight: bold; }
-";
+/// Single-line literals: xgettext's C lexer warns about multi-line ones.
+pub const CSS: &str = concat!(
+    ".ubikit-readout-preview {\n",
+    "  background-color: #1e1e1e;\n",
+    "  color: #ffffff;\n",
+    "  border-radius: 12px;\n",
+    "  padding: 6px 14px;\n",
+    "}\n",
+    ".ubikit-readout-preview .caption { font-size: 0.7em; font-weight: bold; }\n",
+);
 
 /// Pressure dot colors (GNOME palette), by `Block::dot`.
 fn dot_color(dot: &str) -> &'static str {
