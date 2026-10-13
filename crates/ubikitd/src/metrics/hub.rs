@@ -36,18 +36,20 @@ use ubikit_core::monitor::power::{
 };
 use ubikit_core::monitor::prefs::MonitorPrefs;
 use ubikit_core::monitor::procs::{
-    energy, group, memory_values, reconcile, AppGroup, AppItem, AppKey, ProcessMeter, APP_LIMIT,
-    CPU_MIN_PERCENT, GPU_MIN_PERCENT,
+    energy, group, memory_values, reconcile, AppGroup, AppItem, AppKey, ProcSample, ProcessMeter,
+    APP_LIMIT, CPU_MIN_PERCENT, GPU_MIN_PERCENT,
 };
 use ubikit_core::monitor::smooth::{
     Carry, GpuSmoother, TemperatureCache, CPU_CARRY_MISSES, MEMORY_CARRY,
 };
-use ubikit_core::monitor::thermal::{cpu_temperature, gpu_temperature};
+use ubikit_core::monitor::thermal::{cpu_temperature, gpu_temperature, HwmonReading};
 use ubikit_core::monitor::usb::connected_devices;
 use ubikit_core::monitor::{round1, Client, Family, Kind, Mono, Need, Needs, Sampling};
 
 use super::leases::{LeaseTable, PutOutcome};
-use super::{AppsReading, DiskIo, ProcWant, Readings, SourceError, Sources, TickHandle};
+use super::{
+    AppsReading, DiskIo, ProcWant, Readings, SourceError, Sources, SystemSource, TickHandle,
+};
 use crate::app::Msg;
 
 /// UPower and UDisks connections stay this long after the plan stops
@@ -211,6 +213,34 @@ fn max_opt(a: Option<f64>, b: Option<f64>) -> Option<f64> {
         (Some(x), Some(y)) => Some(x.max(y)),
         (x, None) => x,
         (None, y) => y,
+    }
+}
+
+/// Reads that several kinds of one tick share, done on first use (§13):
+/// the process scan, with what every apps list due on this tick needs, and
+/// hwmon (CPU and GPU temperature).
+struct TickReads {
+    want: ProcWant,
+    samples: Option<Vec<ProcSample>>,
+    hwmons: Option<Vec<HwmonReading>>,
+}
+
+impl TickReads {
+    fn new(want: ProcWant) -> TickReads {
+        TickReads {
+            want,
+            samples: None,
+            hwmons: None,
+        }
+    }
+
+    fn samples(&mut self, sys: &dyn SystemSource) -> &[ProcSample] {
+        let want = self.want;
+        self.samples.get_or_insert_with(|| sys.processes(want))
+    }
+
+    fn hwmons(&mut self, sys: &dyn SystemSource) -> &[HwmonReading] {
+        self.hwmons.get_or_insert_with(|| sys.hwmons())
     }
 }
 
@@ -698,11 +728,12 @@ impl MetricsHub {
     }
 
     /// nvidia-smi runs only while GPU kinds are planned, restarted with the
-    /// new `-lms` period when the interval changes (§4.7); UPower, UDisks and
-    /// the helper's connection are released 60 s after the plan stops
-    /// needing them.
+    /// new `-lms` period when the interval changes (§4.7); the process table
+    /// goes as soon as no apps list is planned; UPower, UDisks and the
+    /// helper's connection are released 60 s after the plan stops needing
+    /// them.
     fn manage_connections(&self) {
-        let (gpu_on, interval, need_power, need_disks, need_helper) = {
+        let (gpu_on, interval, need_power, need_disks, need_helper, need_procs) = {
             let st = self.st.borrow();
             let p = &st.plan;
             (
@@ -711,8 +742,12 @@ impl MetricsHub {
                 p.has(Kind::Power) || p.has(Kind::Peripherals) || p.has(Kind::SystemPower),
                 p.has(Kind::Smart),
                 p.has(Kind::SystemPower) || p.has(Kind::Smart),
+                p.has(Kind::ProcsCpu) || p.has(Kind::ProcsMem) || p.has(Kind::ProcsGpu),
             )
         };
+        if !need_procs {
+            self.src.system.release_processes();
+        }
         let interval_ms = interval * 1000;
         let set_nvidia = {
             let mut st = self.st.borrow_mut();
@@ -776,10 +811,15 @@ impl MetricsHub {
             let mut st = self.st.borrow_mut();
             let mut r = self.readings.borrow_mut();
             let (st, r) = (&mut *st, &mut *r);
-            self.read_cpu(st, r, &has, plan, now, &mut fresh, &mut pushes);
-            self.read_gpu(st, r, &has, plan, now, &mut fresh, &mut pushes);
+            let mut reads = TickReads::new(ProcWant {
+                cpu: has(Kind::ProcsCpu),
+                memory: has(Kind::ProcsMem),
+            });
+            let reads = &mut reads;
+            self.read_cpu(st, r, &has, plan, now, &mut fresh, &mut pushes, reads);
+            self.read_gpu(st, r, &has, plan, now, &mut fresh, &mut pushes, reads);
             self.read_memory(st, r, &has, now, &mut fresh, &mut pushes);
-            self.read_processes(st, r, &has, plan, now, &mut fresh);
+            self.read_processes(st, r, &has, plan, now, &mut fresh, reads);
             self.read_network(st, r, &has, now, &mut fresh, &mut pushes);
             self.read_disks(st, r, &has, now, &mut fresh, &mut pushes);
             if has(Kind::Usb) {
@@ -821,6 +861,7 @@ impl MetricsHub {
         now: Mono,
         fresh: &mut Fresh,
         pushes: &mut Pushes,
+        reads: &mut TickReads,
     ) {
         let sys = &self.src.system;
         if has(Kind::Cpu) || has(Kind::Cores) {
@@ -863,9 +904,9 @@ impl MetricsHub {
         if has(Kind::CpuTemp) {
             // ACPI thermal zones are slow to read (ms each); they are only
             // the fallback when no CPU hwmon answers.
-            let hwmons = sys.hwmons();
-            let raw = cpu_temperature(&hwmons, &[])
-                .or_else(|| cpu_temperature(&hwmons, &sys.thermal_zones()));
+            let hwmons = reads.hwmons(sys.as_ref());
+            let raw = cpu_temperature(hwmons, &[])
+                .or_else(|| cpu_temperature(hwmons, &sys.thermal_zones()));
             let stride = plan.strides.get(&Kind::CpuTemp).copied().unwrap_or(1) * plan.interval;
             let v = st.meters.cpu_temp.update(raw, now, stride);
             r.cpu.temperature = v.map(|x| x.0);
@@ -884,6 +925,7 @@ impl MetricsHub {
         now: Mono,
         fresh: &mut Fresh,
         pushes: &mut Pushes,
+        reads: &mut TickReads,
     ) {
         if !(has(Kind::Gpu) || has(Kind::GpuTemp) || has(Kind::ProcsGpu)) {
             return;
@@ -920,10 +962,10 @@ impl MetricsHub {
             }
             if has(Kind::ProcsGpu) {
                 let groups = fdinfo.as_ref().map(|u| {
-                    let samples = sys.processes(ProcWant::default());
+                    let samples = reads.samples(sys.as_ref());
                     let overall = r.gpu.usage.map_or(f64::MAX, |g| g * 100.0);
                     reconcile(
-                        group(&u.per_pid, &samples, GPU_MIN_PERCENT),
+                        group(&u.per_pid, samples, GPU_MIN_PERCENT),
                         overall,
                         APP_LIMIT,
                     )
@@ -944,7 +986,7 @@ impl MetricsHub {
             mark(fresh, Family::Gpu, Kind::Gpu);
         }
         if has(Kind::GpuTemp) {
-            let hwmons = sys.hwmons();
+            let hwmons = reads.hwmons(sys.as_ref());
             let mut hottest = None;
             for g in &gpus {
                 let t = if g.asleep {
@@ -1024,6 +1066,7 @@ impl MetricsHub {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn read_processes(
         &self,
         st: &mut HubState,
@@ -1032,20 +1075,18 @@ impl MetricsHub {
         plan: &SamplingPlan,
         now: Mono,
         fresh: &mut Fresh,
+        reads: &mut TickReads,
     ) {
         let sys = &self.src.system;
         if has(Kind::ProcsCpu) {
-            let samples = sys.processes(ProcWant {
-                cpu: true,
-                memory: false,
-            });
+            let samples = reads.samples(sys.as_ref());
             let per_pid =
                 st.meters
                     .procs
-                    .update(&samples, now, sys.clk_tck(), sys.ncpu(), plan.interval);
+                    .update(samples, now, sys.clk_tck(), sys.ncpu(), plan.interval);
             let groups: Option<Vec<AppGroup>> = per_pid.map(|v| {
                 let overall = r.cpu.usage.map_or(f64::MAX, |u| u * 100.0);
-                reconcile(group(&v, &samples, CPU_MIN_PERCENT), overall, APP_LIMIT)
+                reconcile(group(&v, samples, CPU_MIN_PERCENT), overall, APP_LIMIT)
             });
             r.cpu.apps = Some(apps(groups.as_deref().map(|g| self.items(g, false))));
             mark(fresh, Family::Cpu, Kind::ProcsCpu);
@@ -1066,13 +1107,10 @@ impl MetricsHub {
             }
         }
         if has(Kind::ProcsMem) {
-            let samples = sys.processes(ProcWant {
-                cpu: false,
-                memory: true,
-            });
+            let samples = reads.samples(sys.as_ref());
             let overall = r.memory.view.as_ref().map_or(f64::MAX, |m| m.used as f64);
             let groups = reconcile(
-                group(&memory_values(&samples), &samples, 1.0),
+                group(&memory_values(samples), samples, 1.0),
                 overall,
                 APP_LIMIT,
             );
@@ -1757,6 +1795,39 @@ mod tests {
     }
 
     #[test]
+    fn one_process_scan_serves_every_apps_list_of_a_tick() {
+        let t = setup(json!({"proc_stat": stat(100, 100)}));
+        t.hub.attach(Family::Cpu);
+        t.hub.attach(Family::Memory);
+        t.hub
+            .watch(Family::Cpu, Client::Panel, needs(&[Need::Apps]));
+        t.hub
+            .watch(Family::Memory, Client::Panel, needs(&[Need::Apps]));
+        t.fake.take_scans();
+        t.fake.take_releases();
+        // CPU apps every 2 s, memory apps every 8 s: both are due here.
+        t.advance(8000);
+        t.hub.tick_now();
+        let both = ProcWant {
+            cpu: true,
+            memory: true,
+        };
+        assert_eq!(t.fake.take_scans(), [both]);
+        t.advance(2000);
+        t.hub.tick_now();
+        let cpu = ProcWant {
+            cpu: true,
+            memory: false,
+        };
+        assert_eq!(t.fake.take_scans(), [cpu]);
+        // The process table goes when the last apps list does.
+        t.hub.unwatch(Family::Cpu, Client::Panel);
+        assert_eq!(t.fake.take_releases(), 0);
+        t.hub.unwatch(Family::Memory, Client::Panel);
+        assert_eq!(t.fake.take_releases(), 1);
+    }
+
+    #[test]
     fn thermal_zones_are_read_only_without_a_cpu_hwmon() {
         let t = setup(json!({
             "hwmons": [{"name": "coretemp", "temps": [{"label": "Core 0", "celsius": 54.0}]}],
@@ -1774,6 +1845,25 @@ mod tests {
         t.hub
             .watch(Family::Cpu, Client::Panel, needs(&[Need::Temperature]));
         assert_eq!(t.hub.readings().cpu.temperature, Some(60.0));
+    }
+
+    #[test]
+    fn cpu_and_gpu_temperature_share_one_hwmon_read() {
+        let t = setup(json!({
+            "hwmons": [{"name": "coretemp", "temps": [{"label": "Core 0", "celsius": 54.0}]}]
+        }));
+        t.hub.attach(Family::Cpu);
+        t.hub.attach(Family::Gpu);
+        t.hub
+            .watch(Family::Cpu, Client::Panel, needs(&[Need::Temperature]));
+        t.hub
+            .watch(Family::Gpu, Client::Panel, needs(&[Need::Temperature]));
+        t.fake.take_calls();
+        t.advance(2000);
+        t.hub.tick_now();
+        let ops: Vec<String> = t.fake.take_calls().into_iter().map(|c| c.op).collect();
+        assert_eq!(ops.iter().filter(|o| *o == "hwmons").count(), 1, "{ops:?}");
+        assert_eq!(t.hub.readings().cpu.temperature, Some(54.0));
     }
 
     #[test]

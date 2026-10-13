@@ -6,9 +6,10 @@
 //! nvidia-smi started for it (D14).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::io;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ use ubikit_core::monitor::power::UcsiReading;
 use ubikit_core::monitor::procs::{
     memory_candidates, parse_cgroup, parse_pid_stat, parse_smaps_pss, parse_statm_rss, ProcSample,
 };
-use ubikit_core::monitor::thermal::{HwmonReading, TempInput};
+use ubikit_core::monitor::thermal::{temps_used, HwmonReading, TempInput};
 use ubikit_core::monitor::usb::UsbView;
 
 use super::nvidia::{CardPower, NvidiaSmi};
@@ -29,12 +30,99 @@ use super::{ProcWant, SourceError, SystemSource};
 
 const FD_CACHE: Duration = Duration::from_secs(10);
 
-/// Own processes' DRM fds (pid → fd numbers), rescanned every 10 s and
-/// whenever a new pid appears.
+/// Own processes' DRM fds (pid → fd numbers; other users' pids map to
+/// none). A new pid's fds are listed when it appears, every pid's every
+/// 10 s (§4.7).
 #[derive(Default)]
 struct FdCache {
     at: Option<Instant>,
     fds: BTreeMap<u32, Vec<String>>,
+}
+
+/// A process's uid and cgroup are read again this often (spread over 16 s
+/// by pid so they do not all come due on one tick)...
+const IDENTITY_TTL: Duration = Duration::from_secs(30);
+/// ...and on every scan while the process is younger than this: GNOME
+/// moves a launched app into its `app-*.scope` just after it starts.
+const SETTLE_SECS: f64 = 10.0;
+
+/// What a scan keeps of one process between ticks.
+struct PidEntry {
+    /// `stat` field 22; another value means another process with this pid.
+    start: u64,
+    /// `stat` held open: one pread per tick instead of open/read/close.
+    stat: Option<fs::File>,
+    uid: u32,
+    cgroup: Option<String>,
+    checked: Instant,
+    settled: bool,
+}
+
+impl PidEntry {
+    fn identity_due(&self, pid: u32, now: Instant) -> bool {
+        let ttl = IDENTITY_TTL + Duration::from_secs(u64::from(pid % 16));
+        !self.settled || now.duration_since(self.checked) >= ttl
+    }
+}
+
+/// The process table of the apps lists (§4.14, §13), dropped when no apps
+/// list is planned. At most `cap` stat files are held open.
+struct PidTable {
+    pids: HashMap<u32, PidEntry>,
+    cap: usize,
+    buf: Vec<u8>,
+}
+
+impl PidTable {
+    fn new() -> PidTable {
+        // Half of the soft open-file limit (1024 for user services), so the
+        // rest of the daemon always has room.
+        let mut lim = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit only writes the struct it is given.
+        let soft = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } == 0 {
+            lim.rlim_cur
+        } else {
+            256
+        };
+        PidTable {
+            pids: HashMap::new(),
+            cap: usize::try_from(soft / 2).unwrap_or(512).min(1024),
+            buf: Vec::with_capacity(1024),
+        }
+    }
+
+    fn held(&self) -> usize {
+        self.pids.values().filter(|e| e.stat.is_some()).count()
+    }
+}
+
+/// The whole file at `file`'s offset 0 into `buf`. A procfs record comes in
+/// one read; a short read ending in a newline is taken as the end.
+fn read_whole(file: &fs::File, buf: &mut Vec<u8>) -> io::Result<()> {
+    buf.clear();
+    loop {
+        if buf.len() == buf.capacity() {
+            buf.reserve(1024);
+        }
+        let (len, cap) = (buf.len(), buf.capacity());
+        buf.resize(cap, 0);
+        match file.read_at(&mut buf[len..], len as u64) {
+            Ok(n) => {
+                buf.truncate(len + n);
+                if n == 0 || (len + n < cap && buf.ends_with(b"\n")) {
+                    return Ok(());
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => buf.truncate(len),
+            Err(e) => {
+                buf.truncate(len);
+                return Err(e);
+            }
+        }
+    }
 }
 
 /// A DRM card and its PCI device directory.
@@ -52,6 +140,7 @@ pub struct ProcSource {
     page: u64,
     ncpu: usize,
     fds: RefCell<FdCache>,
+    table: RefCell<PidTable>,
     nvidia: Rc<NvidiaSmi>,
 }
 
@@ -93,6 +182,7 @@ impl ProcSource {
             page: sysconf(libc::_SC_PAGESIZE, 4096),
             ncpu: sysconf(libc::_SC_NPROCESSORS_ONLN, 1) as usize,
             fds: RefCell::new(FdCache::default()),
+            table: RefCell::new(PidTable::new()),
             nvidia: NvidiaSmi::new(),
         }
     }
@@ -140,11 +230,18 @@ impl ProcSource {
             .map(str::to_string)
     }
 
-    fn pids(&self) -> Vec<(u32, PathBuf)> {
-        self.entries("proc")
-            .into_iter()
-            .filter_map(|(name, path)| Some((name.parse::<u32>().ok()?, path)))
-            .collect()
+    /// The pids of /proc in name order (as `entries` sorts), so app groups
+    /// keep their tie order.
+    fn pid_numbers(&self) -> Vec<u32> {
+        let Ok(dir) = fs::read_dir(self.path("proc")) else {
+            return Vec::new();
+        };
+        let mut pids: Vec<u32> = dir
+            .filter_map(Result::ok)
+            .filter_map(|e| e.file_name().to_str()?.parse().ok())
+            .collect();
+        pids.sort_by_cached_key(u32::to_string);
+        pids
     }
 
     fn own(&self, proc_dir: &Path) -> bool {
@@ -157,7 +254,8 @@ impl ProcSource {
         let Ok(dir) = fs::read_dir(proc_dir.join("fd")) else {
             return Vec::new();
         };
-        dir.filter_map(Result::ok)
+        let mut fds: Vec<String> = dir
+            .filter_map(Result::ok)
             .filter(|e| {
                 fs::read_link(e.path()).is_ok_and(|t| {
                     let t = t.to_string_lossy();
@@ -165,7 +263,9 @@ impl ProcSource {
                 })
             })
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect()
+            .collect();
+        fds.sort_by_key(|fd| fd.parse::<u32>().unwrap_or(u32::MAX));
+        fds
     }
 
     /// `/sys/class/drm/card[0-9]+`, one per PCI device. Nothing read here
@@ -320,7 +420,7 @@ impl SystemSource for ProcSource {
                     && Self::read_in(&dir.join("device/power"), "runtime_status").as_deref()
                         == Some("suspended");
                 let mut temps = Vec::new();
-                if !asleep {
+                if !asleep && temps_used(&name, device.as_deref()) {
                     let mut inputs: Vec<String> = fs::read_dir(&dir)
                         .ok()?
                         .filter_map(Result::ok)
@@ -412,29 +512,29 @@ impl SystemSource for ProcSource {
     }
 
     fn drm_clients(&self) -> Vec<DrmClientSample> {
-        let pids: Vec<(u32, PathBuf)> = self
-            .pids()
-            .into_iter()
-            .filter(|(_, p)| self.own(p))
-            .collect();
-        {
-            let mut cache = self.fds.borrow_mut();
-            let stale = cache.at.is_none_or(|t| t.elapsed() >= FD_CACHE)
-                || pids.iter().any(|(pid, _)| !cache.fds.contains_key(pid));
-            if stale {
-                cache.fds = pids
-                    .iter()
-                    .map(|(pid, p)| (*pid, self.dri_fds(p)))
-                    .collect();
-                cache.at = Some(Instant::now());
-            }
+        let proc_dir = self.path("proc");
+        let pids = self.pid_numbers();
+        let mut cache = self.fds.borrow_mut();
+        if cache.at.is_none_or(|t| t.elapsed() >= FD_CACHE) {
+            cache.fds.clear();
+            cache.at = Some(Instant::now());
+        } else {
+            let live: HashSet<u32> = pids.iter().copied().collect();
+            cache.fds.retain(|pid, _| live.contains(pid));
         }
-        let cache = self.fds.borrow();
         let mut out = Vec::new();
-        for (pid, dir) in &pids {
-            for fd in cache.fds.get(pid).into_iter().flatten() {
+        for pid in pids {
+            let dir = proc_dir.join(pid.to_string());
+            let fds = cache.fds.entry(pid).or_insert_with(|| {
+                if self.own(&dir) {
+                    self.dri_fds(&dir)
+                } else {
+                    Vec::new()
+                }
+            });
+            for fd in fds.iter() {
                 if let Some(text) = Self::read_in(&dir.join("fdinfo"), fd) {
-                    out.extend(parse_fdinfo(*pid, &text));
+                    out.extend(parse_fdinfo(pid, &text));
                 }
             }
         }
@@ -545,28 +645,91 @@ impl SystemSource for ProcSource {
     }
 
     fn processes(&self, want: ProcWant) -> Vec<ProcSample> {
-        let mut out: Vec<ProcSample> = self
-            .pids()
-            .into_iter()
-            .filter_map(|(pid, dir)| {
-                let stat = parse_pid_stat(&Self::read_in(&dir, "stat")?)?;
-                let uid = fs::metadata(&dir).ok()?.uid();
-                Some(ProcSample {
-                    pid,
-                    ppid: stat.ppid,
-                    uid,
-                    comm: stat.comm,
-                    ticks: want.cpu.then_some(stat.ticks),
-                    cgroup: Self::read_in(&dir, "cgroup").and_then(|t| parse_cgroup(&t)),
-                    rss: if want.memory {
-                        Self::read_in(&dir, "statm").and_then(|t| parse_statm_rss(&t, self.page))
-                    } else {
-                        None
-                    },
-                    pss: None,
-                })
-            })
-            .collect();
+        let now = Instant::now();
+        let uptime = self.uptime();
+        let proc_dir = self.path("proc");
+        let listed = self.pid_numbers();
+        let mut table = self.table.borrow_mut();
+        // Exited processes leave the table and close their files.
+        let live: HashSet<u32> = listed.iter().copied().collect();
+        table.pids.retain(|pid, _| live.contains(pid));
+        let mut held = table.held();
+        let PidTable { pids, cap, buf } = &mut *table;
+        let mut out: Vec<ProcSample> = Vec::with_capacity(listed.len());
+        for pid in listed {
+            let dir = || proc_dir.join(pid.to_string());
+            let parse = |buf: &[u8]| std::str::from_utf8(buf).ok().and_then(parse_pid_stat);
+            let old = pids.remove(&pid);
+            if old.as_ref().is_some_and(|e| e.stat.is_some()) {
+                held -= 1;
+            }
+            // The held file; when its process is gone (or the pid names
+            // another one now) the path is opened again.
+            let kept = old.as_ref().and_then(|e| {
+                read_whole(e.stat.as_ref()?, buf).ok()?;
+                parse(buf).filter(|s| s.start == e.start)
+            });
+            let (stat, opened) = match kept {
+                Some(stat) => (stat, None),
+                None => {
+                    let Ok(file) = fs::File::open(dir().join("stat")) else {
+                        continue;
+                    };
+                    let Some(stat) = read_whole(&file, buf).ok().and_then(|()| parse(buf)) else {
+                        continue;
+                    };
+                    (stat, Some(file))
+                }
+            };
+            let mut entry = match old {
+                Some(e) if e.start == stat.start => e,
+                _ => PidEntry {
+                    start: stat.start,
+                    stat: None,
+                    uid: 0,
+                    cgroup: None,
+                    checked: now,
+                    settled: false,
+                },
+            };
+            if let Some(file) = opened {
+                entry.stat = (entry.stat.is_some() || held < *cap).then_some(file);
+            }
+            if entry.identity_due(pid, now) {
+                let Ok(meta) = fs::metadata(dir()) else {
+                    continue;
+                };
+                entry.uid = meta.uid();
+                entry.cgroup = Self::read_in(&dir(), "cgroup").and_then(|t| parse_cgroup(&t));
+                entry.checked = now;
+                entry.settled = uptime.is_some_and(|up| {
+                    up - stat.start as f64 / self.clk_tck.max(1) as f64 >= SETTLE_SECS
+                });
+            }
+            let rss = if want.memory {
+                fs::File::open(dir().join("statm"))
+                    .and_then(|f| read_whole(&f, buf))
+                    .ok()
+                    .and_then(|()| std::str::from_utf8(buf).ok())
+                    .and_then(|t| parse_statm_rss(t, self.page))
+            } else {
+                None
+            };
+            out.push(ProcSample {
+                pid,
+                ppid: stat.ppid,
+                uid: entry.uid,
+                comm: stat.comm,
+                ticks: want.cpu.then_some(stat.ticks),
+                cgroup: entry.cgroup.clone(),
+                rss,
+                pss: None,
+            });
+            if entry.stat.is_some() {
+                held += 1;
+            }
+            pids.insert(pid, entry);
+        }
         if want.memory {
             let own: Vec<ProcSample> = out.iter().filter(|s| s.uid == self.uid).cloned().collect();
             for pid in memory_candidates(&own) {
@@ -578,6 +741,10 @@ impl SystemSource for ProcSource {
             }
         }
         out
+    }
+
+    fn release_processes(&self) {
+        self.table.borrow_mut().pids.clear();
     }
 
     fn usb_devices(&self) -> Vec<UsbView> {
@@ -761,8 +928,24 @@ mod tests {
             "sys/class/hwmon/hwmon7",
             "../../devices/pci0000:00/0000:00:01.0/0000:01:00.0/hwmon/hwmon7",
         );
+        // An ACPI zone's hwmon: no CPU driver, no PCI device. Nothing uses
+        // its inputs, and ACPI reads take milliseconds.
+        t.file(
+            "sys/devices/virtual/thermal/thermal_zone0/hwmon1/name",
+            "acpitz_0\n",
+        )
+        .file(
+            "sys/devices/virtual/thermal/thermal_zone0/hwmon1/temp1_input",
+            "25000\n",
+        )
+        .link(
+            "sys/class/hwmon/hwmon1",
+            "../../devices/virtual/thermal/thermal_zone0/hwmon1",
+        );
         let h = t.source().hwmons();
-        assert_eq!(h.len(), 2);
+        assert_eq!(h.len(), 3);
+        let acpi = h.iter().find(|x| x.name == "acpitz_0").unwrap();
+        assert!(acpi.temps.is_empty() && !acpi.asleep);
         let core = h.iter().find(|x| x.name == "coretemp").unwrap();
         assert_eq!(core.temps.len(), 2);
         assert_eq!(core.temps[1].label.as_deref(), Some("Core 0"));
@@ -980,6 +1163,149 @@ mod tests {
         assert_eq!(b["dm-0"].slaves, ["sdb2"]);
         assert_eq!(b["dm-0"].dm_name.as_deref(), Some("luks-root"));
         assert!(!b["sdb"].removable && !b["sdb"].usb);
+    }
+
+    fn stat_line(pid: u32, ticks: u64, start: u64) -> String {
+        format!("{pid} (app) S 1 {pid} {pid} 0 -1 0 0 0 0 0 {ticks} 0 0 0 20 0 1 0 {start} 0 0\n")
+    }
+
+    fn cgroup_line(app: &str) -> String {
+        format!(
+            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-{app}-7.scope\n"
+        )
+    }
+
+    fn cpu_scan(s: &ProcSource) -> BTreeMap<u32, (Option<u64>, String)> {
+        s.processes(ProcWant {
+            cpu: true,
+            memory: false,
+        })
+        .into_iter()
+        .map(|p| (p.pid, (p.ticks, p.cgroup.unwrap_or_default())))
+        .collect()
+    }
+
+    #[test]
+    fn a_settled_identity_is_kept_until_the_pid_is_reused() {
+        let t = Tree::new("pidreuse");
+        // Up 1000 s; the process started 1 s after boot, so it is settled.
+        t.file("proc/uptime", "1000.00 9000.00\n")
+            .file("proc/50/stat", &stat_line(50, 10, 100))
+            .file("proc/50/cgroup", &cgroup_line("copyq"));
+        let s = t.source();
+        assert!(cpu_scan(&s)[&50].1.ends_with("copyq-7.scope"));
+        // The held stat file is read again on every scan.
+        t.file("proc/50/stat", &stat_line(50, 25, 100))
+            .file("proc/50/cgroup", &cgroup_line("other"));
+        let scan = cpu_scan(&s);
+        assert_eq!(scan[&50].0, Some(25));
+        assert!(scan[&50].1.ends_with("copyq-7.scope"), "{scan:?}");
+        // Same pid, another start: a new process, its identity is read again.
+        t.file("proc/50/stat", &stat_line(50, 3, 90_000));
+        let scan = cpu_scan(&s);
+        assert_eq!(scan[&50].0, Some(3));
+        assert!(scan[&50].1.ends_with("other-7.scope"), "{scan:?}");
+    }
+
+    #[test]
+    fn a_young_process_reads_its_identity_on_every_scan() {
+        let t = Tree::new("young");
+        // Started 1 s after boot, 5 s ago: GNOME may still move it into its
+        // app scope.
+        t.file("proc/uptime", "6.00 1.00\n")
+            .file("proc/60/stat", &stat_line(60, 1, 100))
+            .file(
+                "proc/60/cgroup",
+                "0::/user.slice/user-1000.slice/session.slice/org.gnome.Shell@wayland.service\n",
+            );
+        let s = t.source();
+        assert!(cpu_scan(&s)[&60]
+            .1
+            .ends_with("org.gnome.Shell@wayland.service"));
+        t.file("proc/60/cgroup", &cgroup_line("copyq"));
+        assert!(cpu_scan(&s)[&60].1.ends_with("copyq-7.scope"));
+        // Without an uptime the age is unknown: read every time as well.
+        let t = Tree::new("noage");
+        t.file("proc/61/stat", &stat_line(61, 1, 100))
+            .file("proc/61/cgroup", &cgroup_line("a"));
+        let s = t.source();
+        assert!(cpu_scan(&s)[&61].1.ends_with("a-7.scope"));
+        t.file("proc/61/cgroup", &cgroup_line("b"));
+        assert!(cpu_scan(&s)[&61].1.ends_with("b-7.scope"));
+    }
+
+    #[test]
+    fn exited_pids_are_evicted_and_their_files_closed() {
+        let t = Tree::new("evict");
+        t.file("proc/uptime", "1000.00 9000.00\n");
+        for pid in [70, 71, 72] {
+            t.file(&format!("proc/{pid}/stat"), &stat_line(pid, 1, 100))
+                .file(&format!("proc/{pid}/cgroup"), &cgroup_line("a"));
+        }
+        let s = t.source();
+        s.table.borrow_mut().cap = 2;
+        assert_eq!(cpu_scan(&s).len(), 3);
+        assert_eq!(
+            (s.table.borrow().pids.len(), s.table.borrow().held()),
+            (3, 2)
+        );
+        fs::remove_dir_all(t.0.join("proc/70")).unwrap();
+        // The one over the cap is read by path; it gets 70's place.
+        t.file("proc/72/stat", &stat_line(72, 9, 100));
+        let scan = cpu_scan(&s);
+        assert_eq!(scan.keys().copied().collect::<Vec<_>>(), [71, 72]);
+        assert_eq!(scan[&72].0, Some(9));
+        assert_eq!(
+            (s.table.borrow().pids.len(), s.table.borrow().held()),
+            (2, 2)
+        );
+        // A pid that exits between the listing and the read is skipped.
+        t.dir("proc/73");
+        assert_eq!(cpu_scan(&s).keys().copied().collect::<Vec<_>>(), [71, 72]);
+        assert_eq!(s.table.borrow().pids.len(), 2);
+        s.release_processes();
+        assert_eq!(
+            (s.table.borrow().pids.len(), s.table.borrow().held()),
+            (0, 0)
+        );
+    }
+
+    fn drm_fd(t: &Tree, pid: u32, fd: u32, client: u32) {
+        t.link(&format!("proc/{pid}/fd/{fd}"), "/dev/dri/renderD128")
+            .file(
+                &format!("proc/{pid}/fdinfo/{fd}"),
+                &format!("drm-driver:\ti915\ndrm-pdev:\t0000:00:02.0\ndrm-client-id:\t{client}\ndrm-engine-render:\t100 ns\n"),
+            );
+    }
+
+    fn clients(s: &ProcSource) -> Vec<(u32, u64)> {
+        s.drm_clients()
+            .iter()
+            .map(|c| (c.pid, c.client_id))
+            .collect()
+    }
+
+    #[test]
+    fn a_new_pid_alone_has_its_drm_fds_listed() {
+        let t = Tree::new("drmfds");
+        drm_fd(&t, 100, 3, 1);
+        t.link("proc/100/fd/4", "/dev/null");
+        let s = t.source();
+        assert_eq!(clients(&s), [(100, 1)]);
+        // A new pid is listed at once; the fds a known pid opens later wait
+        // for the 10 s rescan (§4.7).
+        drm_fd(&t, 101, 5, 2);
+        drm_fd(&t, 100, 6, 3);
+        assert_eq!(clients(&s), [(100, 1), (101, 2)]);
+        s.fds.borrow_mut().at = Instant::now().checked_sub(FD_CACHE);
+        assert_eq!(clients(&s), [(100, 1), (100, 3), (101, 2)]);
+        // Exited pids leave the cache.
+        fs::remove_dir_all(t.0.join("proc/101")).unwrap();
+        assert_eq!(clients(&s), [(100, 1), (100, 3)]);
+        assert_eq!(
+            s.fds.borrow().fds.keys().copied().collect::<Vec<_>>(),
+            [100]
+        );
     }
 
     #[test]

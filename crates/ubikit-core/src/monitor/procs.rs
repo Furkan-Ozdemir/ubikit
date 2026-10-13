@@ -37,6 +37,9 @@ pub struct PidStat {
     pub comm: String,
     pub ppid: u32,
     pub ticks: u64,
+    /// Field 22, clock ticks after boot: with the pid it names one process
+    /// (a reused pid has a different start). 0 when missing.
+    pub start: u64,
 }
 
 /// comm sits between the first `(` and the *last* `)`; field N (1-based)
@@ -51,6 +54,7 @@ pub fn parse_pid_stat(text: &str) -> Option<PidStat> {
         comm,
         ppid: field(4)? as u32,
         ticks: field(14)? + field(15)?,
+        start: field(22).unwrap_or(0),
     })
 }
 
@@ -357,8 +361,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            (s.comm.as_str(), s.ppid, s.ticks),
-            ("a) b (c)", 77, 34133 + 30300)
+            (s.comm.as_str(), s.ppid, s.ticks, s.start),
+            ("a) b (c)", 77, 34133 + 30300, 1)
+        );
+        // Older stat lines without field 22 still parse.
+        assert_eq!(
+            parse_pid_stat("9 (x) S 1 9 9 0 -1 0 0 0 0 0 5 6").map(|s| (s.ticks, s.start)),
+            Some((11, 0))
         );
         assert!(parse_pid_stat("garbage").is_none());
         assert_eq!(

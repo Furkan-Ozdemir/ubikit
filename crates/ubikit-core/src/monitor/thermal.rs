@@ -25,10 +25,20 @@ pub struct HwmonReading {
 }
 
 pub const GPU_HWMON: &[&str] = &["amdgpu", "nouveau", "i915", "xe", "radeon"];
+/// The hwmon drivers `cpu_temperature` picks from.
+pub const CPU_HWMON: &[&str] = &["coretemp", "k10temp", "zenpower", "cpu_thermal"];
 const NOT_CPU_PREFIXES: &[&str] = &["acpitz", "pch_", "iwlwifi", "nvme", "BAT"];
 
 pub fn is_not_cpu(name: &str) -> bool {
     NOT_CPU_PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+/// Whether anything uses this hwmon's inputs: a CPU driver, or a PCI
+/// device (a GPU's hwmon is matched by its PCI address). The rest (ACPI
+/// zones, Wi-Fi, batteries) are listed without inputs; an ACPI read takes
+/// milliseconds (§13).
+pub fn temps_used(name: &str, device: Option<&str>) -> bool {
+    device.is_some() || CPU_HWMON.contains(&name)
 }
 
 fn labelled<'a>(
@@ -92,6 +102,29 @@ pub fn gpu_temperature(h: &HwmonReading) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_cpu_drivers_and_pci_devices_have_their_inputs_read() {
+        for name in CPU_HWMON {
+            let label = if *name == "k10temp" || *name == "zenpower" {
+                "Tdie"
+            } else {
+                "Core 0"
+            };
+            let h = [hw(name, &[(Some(label), 50.0)])];
+            assert_eq!(cpu_temperature(&h, &[]), Some(50.0), "{name}");
+            assert!(temps_used(name, None));
+        }
+        // Anything else is never a CPU temperature.
+        assert_eq!(
+            cpu_temperature(&[hw("acpitz_0", &[(None, 25.0)])], &[]),
+            None
+        );
+        assert!(!temps_used("acpitz_0", None));
+        assert!(!temps_used("iwlwifi_1_8", None));
+        // A GPU's hwmon is matched by its PCI address, whatever its name.
+        assert!(temps_used("nouveau", Some("0000:01:00.0")));
+    }
 
     fn hw(name: &str, temps: &[(Option<&str>, f64)]) -> HwmonReading {
         HwmonReading {

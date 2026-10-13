@@ -146,6 +146,9 @@ pub trait SystemSource {
     fn block_devices(&self) -> Vec<BlockInfo>;
     fn diskstats(&self) -> Result<String, SourceError>;
     fn processes(&self, want: ProcWant) -> Vec<ProcSample>;
+    /// No apps list is planned: whatever `processes` keeps between scans
+    /// (held files, per-process identity) can go.
+    fn release_processes(&self) {}
     fn usb_devices(&self) -> Vec<UsbView>;
     fn ucsi_supplies(&self) -> Vec<UcsiReading>;
     /// A `psys` or `package-*` powercap zone exists (names are world-readable).

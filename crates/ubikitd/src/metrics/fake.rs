@@ -208,6 +208,10 @@ pub struct FakeSystem {
     notify_fail: Cell<u32>,
     listener: RefCell<Option<Rc<dyn Fn()>>>,
     upower_connected: Cell<bool>,
+    /// `processes` calls and `release_processes` calls, kept apart from
+    /// `calls` (they happen on most ticks).
+    scans: RefCell<Vec<ProcWant>>,
+    releases: Cell<u32>,
 }
 
 impl FakeSystem {
@@ -220,6 +224,8 @@ impl FakeSystem {
             script: RefCell::new(VecDeque::new()),
             notify_fail: Cell::new(0),
             listener: RefCell::new(None),
+            scans: RefCell::new(Vec::new()),
+            releases: Cell::new(0),
             upower_connected: Cell::new(false),
         })
     }
@@ -246,6 +252,18 @@ impl FakeSystem {
 
     pub fn take_calls(&self) -> Vec<FakeCall> {
         std::mem::take(&mut *self.calls.borrow_mut())
+    }
+
+    /// The wants of the process scans since the last call.
+    #[cfg(test)]
+    pub fn take_scans(&self) -> Vec<ProcWant> {
+        std::mem::take(&mut *self.scans.borrow_mut())
+    }
+
+    /// `release_processes` calls since the last call.
+    #[cfg(test)]
+    pub fn take_releases(&self) -> u32 {
+        self.releases.replace(0)
     }
 
     pub fn snapshot_json(&self) -> Value {
@@ -354,6 +372,7 @@ impl SystemSource for FakeSystem {
         self.snap.borrow().zswap_enabled
     }
     fn hwmons(&self) -> Vec<HwmonReading> {
+        self.call("hwmons", Value::Null);
         self.snap.borrow().hwmons.clone()
     }
     fn thermal_zones(&self) -> Vec<(String, f64)> {
@@ -402,8 +421,12 @@ impl SystemSource for FakeSystem {
     fn diskstats(&self) -> Result<String, SourceError> {
         self.text(|s| s.diskstats.clone())
     }
-    fn processes(&self, _want: ProcWant) -> Vec<ProcSample> {
+    fn processes(&self, want: ProcWant) -> Vec<ProcSample> {
+        self.scans.borrow_mut().push(want);
         self.snap.borrow().processes.clone()
+    }
+    fn release_processes(&self) {
+        self.releases.set(self.releases.get() + 1);
     }
     fn usb_devices(&self) -> Vec<UsbView> {
         self.snap.borrow().usb.clone()
