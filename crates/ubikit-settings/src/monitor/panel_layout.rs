@@ -13,7 +13,7 @@ use ubikit_core::settings::{
     MON_POWER_ORDER, MON_SECTION_ORDER, MON_SYSTEM_ORDER,
 };
 
-use super::{keep_alive, moved_order, write_list, Ctx};
+use super::{moved_order, write_list, Ctx};
 use crate::device_list::{DeviceList, ListItem, Toggle};
 
 /// The order key of a section's blocks.
@@ -225,7 +225,8 @@ fn panel(ctx: &Rc<Ctx>) -> adw::PreferencesGroup {
             refresh(&ctx);
         }
     });
-    keep_alive(ctx, sections);
+    // `refresh`, kept by the settings handler while the group lives, holds
+    // the section and block lists.
     group
 }
 
@@ -265,7 +266,6 @@ fn block_list(ctx: &Rc<Ctx>, section: &'static str) -> Rc<DeviceList> {
         }),
         section_toggle(ctx),
     );
-    keep_alive(ctx, list.clone());
     list
 }
 

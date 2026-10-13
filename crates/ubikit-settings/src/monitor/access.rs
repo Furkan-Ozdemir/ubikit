@@ -96,12 +96,6 @@ pub fn refused(entry: &Value) -> bool {
     entry["message"].as_str().is_some_and(|m| !m.is_empty())
 }
 
-/// Access rows live inside the "Features" group (`features.rs`); there is no
-/// group of their own.
-pub fn group(_ctx: &Rc<Ctx>) -> Option<adw::PreferencesGroup> {
-    None
-}
-
 /// The rows for a feature's `access` map, in key order.
 pub fn rows(ctx: &Rc<Ctx>, access: &Value) -> Vec<adw::ActionRow> {
     let Some(entries) = access.as_object() else {

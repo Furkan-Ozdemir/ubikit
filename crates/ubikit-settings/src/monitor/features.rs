@@ -198,7 +198,8 @@ fn excluded_drives(ctx: &Rc<Ctx>, settings: &gio::Settings) -> adw::ExpanderRow 
             menu.append(Some(&gettext("No removable drives connected")), None);
         }
         for name in names {
-            let item = gio::MenuItem::new(Some(&name), None);
+            // Menu labels read `_` as a mnemonic; `__` is a plain underscore.
+            let item = gio::MenuItem::new(Some(&name.replace('_', "__")), None);
             item.set_action_and_target_value(Some("excluded.add"), Some(&name.to_variant()));
             menu.append_item(&item);
         }

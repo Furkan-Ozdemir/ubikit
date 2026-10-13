@@ -42,8 +42,16 @@ fn main() -> ExitCode {
         },
         Some("--self-install") => install::self_install(&args[1..], &cfg),
         Some("--self-uninstall") => install::self_uninstall(&args[1..], &cfg),
+        // The settings app compares this with the installed helper's
+        // `Version` before it offers an update.
+        Some("--version") => {
+            println!("{}", service::VERSION);
+            0
+        }
         Some(other) => {
-            eprintln!("unknown argument {other}; use --self-install or --self-uninstall");
+            eprintln!(
+                "unknown argument {other}; use --self-install, --self-uninstall or --version"
+            );
             2
         }
     };

@@ -19,6 +19,10 @@ use crate::live;
 const PACKAGE_HELPER: &str = "/usr/libexec/ubikit/ubikit-privileged-helper";
 const LOCAL_HELPER: &str = "/usr/local/libexec/ubikit/ubikit-privileged-helper";
 const USER_HELPER: &str = ".local/libexec/ubikit/ubikit-privileged-helper";
+/// By absolute path: a `pkexec` earlier in `PATH` (~/.local/bin) could fake the prompt.
+const PKEXEC: &str = "/usr/bin/pkexec";
+const HELPER_BUS: &str = "io.github.furkan.UbikitHelper1";
+const HELPER_PATH: &str = "/io/github/furkan/UbikitHelper";
 
 #[derive(Debug, PartialEq)]
 pub enum PkexecOutcome {
@@ -59,16 +63,37 @@ pub fn locate(exists: impl Fn(&Path) -> bool, home: &Path) -> HelperFiles {
     }
 }
 
-/// The user copy that installs the helper: a missing helper, or an
-/// out-of-date /usr/local one (§9.6 "update" is the same flow). A packaged
-/// helper is updated by the package.
-pub fn installer(exists: impl Fn(&Path) -> bool, home: &Path) -> Option<PathBuf> {
+/// What the user copy would do with the helper.
+#[derive(Debug, PartialEq)]
+pub enum Installer {
+    /// No helper is installed yet.
+    Install(PathBuf),
+    /// Overwrite a /usr/local helper (§9.6 "update" is the same flow); only
+    /// when `copy_is_newer` says so.
+    Update(PathBuf),
+}
+
+/// The user copy that installs or updates the helper. A packaged helper is
+/// updated by the package.
+pub fn installer(exists: impl Fn(&Path) -> bool, home: &Path) -> Option<Installer> {
     let user = home.join(USER_HELPER);
     match locate(&exists, home) {
         HelperFiles::Package | HelperFiles::Absent => None,
-        HelperFiles::UserCopy(path) => Some(path),
-        HelperFiles::Local => exists(&user).then_some(user),
+        HelperFiles::UserCopy(path) => Some(Installer::Install(path)),
+        HelperFiles::Local => exists(&user).then_some(Installer::Update(user)),
     }
+}
+
+/// An update never downgrades the installed helper and never reinstalls the
+/// same version: the user copy must be strictly newer. An unknown version is
+/// never newer.
+pub fn copy_is_newer(copy: Option<u32>, installed: Option<u32>) -> bool {
+    matches!((copy, installed), (Some(copy), Some(installed)) if copy > installed)
+}
+
+/// The version a helper binary prints for `--version`.
+pub fn parse_version(stdout: &str) -> Option<u32> {
+    stdout.trim().parse().ok()
 }
 
 /// The status row's text from the service's `helper` field and the files.
@@ -195,9 +220,46 @@ fn last_line(text: Option<&str>) -> String {
         .to_string()
 }
 
+/// The user copy's helper version (`--version`, run unprivileged). A copy
+/// too old to know the flag has no version.
+async fn copy_version(path: &Path) -> Option<u32> {
+    let proc = gio::Subprocess::newv(
+        &[path.as_os_str(), OsStr::new("--version")],
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+    )
+    .ok()?;
+    let (stdout, _) = proc.communicate_utf8_future(None).await.ok()?;
+    if !(proc.has_exited() && proc.exit_status() == 0) {
+        return None;
+    }
+    parse_version(stdout.as_deref()?)
+}
+
+/// The installed helper's version, from its `Version` D-Bus property (every
+/// helper version has it).
+async fn installed_version() -> Option<u32> {
+    let conn = zbus::connection::Builder::system()
+        .ok()?
+        .method_timeout(std::time::Duration::from_secs(10))
+        .build()
+        .await
+        .ok()?;
+    let props = zbus::fdo::PropertiesProxy::builder(&conn)
+        .destination(HELPER_BUS)
+        .ok()?
+        .path(HELPER_PATH)
+        .ok()?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()
+        .await
+        .ok()?;
+    let interface = zbus::names::InterfaceName::try_from(HELPER_BUS).ok()?;
+    u32::try_from(props.get(interface, "Version").await.ok()?).ok()
+}
+
 /// Runs `pkexec <args>` and reads how it ended.
 async fn pkexec(args: &[&OsStr]) -> PkexecOutcome {
-    let mut argv = vec![OsStr::new("pkexec")];
+    let mut argv = vec![OsStr::new(PKEXEC)];
     argv.extend_from_slice(args);
     let proc = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDERR_PIPE) {
         Ok(proc) => proc,
@@ -215,19 +277,43 @@ async fn pkexec(args: &[&OsStr]) -> PkexecOutcome {
     }
 }
 
-/// The install dialog (§9.6), then `pkexec <user copy> --self-install --grant <cap>`.
+/// The install (or update) dialog (§9.6), then `pkexec <user copy>
+/// --self-install --grant <cap>`.
 pub async fn install_and_grant(ctx: &Ctx, cap: &str) -> PkexecOutcome {
-    let Some(path) = installer(|p| p.exists(), &glib::home_dir()) else {
-        return PkexecOutcome::Failed(gettext(
-            "The helper is not installed with this copy of Ubikit.",
-        ));
+    let home = glib::home_dir();
+    let Some(installer) = installer(|p| p.exists(), &home) else {
+        return PkexecOutcome::Failed(if locate(|p| p.exists(), &home) == HelperFiles::Package {
+            gettext("The helper comes with the ubikit package; update or reinstall the package.")
+        } else {
+            gettext("The helper is not installed with this copy of Ubikit.")
+        });
     };
+    let (path, update) = match installer {
+        Installer::Install(path) => (path, false),
+        Installer::Update(path) => (path, true),
+    };
+    if update && !copy_is_newer(copy_version(&path).await, installed_version().await) {
+        return PkexecOutcome::Failed(gettext(
+            "This copy of Ubikit has no newer helper than the installed one.",
+        ));
+    }
     let files = match planned_files(&path).await {
         Ok(files) => files,
         Err(e) => return PkexecOutcome::Failed(e),
     };
+    let (title, action) = if update {
+        (
+            gettext("Update the Administrator Helper?"),
+            gettext("Update and Grant Access"),
+        )
+    } else {
+        (
+            gettext("Install the Administrator Helper?"),
+            gettext("Install and Grant Access"),
+        )
+    };
     let dialog = adw::AlertDialog::new(
-        Some(&gettext("Install the Administrator Helper?")),
+        Some(&title),
         Some(&gettext(
             "Ubikit only reads; raw energy counters and disk serial numbers never leave the helper. This step needs the same trust as sudo make install.",
         )),
@@ -242,7 +328,7 @@ pub async fn install_and_grant(ctx: &Ctx, cap: &str) -> PkexecOutcome {
         .build();
     dialog.set_extra_child(Some(&list));
     dialog.add_response("cancel", &gettext("Cancel"));
-    dialog.add_response("install", &gettext("Install and Grant Access"));
+    dialog.add_response("install", &action);
     dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
@@ -285,13 +371,7 @@ async fn uninstall(ctx: Rc<Ctx>, anchor: gtk::Widget) {
         }
     }
     // The files changed even if no state did.
-    ctx_changed(&ctx);
-}
-
-fn ctx_changed(ctx: &Ctx) {
-    for listener in ctx.listeners.borrow().iter() {
-        listener();
-    }
+    ctx.notify();
 }
 
 #[cfg(test)]
@@ -345,14 +425,38 @@ mod tests {
         let user = home.join(".local/libexec/ubikit/ubikit-privileged-helper");
         let local = Path::new("/usr/local/libexec/ubikit/ubikit-privileged-helper");
         let package = Path::new("/usr/libexec/ubikit/ubikit-privileged-helper");
-        assert_eq!(installer(|p| p == user, home), Some(user.clone()));
+        assert_eq!(
+            installer(|p| p == user, home),
+            Some(Installer::Install(user.clone()))
+        );
         assert_eq!(
             installer(|p| p == user || p == local, home),
-            Some(user.clone())
+            Some(Installer::Update(user.clone()))
         );
         assert_eq!(installer(|p| p == local, home), None);
         assert_eq!(installer(|p| p == user || p == package, home), None);
         assert_eq!(installer(|_| false, home), None);
+    }
+
+    #[test]
+    fn an_update_needs_a_strictly_newer_user_copy() {
+        assert!(copy_is_newer(Some(2), Some(1)));
+        // Equally old: reinstalling would change nothing and loop.
+        assert!(!copy_is_newer(Some(1), Some(1)));
+        // Never a downgrade.
+        assert!(!copy_is_newer(Some(1), Some(2)));
+        // A version that cannot be read is never newer.
+        assert!(!copy_is_newer(None, Some(1)));
+        assert!(!copy_is_newer(Some(2), None));
+        assert!(!copy_is_newer(None, None));
+    }
+
+    #[test]
+    fn helper_versions_are_read_from_its_output() {
+        assert_eq!(parse_version("2\n"), Some(2));
+        assert_eq!(parse_version(" 1 "), Some(1));
+        assert_eq!(parse_version(""), None);
+        assert_eq!(parse_version("unknown argument --version"), None);
     }
 
     #[test]

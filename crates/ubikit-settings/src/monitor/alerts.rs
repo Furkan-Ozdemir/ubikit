@@ -308,6 +308,8 @@ fn temperature_spin(ctx: &Rc<Ctx>, settings: &gio::Settings, t: Threshold) -> ad
     let spin = adw::SpinRow::builder()
         .title(t.title)
         .digits(0)
+        // °C steps of 5 from the minimum; the °F range lines up with step 9.
+        .snap_to_ticks(true)
         .adjustment(&gtk::Adjustment::new(0.0, 0.0, 0.0, 1.0, 1.0, 0.0))
         .build();
     let (key, min, max) = (t.key, t.min, t.max);

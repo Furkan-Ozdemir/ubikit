@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 17:35+0300\n"
+"POT-Creation-Date: 2026-10-13 17:46+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2090,12 +2090,12 @@ msgid "eject, disk"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:490
-#: crates/ubikit-settings/src/monitor/helper_install.rs:105
+#: crates/ubikit-settings/src/monitor/helper_install.rs:130
 msgid "Administrator Helper"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:491
-#: crates/ubikit-settings/src/monitor/helper_install.rs:107
+#: crates/ubikit-settings/src/monitor/helper_install.rs:132
 msgid ""
 "Some readings need administrator permission. Ubikit reads them only after "
 "you allow it, through a read-only helper."
@@ -2352,16 +2352,16 @@ msgstr ""
 msgid "This computer has no battery"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/alerts.rs:401
+#: crates/ubikit-settings/src/monitor/alerts.rs:403
 msgid "Open Notification Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/alerts.rs:468
+#: crates/ubikit-settings/src/monitor/alerts.rs:470
 msgid ""
 "Ubikit notifications are off in GNOME Settings, so alerts cannot appear."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/alerts.rs:472
+#: crates/ubikit-settings/src/monitor/alerts.rs:474
 msgid "Do Not Disturb is on; alerts only appear in the notification list."
 msgstr ""
 
@@ -2373,17 +2373,17 @@ msgstr ""
 msgid "No removable drives connected"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:210
+#: crates/ubikit-settings/src/monitor/features.rs:211
 msgid "Other drive name…"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:214
+#: crates/ubikit-settings/src/monitor/features.rs:215
 msgid "Drive or volume name"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:253
-#: crates/ubikit-settings/src/monitor/helper_install.rs:122
-#: crates/ubikit-settings/src/monitor/helper_install.rs:271
+#: crates/ubikit-settings/src/monitor/features.rs:254
+#: crates/ubikit-settings/src/monitor/helper_install.rs:147
+#: crates/ubikit-settings/src/monitor/helper_install.rs:357
 msgid "Remove"
 msgstr ""
 
@@ -2447,85 +2447,102 @@ msgstr ""
 msgid "Not available on this hardware."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:124
+#: crates/ubikit-settings/src/monitor/access.rs:118
 msgid "Permission was not granted."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:139
+#: crates/ubikit-settings/src/monitor/access.rs:133
 msgid "Grant Access"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:161
+#: crates/ubikit-settings/src/monitor/access.rs:155
 msgid "Revoke Access"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:213
+#: crates/ubikit-settings/src/monitor/access.rs:207
 msgid "Installation cancelled."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:215
+#: crates/ubikit-settings/src/monitor/access.rs:209
 msgid "Installation failed: {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:35
+#: crates/ubikit-settings/src/monitor/helper_install.rs:39
 msgid "Not authorized"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:77
+#: crates/ubikit-settings/src/monitor/helper_install.rs:102
 msgid "Out of date"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:78
-#: crates/ubikit-settings/src/monitor/helper_install.rs:81
+#: crates/ubikit-settings/src/monitor/helper_install.rs:103
+#: crates/ubikit-settings/src/monitor/helper_install.rs:106
 msgid "Not installed"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:79
+#: crates/ubikit-settings/src/monitor/helper_install.rs:104
 msgid "Installed (system package)"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:80
+#: crates/ubikit-settings/src/monitor/helper_install.rs:105
 msgid "Installed (/usr/local)"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:118
+#: crates/ubikit-settings/src/monitor/helper_install.rs:143
 msgid "Remove Administrator Helper"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:222
+#: crates/ubikit-settings/src/monitor/helper_install.rs:286
+msgid ""
+"The helper comes with the ubikit package; update or reinstall the package."
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:288
 msgid "The helper is not installed with this copy of Ubikit."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:230
+#: crates/ubikit-settings/src/monitor/helper_install.rs:297
+msgid "This copy of Ubikit has no newer helper than the installed one."
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:306
+msgid "Update the Administrator Helper?"
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:307
+msgid "Update and Grant Access"
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:311
 msgid "Install the Administrator Helper?"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:232
+#: crates/ubikit-settings/src/monitor/helper_install.rs:312
+msgid "Install and Grant Access"
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/helper_install.rs:318
 msgid ""
 "Ubikit only reads; raw energy counters and disk serial numbers never leave "
 "the helper. This step needs the same trust as sudo make install."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:244
-#: crates/ubikit-settings/src/monitor/helper_install.rs:270
+#: crates/ubikit-settings/src/monitor/helper_install.rs:330
+#: crates/ubikit-settings/src/monitor/helper_install.rs:356
 msgid "Cancel"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:245
-msgid "Install and Grant Access"
-msgstr ""
-
-#: crates/ubikit-settings/src/monitor/helper_install.rs:265
+#: crates/ubikit-settings/src/monitor/helper_install.rs:351
 msgid "Remove the Administrator Helper?"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:267
+#: crates/ubikit-settings/src/monitor/helper_install.rs:353
 msgid ""
 "Readings that need administrator permission stop until you install the "
 "helper and grant access again."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:280
+#: crates/ubikit-settings/src/monitor/helper_install.rs:366
 msgid "Removal failed: {}"
 msgstr ""
 

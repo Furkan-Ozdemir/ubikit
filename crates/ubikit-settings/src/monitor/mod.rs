@@ -271,7 +271,6 @@ impl MonitorPage {
         groups.extend(readings::group(&ctx));
         groups.extend(alerts::group(&ctx));
         groups.extend(features::group(&ctx));
-        groups.extend(access::group(&ctx));
         groups.extend(helper_install::group(&ctx));
         for group in &groups {
             page.add(group);
