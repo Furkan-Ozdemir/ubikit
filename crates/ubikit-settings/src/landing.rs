@@ -2,7 +2,7 @@
 //! Landing on a settings row picked in search: find it by widget name,
 //! scroll it to the middle of its page and highlight it briefly.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
@@ -13,7 +13,9 @@ const FADE: Duration = Duration::from_millis(400);
 /// Hub rows are short lists of switches: a shorter highlight.
 const HUB_HOLD: Duration = Duration::from_millis(1200);
 const HUB_FADE: Duration = Duration::from_millis(250);
-/// A row that does not show by then (its group is hidden) is not chased.
+/// How long a row may stay hidden on a shown page before its group stands
+/// in for it, and how long landing is tried at all.
+const HIDDEN_GRACE: Duration = Duration::from_millis(300);
 const PATIENCE: Duration = Duration::from_secs(1);
 
 pub const CSS: &str = "
@@ -41,9 +43,11 @@ pub fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     None
 }
 
-/// Scrolls `target` into the middle of its page and highlights it, as soon
-/// as it has been laid out. `quick` selects the shorter hub highlight.
-pub fn land(target: &gtk::Widget, quick: bool) {
+/// Scrolls `target` into the middle of `page` and highlights it, as soon as
+/// it has been laid out. A row its page hides for now (a switch is off,
+/// the feature is not running) gets its nearest shown group highlighted
+/// instead. `quick` selects the shorter hub highlight.
+pub fn land(page: &gtk::Widget, target: &gtk::Widget, quick: bool) {
     // A row inside a collapsed expander (with its switch on) is revealed.
     if let Some(expander) = target
         .parent()
@@ -56,7 +60,13 @@ pub fn land(target: &gtk::Widget, quick: bool) {
     }
     let start = Instant::now();
     let shown_before = Cell::new(false);
-    target.add_tick_callback(move |target, _| {
+    let page_shown_at: Cell<Option<Instant>> = Cell::new(None);
+    let weak = target.downgrade();
+    // Ticks on the page: a hidden row is never realized and never ticks.
+    page.add_tick_callback(move |page, _| {
+        let Some(target) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
         if start.elapsed() > PATIENCE {
             return glib::ControlFlow::Break;
         }
@@ -64,14 +74,54 @@ pub fn land(target: &gtk::Widget, quick: bool) {
         // its scroll range is right: wait for the second frame that shows
         // the row, and for a scroll range that reaches it.
         let shown = target.is_drawable() && target.height() > 0;
-        let ready = shown_before.replace(shown) && shown && scroll_target(target).is_some();
-        if !ready {
-            return glib::ControlFlow::Continue;
+        if shown_before.replace(shown) && shown && scroll_target(&target).is_some() {
+            scroll_to_middle(&target);
+            highlight(&target, quick);
+            return glib::ControlFlow::Break;
         }
-        scroll_to_middle(target);
-        highlight(target, quick);
-        glib::ControlFlow::Break
+        // The page's state (sent by the service) may still show the row.
+        if !shown && page.is_drawable() {
+            let since = *page_shown_at.get().get_or_insert_with(Instant::now);
+            page_shown_at.set(Some(since));
+            if since.elapsed() >= HIDDEN_GRACE {
+                if let Some(stand_in) = shown_group(page, &target) {
+                    scroll_to_middle(&stand_in);
+                    highlight(&stand_in, quick);
+                }
+                return glib::ControlFlow::Break;
+            }
+        }
+        glib::ControlFlow::Continue
     });
+}
+
+/// What stands in for a hidden `target`: its nearest shown preferences
+/// group, else the first shown group of the page (its header).
+fn shown_group(page: &gtk::Widget, target: &gtk::Widget) -> Option<gtk::Widget> {
+    let mut ancestor = target.ancestor(adw::PreferencesGroup::static_type());
+    while let Some(group) = ancestor {
+        if group.is_drawable() {
+            return Some(group);
+        }
+        ancestor = group
+            .parent()
+            .and_then(|p| p.ancestor(adw::PreferencesGroup::static_type()));
+    }
+    first_shown_group(page)
+}
+
+fn first_shown_group(root: &gtk::Widget) -> Option<gtk::Widget> {
+    if root.is::<adw::PreferencesGroup>() && root.is_drawable() {
+        return Some(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(found) = first_shown_group(&widget) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }
 
 /// The scrolled window around `target` and the scroll value that puts
@@ -113,24 +163,70 @@ fn scroll_to_middle(target: &gtk::Widget) {
         .play();
 }
 
+const TARGET: &str = "ubikit-search-target";
+
+/// The one highlight showing: a new one ends it at once.
+struct Highlight {
+    target: glib::WeakRef<gtk::Widget>,
+    fade_class: &'static str,
+    /// The pending hold or fade timer.
+    timer: Option<glib::SourceId>,
+}
+
+thread_local! {
+    static CURRENT: RefCell<Option<Highlight>> = const { RefCell::new(None) };
+}
+
+fn end_highlight() {
+    let Some(old) = CURRENT.with(|c| c.borrow_mut().take()) else {
+        return;
+    };
+    if let Some(timer) = old.timer {
+        timer.remove();
+    }
+    if let Some(target) = old.target.upgrade() {
+        target.remove_css_class(TARGET);
+        target.remove_css_class(old.fade_class);
+    }
+}
+
 fn highlight(target: &gtk::Widget, quick: bool) {
-    let (hold, fade, class) = if quick {
+    end_highlight();
+    let (hold, fade, fade_class) = if quick {
         (HUB_HOLD, HUB_FADE, "ubikit-search-fade-quick")
     } else {
         (HOLD, FADE, "ubikit-search-fade")
     };
-    target.add_css_class(class);
-    target.add_css_class("ubikit-search-target");
-    let weak = target.downgrade();
-    glib::timeout_add_local_once(hold, move || {
-        let Some(target) = weak.upgrade() else { return };
-        // The fade class keeps the transition while the highlight goes.
-        target.remove_css_class("ubikit-search-target");
-        let weak = target.downgrade();
-        glib::timeout_add_local_once(fade, move || {
-            if let Some(target) = weak.upgrade() {
-                target.remove_css_class(class);
+    target.add_css_class(fade_class);
+    target.add_css_class(TARGET);
+    let timer = glib::timeout_add_local_once(hold, move || {
+        CURRENT.with(|c| {
+            let mut current = c.borrow_mut();
+            let Some(shown) = current.as_mut() else {
+                return;
+            };
+            // This timer has fired: it must not be removed again.
+            shown.timer = None;
+            // The fade class keeps the transition while the highlight goes.
+            if let Some(target) = shown.target.upgrade() {
+                target.remove_css_class(TARGET);
             }
+            shown.timer = Some(glib::timeout_add_local_once(fade, || {
+                CURRENT.with(|c| {
+                    if let Some(shown) = c.borrow_mut().take() {
+                        if let Some(target) = shown.target.upgrade() {
+                            target.remove_css_class(shown.fade_class);
+                        }
+                    }
+                });
+            }));
         });
+    });
+    CURRENT.with(|c| {
+        *c.borrow_mut() = Some(Highlight {
+            target: target.downgrade(),
+            fade_class,
+            timer: Some(timer),
+        })
     });
 }

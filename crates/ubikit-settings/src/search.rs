@@ -336,9 +336,11 @@ fn quality(field: &str, query: &str) -> Option<u32> {
 }
 
 /// Rank of `item` for an already folded, non-empty query: lower is better,
-/// `None` when it does not match. Title matches (0–3) beat subtitle matches
-/// (4–6), which beat keyword matches (7–9); a query whose words only match
-/// apart, in any field, ranks last (10).
+/// `None` when it does not match. Title matches (0–3) beat keyword matches
+/// (4–6), which beat subtitle matches (7–9): Vorssaint searches titles and
+/// keywords only, and descriptions here come last so they only add results
+/// (a feature found by what it does). A query whose words only match apart,
+/// in any field, ranks last (10).
 pub fn rank(item: &Item, query: &str) -> Option<u32> {
     let title = fold(&item.title);
     let subtitle = fold(&item.subtitle);
@@ -347,10 +349,10 @@ pub fn rank(item: &Item, query: &str) -> Option<u32> {
         return Some(q);
     }
     // Below the title an exact match counts as a prefix match.
-    if let Some(q) = quality(&subtitle, query) {
+    if let Some(q) = keywords.iter().filter_map(|k| quality(k, query)).min() {
         return Some(3 + q.max(1));
     }
-    if let Some(q) = keywords.iter().filter_map(|k| quality(k, query)).min() {
+    if let Some(q) = quality(&subtitle, query) {
         return Some(6 + q.max(1));
     }
     let fields = || std::iter::once(&title).chain([&subtitle]).chain(&keywords);
@@ -402,6 +404,42 @@ pub fn search(items: &[Item], query: &str) -> Results {
         results.best.get_or_insert(i);
     }
     results
+}
+
+/// How a key moves the selected result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Move {
+    /// Up/Down: one row, wrapping around the ends.
+    Step(i32),
+    /// Page Up/Page Down: this many rows, stopping at the ends.
+    Page(i32),
+}
+
+/// The row to select among `count` results after `step`, from `current`
+/// (none selected: Down starts at the top, Up at the bottom).
+pub fn moved(count: usize, current: Option<usize>, step: Move) -> Option<usize> {
+    let count = i64::try_from(count).ok().filter(|&c| c > 0)?;
+    let next = match (current, step) {
+        (Some(i), Move::Step(n)) => (i as i64 + i64::from(n)).rem_euclid(count),
+        (Some(i), Move::Page(n)) => (i as i64 + i64::from(n)).clamp(0, count - 1),
+        (None, Move::Step(n) | Move::Page(n)) if n > 0 => 0,
+        (None, _) => count - 1,
+    };
+    usize::try_from(next).ok()
+}
+
+/// The row to select after the results were rebuilt: with `keep`, the one
+/// that was selected if it is still there; otherwise the best match.
+pub fn reselect<T: PartialEq>(
+    targets: &[T],
+    previous: Option<&T>,
+    best: Option<&T>,
+    keep: bool,
+) -> Option<usize> {
+    let find = |wanted: Option<&T>| wanted.and_then(|w| targets.iter().position(|t| t == w));
+    keep.then(|| find(previous))
+        .flatten()
+        .or_else(|| find(best))
 }
 
 /// Every item search can find right now: the sidebar pages, catalog
@@ -491,14 +529,14 @@ mod tests {
     }
 
     #[test]
-    fn ranks_title_before_subtitle_before_keywords() {
+    fn ranks_title_before_keywords_before_subtitle() {
         let q = fold("sleep");
         let title = item("p", Some("a"), "Sleep", "", &[]);
         let sub = item("p", Some("b"), "Other", "Sleep timer", &[]);
         let kw = item("p", Some("c"), "Other", "", &["sleep"]);
         let none = item("p", Some("d"), "Other", "Nothing", &["else"]);
         let (t, s, k) = (rank(&title, &q), rank(&sub, &q), rank(&kw, &q));
-        assert!(t.unwrap() < s.unwrap() && s.unwrap() < k.unwrap());
+        assert!(t.unwrap() < k.unwrap() && k.unwrap() < s.unwrap());
         assert_eq!(rank(&none, &q), None);
     }
 
@@ -655,11 +693,13 @@ mod tests {
     fn every_entry_matches_its_page_source() {
         for entry in ENTRIES {
             let source = page_source(entry.page);
+            let named = [".name(", "set_widget_name("]
+                .iter()
+                .any(|call| source.contains(&format!("{call}\"{}\")", entry.row)));
             assert!(
-                source.contains(&format!("\"{}\"", entry.row)),
-                "{} does not name a widget {}",
-                entry.page,
-                entry.row
+                named,
+                "{} does not name a widget {} with .name(\"…\") or set_widget_name(\"…\")",
+                entry.page, entry.row
             );
             let texts = gettext_literals(source);
             for msgid in [entry.title, entry.subtitle] {
@@ -730,6 +770,31 @@ mod tests {
         assert!(super::items(None)
             .iter()
             .all(|i| i.page == "hub" || i.page == "general"));
+    }
+
+    #[test]
+    fn up_and_down_wrap_page_keys_stop_at_the_ends() {
+        assert_eq!(moved(3, Some(0), Move::Step(1)), Some(1));
+        assert_eq!(moved(3, Some(2), Move::Step(1)), Some(0));
+        assert_eq!(moved(3, Some(0), Move::Step(-1)), Some(2));
+        assert_eq!(moved(3, None, Move::Step(1)), Some(0));
+        assert_eq!(moved(3, None, Move::Step(-1)), Some(2));
+        assert_eq!(moved(10, Some(2), Move::Page(5)), Some(7));
+        assert_eq!(moved(10, Some(7), Move::Page(5)), Some(9));
+        assert_eq!(moved(10, Some(3), Move::Page(-5)), Some(0));
+        assert_eq!(moved(10, None, Move::Page(-5)), Some(9));
+        assert_eq!(moved(0, Some(0), Move::Step(1)), None);
+    }
+
+    #[test]
+    fn rebuilt_results_keep_the_selection_or_take_the_best() {
+        let targets = ["a", "b", "c"];
+        assert_eq!(reselect(&targets, Some(&"c"), Some(&"a"), true), Some(2));
+        assert_eq!(reselect(&targets, Some(&"c"), Some(&"a"), false), Some(0));
+        // The selected one is gone: the best match again.
+        assert_eq!(reselect(&targets, Some(&"x"), Some(&"b"), true), Some(1));
+        assert_eq!(reselect(&targets, None, Some(&"b"), true), Some(1));
+        assert_eq!(reselect::<&str>(&[], Some(&"a"), Some(&"a"), true), None);
     }
 
     #[test]

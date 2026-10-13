@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 11:08+0300\n"
+"POT-Creation-Date: 2026-10-13 11:17+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -296,7 +296,7 @@ msgid "Cycle sound outputs with a shortcut."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:572
-#: crates/ubikit-settings/src/audio_priority.rs:125
+#: crates/ubikit-settings/src/audio_priority.rs:119
 msgid "Audio Device Priority"
 msgstr ""
 
@@ -938,69 +938,69 @@ msgstr ""
 msgid "Move your Ubikit setup to another computer or restore it later."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:26
-#: crates/ubikit-settings/src/general.rs:92
+#: crates/ubikit-settings/src/general.rs:25
+#: crates/ubikit-settings/src/general.rs:90
 #: crates/ubikit-settings/src/search.rs:53
 msgid "Export Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:27
+#: crates/ubikit-settings/src/general.rs:26
 #: crates/ubikit-settings/src/search.rs:54
 msgid "Save every Ubikit setting to a JSON file."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:28
+#: crates/ubikit-settings/src/general.rs:27
 msgid "Export…"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:40
-#: crates/ubikit-settings/src/general.rs:118
+#: crates/ubikit-settings/src/general.rs:39
+#: crates/ubikit-settings/src/general.rs:116
 #: crates/ubikit-settings/src/search.rs:60
 msgid "Import Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:42
+#: crates/ubikit-settings/src/general.rs:41
 #: crates/ubikit-settings/src/search.rs:62
 msgid ""
 "Replace your settings with a saved file. A file that is not valid changes "
 "nothing."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:44
+#: crates/ubikit-settings/src/general.rs:43
 msgid "Import…"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:81
+#: crates/ubikit-settings/src/general.rs:79
 msgid "Ubikit settings (JSON)"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:108
+#: crates/ubikit-settings/src/general.rs:106
 msgid "Settings exported"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:109
+#: crates/ubikit-settings/src/general.rs:107
 msgid "Export failed"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:129
-#: crates/ubikit-settings/src/general.rs:132
-#: crates/ubikit-settings/src/general.rs:146
+#: crates/ubikit-settings/src/general.rs:127
+#: crates/ubikit-settings/src/general.rs:130
+#: crates/ubikit-settings/src/general.rs:144
 msgid "Import failed"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:136
+#: crates/ubikit-settings/src/general.rs:134
 msgid "Close"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:148
+#: crates/ubikit-settings/src/general.rs:146
 msgid "Settings applied: {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:154
+#: crates/ubikit-settings/src/general.rs:152
 msgid "Skipped because this version does not know them:"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:158
+#: crates/ubikit-settings/src/general.rs:156
 msgid "Settings imported"
 msgstr ""
 
@@ -1043,7 +1043,7 @@ msgid "Turn it on from the Controls tab of the Ubikit menu in the top bar."
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:28
-#: crates/ubikit-settings/src/audio_priority.rs:121
+#: crates/ubikit-settings/src/audio_priority.rs:115
 #: crates/ubikit-settings/src/mic_mute.rs:32
 #: crates/ubikit-settings/src/mixer.rs:941
 #: crates/ubikit-settings/src/output_switcher.rs:33
@@ -1138,30 +1138,30 @@ msgstr ""
 msgid "Coming soon · Phase {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:81
-#: crates/ubikit-settings/src/window.rs:139
+#: crates/ubikit-settings/src/window.rs:83
+#: crates/ubikit-settings/src/window.rs:141
 msgid "Features"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:82
+#: crates/ubikit-settings/src/window.rs:84
 msgid "General"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:96
-#: crates/ubikit-settings/src/window.rs:103
+#: crates/ubikit-settings/src/window.rs:98
+#: crates/ubikit-settings/src/window.rs:105
 msgid "Search settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:109
+#: crates/ubikit-settings/src/window.rs:111
 msgid "No Results"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:537
+#: crates/ubikit-settings/src/window.rs:577
 #: crates/ubikit-settings/src/live.rs:153
 msgid "Try Again"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:558
+#: crates/ubikit-settings/src/window.rs:598
 #: crates/ubikit-settings/src/live.rs:95
 msgid "Ubikit Service Unavailable"
 msgstr ""
@@ -1236,12 +1236,12 @@ msgstr ""
 msgid "Finish"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:102
+#: crates/ubikit-settings/src/audio_priority.rs:96
 #: extension/ubikit@furkan.github.io/panel/priority.js:34
 msgid "Unavailable"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:127
+#: crates/ubikit-settings/src/audio_priority.rs:121
 #: extension/ubikit@furkan.github.io/panel/priority.js:83
 msgid ""
 "Devices are chosen in priority order. A higher-priority device takes over "
@@ -1249,19 +1249,19 @@ msgid ""
 "takes over."
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:141
+#: crates/ubikit-settings/src/audio_priority.rs:134
 #: crates/ubikit-settings/src/search.rs:135
 #: extension/ubikit@furkan.github.io/panel/priority.js:86
 msgid "Output priority"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:142
+#: crates/ubikit-settings/src/audio_priority.rs:135
 #: crates/ubikit-settings/src/search.rs:136
 #: extension/ubikit@furkan.github.io/panel/priority.js:87
 msgid "Switch to the highest-priority output automatically"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:143
+#: crates/ubikit-settings/src/audio_priority.rs:136
 #: crates/ubikit-settings/src/mixer.rs:318
 #: crates/ubikit-settings/src/output_switcher.rs:126
 #: extension/ubikit@furkan.github.io/panel/mixer.js:188
@@ -1271,19 +1271,19 @@ msgstr ""
 msgid "No outputs found"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:154
+#: crates/ubikit-settings/src/audio_priority.rs:146
 #: crates/ubikit-settings/src/search.rs:142
 #: extension/ubikit@furkan.github.io/panel/priority.js:92
 msgid "Microphone priority"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:155
+#: crates/ubikit-settings/src/audio_priority.rs:147
 #: crates/ubikit-settings/src/search.rs:143
 #: extension/ubikit@furkan.github.io/panel/priority.js:93
 msgid "Switch to the highest-priority microphone automatically"
 msgstr ""
 
-#: crates/ubikit-settings/src/audio_priority.rs:156
+#: crates/ubikit-settings/src/audio_priority.rs:148
 #: crates/ubikit-settings/src/mixer.rs:439
 #: extension/ubikit@furkan.github.io/panel/mixer.js:204
 #: extension/ubikit@furkan.github.io/panel/priority.js:94

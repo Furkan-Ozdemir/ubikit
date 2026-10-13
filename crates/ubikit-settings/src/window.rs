@@ -11,7 +11,7 @@ use futures_util::StreamExt;
 use gettextrs::gettext;
 
 use crate::client::{self, Catalog, UbikitProxy};
-use crate::search::{self, Item};
+use crate::search::{self, Item, Move};
 use crate::{audio_priority, general, hub, keep_awake, landing, mic_mute, mixer, output_switcher};
 
 thread_local! {
@@ -53,6 +53,8 @@ pub struct Ui {
     results: gtk::ListBox,
     /// Where each row of `results` leads, by row index.
     targets: RefCell<Vec<Target>>,
+    /// The query `results` were built for.
+    results_query: RefCell<String>,
     content: adw::NavigationPage,
     body: adw::ToolbarView,
     hub: RefCell<Option<hub::Hub>>,
@@ -172,6 +174,7 @@ impl Ui {
             sidebar_stack,
             results,
             targets: RefCell::new(Vec::new()),
+            results_query: RefCell::new(String::new()),
             content,
             body,
             hub: RefCell::new(None),
@@ -365,8 +368,10 @@ impl Ui {
 
     fn connect_search(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.search.connect_search_changed(move |_| {
-            if let Some(ui) = weak.upgrade() {
+        self.search.connect_search_changed(move |entry| {
+            let Some(ui) = weak.upgrade() else { return };
+            // A key may have built them already (see `flush_results`).
+            if *ui.results_query.borrow() != entry.text().as_str() {
                 ui.update_results(false);
             }
         });
@@ -375,24 +380,35 @@ impl Ui {
         let weak = Rc::downgrade(self);
         self.search.connect_activate(move |_| {
             let Some(ui) = weak.upgrade() else { return };
+            ui.flush_results();
             if let Some(row) = ui.results.selected_row() {
                 ui.open_result(row.index());
             }
         });
-        // Up and Down move through the results while typing goes on.
+        // Up/Down and Page Up/Page Down move through the results while
+        // typing goes on. Home and End stay with the field's caret.
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let step = match key {
-                gtk::gdk::Key::Up | gtk::gdk::Key::KP_Up => -1,
-                gtk::gdk::Key::Down | gtk::gdk::Key::KP_Down => 1,
-                _ => return glib::Propagation::Proceed,
-            };
+        keys.connect_key_pressed(move |_, key, _, state| {
+            use gtk::gdk::Key;
             let Some(ui) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
-            if !modifiers.is_empty() || ui.targets.borrow().is_empty() {
+            let page = ui.rows_per_page();
+            let step = match key {
+                Key::Up | Key::KP_Up => Move::Step(-1),
+                Key::Down | Key::KP_Down => Move::Step(1),
+                Key::Page_Up | Key::KP_Page_Up => Move::Page(-page),
+                Key::Page_Down | Key::KP_Page_Down => Move::Page(page),
+                _ => return glib::Propagation::Proceed,
+            };
+            // Caps Lock and Num Lock are not modifiers here.
+            if !(state & gtk::accelerator_get_default_mod_mask()).is_empty() {
+                return glib::Propagation::Proceed;
+            }
+            ui.flush_results();
+            if ui.targets.borrow().is_empty() {
                 return glib::Propagation::Proceed;
             }
             ui.move_selection(step);
@@ -427,9 +443,10 @@ impl Ui {
 
     /// Rebuilds the results for the current query. With `keep`, the
     /// selected result stays selected if it is still there; otherwise the
-    /// best match is selected.
+    /// best match is selected and the list starts at the top.
     fn update_results(self: &Rc<Self>, keep: bool) {
         let query = self.search.text();
+        *self.results_query.borrow_mut() = query.to_string();
         if search::fold(&query).is_empty() {
             self.results.remove_all();
             self.targets.borrow_mut().clear();
@@ -444,52 +461,76 @@ impl Ui {
         let found = search::search(&items, &query);
         self.results.remove_all();
         let mut targets = Vec::new();
-        let mut select = None;
         for group in &found.groups {
             for (i, child) in std::iter::once(group.page)
                 .chain(group.children.iter().copied())
                 .enumerate()
             {
                 let item = &items[child];
-                let row = result_row(&item.title, i == 0);
-                self.results.append(&row);
-                let target = Target::of(item);
-                let wanted = match (&previous, keep) {
-                    (Some(previous), true) => *previous == target,
-                    _ => found.best == Some(child),
-                };
-                if wanted && select.is_none() {
-                    select = Some(row);
-                }
-                targets.push(target);
+                self.results.append(&result_row(&item.title, i == 0));
+                targets.push(Target::of(item));
             }
         }
-        if keep && select.is_none() {
-            select = found
-                .best
-                .and_then(|best| {
-                    let target = Target::of(&items[best]);
-                    targets.iter().position(|t| *t == target)
-                })
-                .and_then(|i| self.results.row_at_index(i as i32));
-        }
+        let best = found.best.map(|best| Target::of(&items[best]));
+        let select = search::reselect(&targets, previous.as_ref(), best.as_ref(), keep);
         let empty = targets.is_empty();
         *self.targets.borrow_mut() = targets;
-        self.results.select_row(select.as_ref());
+        self.results.select_row(
+            select
+                .and_then(|i| self.results.row_at_index(i as i32))
+                .as_ref(),
+        );
+        if !keep {
+            // The best match is in the first group: show the list's top.
+            if let Some(scrolled) = self
+                .results
+                .ancestor(gtk::ScrolledWindow::static_type())
+                .and_downcast::<gtk::ScrolledWindow>()
+            {
+                scrolled.vadjustment().set_value(0.0);
+            }
+        }
         self.sidebar_stack
             .set_visible_child_name(if empty { "empty" } else { "results" });
     }
 
-    /// Moves the selected result by `step`, wrapping around the ends.
-    fn move_selection(&self, step: i32) {
-        let count = self.targets.borrow().len() as i32;
-        let current = self.results.selected_row().map(|row| row.index());
-        let next = match current {
-            Some(i) => (i + step).rem_euclid(count),
-            None if step > 0 => 0,
-            None => count - 1,
+    /// Builds the results now if the search delay has not run out yet, so
+    /// keys act on what the field shows.
+    fn flush_results(self: &Rc<Self>) {
+        if *self.results_query.borrow() != self.search.text().as_str() {
+            self.update_results(false);
+        }
+    }
+
+    /// Result rows that fit in the list's view, for Page Up/Page Down.
+    fn rows_per_page(&self) -> i32 {
+        let count = self.targets.borrow().len();
+        let Some(scrolled) = self
+            .results
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>()
+        else {
+            return 1;
         };
-        if let Some(row) = self.results.row_at_index(next) {
+        let adj = scrolled.vadjustment();
+        if count == 0 || adj.upper() <= 0.0 {
+            return 1;
+        }
+        let row_height = adj.upper() / count as f64;
+        ((adj.page_size() / row_height) as i32 - 1).max(1)
+    }
+
+    /// Moves the selected result (see `search::moved`).
+    fn move_selection(&self, step: Move) {
+        let count = self.targets.borrow().len();
+        let current = self
+            .results
+            .selected_row()
+            .and_then(|row| usize::try_from(row.index()).ok());
+        let Some(next) = search::moved(count, current, step) else {
+            return;
+        };
+        if let Some(row) = self.results.row_at_index(next as i32) {
             self.results.select_row(Some(&row));
             scroll_into_view(&row);
         }
@@ -523,12 +564,11 @@ impl Ui {
         if !shown {
             return;
         }
-        if let Some(widget) = self
-            .body
-            .content()
-            .and_then(|content| landing::find_named(&content, row))
-        {
-            landing::land(&widget, target.page == "hub");
+        let Some(page) = self.body.content() else {
+            return;
+        };
+        if let Some(widget) = landing::find_named(&page, row) {
+            landing::land(&page, &widget, target.page == "hub");
         }
     }
 
@@ -570,7 +610,7 @@ fn result_row(title: &str, is_page: bool) -> gtk::ListBoxRow {
         .label(title)
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .tooltip_text(title)
+        .has_tooltip(true)
         .margin_top(if is_page { 10 } else { 6 })
         .margin_bottom(if is_page { 10 } else { 6 })
         .margin_start(if is_page { 6 } else { 24 })
@@ -578,6 +618,14 @@ fn result_row(title: &str, is_page: bool) -> gtk::ListBoxRow {
     if is_page {
         label.add_css_class("heading");
     }
+    // The full title, only when it does not fit.
+    label.connect_query_tooltip(|label, _, _, _, tooltip| {
+        if !label.layout().is_ellipsized() {
+            return false;
+        }
+        tooltip.set_text(Some(&label.label()));
+        true
+    });
     gtk::ListBoxRow::builder().child(&label).build()
 }
 

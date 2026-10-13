@@ -19,8 +19,6 @@ const ID: &str = "audio_priority";
 
 struct SideSpec {
     kind: &'static str,
-    /// Widget name of the group, for settings search.
-    name: &'static str,
     enabled_key: &'static str,
     title: String,
     switch_title: String,
@@ -44,16 +42,12 @@ impl Side {
     ) -> Side {
         let SideSpec {
             kind,
-            name,
             enabled_key,
             title,
             switch_title,
             empty,
         } = spec;
-        let group = adw::PreferencesGroup::builder()
-            .name(name)
-            .title(title)
-            .build();
+        let group = adw::PreferencesGroup::builder().title(title).build();
         let switch = adw::SwitchRow::builder().title(switch_title).build();
         settings.bind(enabled_key, &switch, "active").build();
         group.add(&switch);
@@ -136,7 +130,6 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         &shell.root,
         SideSpec {
             kind: "output",
-            name: "priority-output",
             enabled_key: PRIORITY_OUTPUT_ENABLED,
             title: gettext("Output priority"),
             switch_title: gettext("Switch to the highest-priority output automatically"),
@@ -149,13 +142,15 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         &shell.root,
         SideSpec {
             kind: "input",
-            name: "priority-input",
             enabled_key: PRIORITY_INPUT_ENABLED,
             title: gettext("Microphone priority"),
             switch_title: gettext("Switch to the highest-priority microphone automatically"),
             empty: gettext("No microphones found"),
         },
     );
+    // Widget names for settings search.
+    outputs.group.set_widget_name("priority-output");
+    inputs.group.set_widget_name("priority-input");
     shell.page.add(&outputs.group);
     shell.page.add(&inputs.group);
     outputs.group.set_visible(false);
