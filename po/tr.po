@@ -591,7 +591,7 @@ msgstr "Ada Aksesuarları"
 
 #: crates/ubikit-core/src/catalog.rs:951
 msgid "Show battery levels of connected Bluetooth devices."
-msgstr "Bağlı Bluetooth aygıtlarının pil düzeylerini gösterin."
+msgstr "Bağlı Bluetooth cihazlarının pil düzeylerini gösterin."
 
 #: crates/ubikit-core/src/catalog.rs:962
 msgid "Island Lyrics"
@@ -699,7 +699,7 @@ msgstr "Pil sağlığı, şarj süresi ve güç tüketimi."
 
 #: crates/ubikit-core/src/catalog.rs:1119
 msgid "Connected Devices"
-msgstr "Bağlı Aygıtlar"
+msgstr "Bağlı Cihazlar"
 
 #: crates/ubikit-core/src/catalog.rs:1120
 msgid "Battery levels of Bluetooth mice, keyboards and headphones."
@@ -722,7 +722,7 @@ msgid ""
 "Volume mixer, output switcher, microphone mute, Keep Awake and the system "
 "monitor."
 msgstr ""
-"Ses mikseri, çıkış değiştirici, mikrofon sessize alma, Keep Awake ve sistem "
+"Ses mikseri, çıkış değiştirici, mikrofon sessize alma, Uyanık Tut ve sistem "
 "izleyici."
 
 #: crates/ubikit-core/src/presets.rs:36
@@ -811,7 +811,7 @@ msgstr "Ayar kaydedilemedi: {}"
 
 #: crates/ubikitd/src/api.rs:111
 msgid "The service is shutting down"
-msgstr "Servis kapanıyor"
+msgstr "Hizmet kapanıyor"
 
 #: crates/ubikitd/src/api.rs:160
 msgid "Arguments are not valid JSON: {}"
@@ -1111,7 +1111,7 @@ msgstr "Açıkken yakalama yapar"
 
 #: crates/ubikit-settings/src/labels.rs:19
 msgid "Input devices"
-msgstr "Giriş aygıtları"
+msgstr "Giriş cihazları"
 
 #: crates/ubikit-settings/src/labels.rs:20
 msgid "Virtual input"
@@ -1311,7 +1311,7 @@ msgstr "Ses sunucusuna yeniden bağlanılıyor…"
 
 #: crates/ubikit-settings/src/mic_mute.rs:28
 msgid "Turns your microphone off in every app with one click or a shortcut."
-msgstr "Mikrofonunuzu tek tıkla veya kısayolla tüm uygulamalarda kapatır."
+msgstr "Mikrofonunuzu tek tıkla veya kısayolla tüm uygulamalarda sessize alır."
 
 #: crates/ubikit-settings/src/mic_mute.rs:41
 #: extension/ubikit@furkan.github.io/panel/indicator.js:254
@@ -1505,7 +1505,7 @@ msgstr "Ön ayarınıza yeni özellikler eklendi: {}"
 
 #: crates/ubikit-settings/src/shortcut_row.rs:96
 msgid "Use Ctrl, Alt or Super with a letter or number."
-msgstr "Bir harf veya rakamla Ctrl, Alt ya da Super kullanın."
+msgstr "Ctrl, Alt veya Süper tuşunu bir harf ya da rakamla birlikte kullanın."
 
 #: crates/ubikit-settings/src/shortcut_row.rs:107
 msgid "Disabled"
@@ -1517,7 +1517,7 @@ msgstr "Yeni kısayola basın"
 
 #: crates/ubikit-settings/src/shortcut_row.rs:157
 msgid "Press Escape to cancel or Backspace to disable the shortcut."
-msgstr "İptal için Esc, kısayolu kapatmak için Geri Sil tuşuna basın."
+msgstr "İptal için Esc, kısayolu kapatmak için Backspace tuşuna basın."
 
 #: crates/ubikit-settings/src/shortcut_row.rs:165
 msgid "Set Shortcut"
