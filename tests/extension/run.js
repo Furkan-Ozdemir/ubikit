@@ -2,7 +2,10 @@
 // Unit tests for the panel view model. Run: gjs -m tests/extension/run.js
 import System from 'system';
 
-import {buildPanelModel, formatUntil, TABS} from '../../extension/ubikit@furkan.github.io/panel/model.js';
+import {buildPanelModel, formatAccelerator, formatUntil, micRowModel, shouldReport, TABS, wantedKeybindings}
+    from '../../extension/ubikit@furkan.github.io/panel/model.js';
+import {appListSummary, appRow, inputPicker, isBoost, mixerModel, mixerSections, outputPicker, parsePercent,
+    percentOf, showReset, structureKey} from '../../extension/ubikit@furkan.github.io/panel/mixer-model.js';
 
 let failures = 0;
 
@@ -98,6 +101,136 @@ test('formatUntil uses local HH:MM', () => {
     eq(formatUntil(null), null);
     eq(formatUntil(undefined), null);
     eq(formatUntil(new Date(2026, 0, 1, 9, 5).getTime() / 1000), '09:05');
+});
+
+test('parsePercent matches the core vectors', () => {
+    eq(parsePercent('75', 200), 0.75);
+    eq(parsePercent('75%', 200), 0.75);
+    eq(parsePercent(' 75 % ', 200), 0.75);
+    eq(parsePercent('7,5', 200), 0.075);
+    eq(parsePercent('250', 200), 2);
+    eq(parsePercent('250', 100), 1);
+    eq(parsePercent('-5', 200), 0);
+    for (const bad of ['', '%', 'abc', 'NaN', 'inf', 'Infinity', '1e999', '5 5', '0x10'])
+        eq(parsePercent(bad, 200), null);
+});
+
+test('percent, boost and reset', () => {
+    eq(percentOf(0.996), 100);
+    eq(isBoost(1.004), false);
+    eq(isBoost(1.006), true);
+    eq(showReset(1.0), false);
+    eq(showReset(0.5), true);
+});
+
+const OUTPUTS = [
+    {id: 'builtin', name: 'Built-in Audio', current: true, headphones: false},
+    {id: 'spk', name: 'Speakers', current: false, headphones: false},
+];
+
+test('output picker marks the current device', () => {
+    const m = outputPicker({devices: OUTPUTS, current: 'builtin'});
+    eq(m.button, {kind: 'device', name: 'Built-in Audio'});
+    eq(m.options.map(o => [o.id, o.current, o.checked]), [['builtin', true, true], ['spk', false, false]]);
+    eq(m.empty, false);
+    eq(outputPicker({devices: [], current: null}).button.kind, 'unavailable');
+    eq(outputPicker({devices: [], current: null}).empty, true);
+});
+
+test('input picker keeps an unavailable preference', () => {
+    const m = inputPicker({devices: [{id: 'mic', name: 'Mic', current: true}], selected: 'usb',
+        preferred_unavailable: true});
+    eq(m.options.map(o => [o.kind, o.id, o.checked]),
+        [['default', '', false], ['device', 'mic', false], ['unavailable', 'usb', true]]);
+    eq(m.button.kind, 'unavailable');
+    eq(m.unavailable, true);
+    eq(inputPicker({devices: [], selected: '', preferred_unavailable: false}).button.kind, 'default');
+});
+
+test('app row: boost, reset, muted and a missing route', () => {
+    const r = appRow({key: 'a', persistent: true, name: 'A', icon: null, volume: 1.5, muted: false, playing: true,
+        pinned: false, output: 'gone', output_available: false, streams: 1}, OUTPUTS);
+    eq([r.percent, r.boost, r.showReset, r.routeMissing], [150, true, true, true]);
+    eq(r.output.button.kind, 'unavailable');
+    eq(r.output.options.map(o => [o.kind, o.id, o.checked]),
+        [['default', '', false], ['device', 'builtin', false], ['device', 'spk', false], ['unavailable', 'gone', true]]);
+    const d = appRow({key: 'b', persistent: true, name: 'B', icon: null, volume: 1, muted: true, playing: false,
+        pinned: true, output: '', output_available: true, streams: 2}, OUTPUTS);
+    eq([d.showReset, d.muted, d.output.button.kind], [false, true, 'default']);
+});
+
+test('apps in the list summary', () => {
+    eq(appListSummary([{key: 'a', name: 'A', hidden: false}]), {kind: 'all'});
+    eq(appListSummary([{key: 'a', name: 'A', hidden: true}, {key: 'b', name: 'B', hidden: true}]),
+        {kind: 'hidden', count: 2});
+});
+
+const MIXER = {
+    status: 'running', server: 'connected',
+    output: {devices: OUTPUTS, current: 'builtin', volume: 0.58, muted: false, error: null},
+    input: {devices: [], selected: '', preferred_unavailable: false, priority_active: false, volume: null,
+        muted: false, locked: true, error: null},
+    apps: [], app_list: [],
+    options: {hide_inactive_apps: false, lower_volume_on_headphones_disconnect: false,
+        headphones_disconnect_volume_percent: 25},
+};
+
+test('mixer model: locked input, empty list, reconnecting, error', () => {
+    const m = mixerModel(MIXER);
+    eq([m.kind, m.empty, m.input.locked, m.outputVolume], ['ok', true, true, 0.58]);
+    eq(mixerModel({...MIXER, server: 'reconnecting'}).kind, 'reconnecting');
+    eq(mixerModel({status: 'error', message: 'boom'}), {kind: 'error', message: 'boom'});
+});
+
+test('structure key ignores values but not structure', () => {
+    const app = {key: 'a', persistent: true, name: 'A', icon: null, volume: 1, muted: false, playing: true,
+        pinned: false, output: '', output_available: true, streams: 1};
+    const a = structureKey(mixerModel({...MIXER, apps: [app]}));
+    const b = structureKey(mixerModel({...MIXER, apps: [{...app, volume: 0.3, playing: false}]}));
+    const c = structureKey(mixerModel({...MIXER, apps: [{...app, pinned: true}]}));
+    eq(a === b, true);
+    eq(a === c, false);
+});
+
+test('mixer sections embed the switcher and priority', () => {
+    eq(mixerSections(new Set(['mixer', 'sound_output_switcher'])),
+        {mixer: true, switcher: 'embedded', priority: null});
+    eq(mixerSections(new Set(['audio_priority'])), {mixer: false, switcher: null, priority: 'standalone'});
+});
+
+test('keybindings follow running features with the shortcut on', () => {
+    const states = new Map([
+        ['mic_mute', {status: 'running', shortcut_enabled: true}],
+        ['sound_output_switcher', {status: 'running', shortcut_enabled: false}],
+    ]);
+    eq(wantedKeybindings(states).map(k => k.key), ['ubikit-mic-mute-shortcut']);
+    states.set('mic_mute', {status: 'stopped'});
+    eq(wantedKeybindings(states), []);
+});
+
+test('formatAccelerator', () => {
+    eq(formatAccelerator('<Control><Alt><Super>m'), 'Ctrl+Alt+Super+M');
+    eq(formatAccelerator('<Primary><Shift>F10'), 'Ctrl+Shift+F10');
+    eq(formatAccelerator(''), null);
+    eq(formatAccelerator(undefined), null);
+});
+
+test('mic row model', () => {
+    eq(micRowModel({status: 'running', muted: true, shortcut_enabled: true, shortcut: ['<Control><Alt><Super>m'],
+        show_indicator: true}),
+    {kind: 'ok', muted: true, sensitive: true, shortcut: 'Ctrl+Alt+Super+M', indicator: true});
+    eq(micRowModel({status: 'running', muted: false, shortcut_enabled: false, shortcut: [], show_indicator: true}).shortcut,
+        null);
+    eq(micRowModel({status: 'error', message: 'x'}), {kind: 'error', message: 'x'});
+    eq(micRowModel({status: 'stopped'}).sensitive, false);
+    eq(micRowModel({status: 'running', server: 'reconnecting', muted: false}).sensitive, false);
+});
+
+test('errors repeat only after 5 s', () => {
+    eq(shouldReport(null, 'a', 0), true);
+    eq(shouldReport({text: 'a', time: 0}, 'a', 4999), false);
+    eq(shouldReport({text: 'a', time: 0}, 'a', 5000), true);
+    eq(shouldReport({text: 'a', time: 0}, 'b', 1), true);
 });
 
 if (failures > 0)

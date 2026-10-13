@@ -39,3 +39,55 @@ export function formatUntil(until) {
     const pad = n => String(n).padStart(2, '0');
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+export const KEYBINDINGS = [
+    {feature: 'mic_mute', key: 'ubikit-mic-mute-shortcut', schema: 'io.github.furkan.Ubikit.mic-mute'},
+    {feature: 'sound_output_switcher', key: 'ubikit-output-switcher-shortcut',
+        schema: 'io.github.furkan.Ubikit.sound-output-switcher'},
+];
+
+/** Keybindings to register: running features with their shortcut switched on. */
+export function wantedKeybindings(states) {
+    return KEYBINDINGS.filter(k => {
+        const s = states.get(k.feature);
+        return s?.status === 'running' && s.shortcut_enabled === true;
+    });
+}
+
+const MODIFIER_NAMES = {Control: 'Ctrl', Primary: 'Ctrl', Ctrl: 'Ctrl', Alt: 'Alt', Super: 'Super', Shift: 'Shift',
+    Meta: 'Meta', Hyper: 'Hyper'};
+
+/** '<Control><Alt><Super>m' → 'Ctrl+Alt+Super+M'. */
+export function formatAccelerator(accel) {
+    if (!accel)
+        return null;
+    const parts = [];
+    let rest = accel;
+    for (let m = rest.match(/^<([^>]+)>/); m; m = rest.match(/^<([^>]+)>/)) {
+        parts.push(MODIFIER_NAMES[m[1]] ?? m[1]);
+        rest = rest.slice(m[0].length);
+    }
+    if (!rest)
+        return null;
+    parts.push(rest.length === 1 ? rest.toUpperCase() : rest[0].toUpperCase() + rest.slice(1));
+    return parts.join('+');
+}
+
+/** The Controls tab row of Mute Microphone. */
+export function micRowModel(state) {
+    if (state?.status === 'error')
+        return {kind: 'error', message: state.message ?? ''};
+    const running = state?.status === 'running' && state.server !== 'reconnecting';
+    return {
+        kind: 'ok',
+        muted: running && state.muted === true,
+        sensitive: running,
+        shortcut: running && state.shortcut_enabled ? formatAccelerator(state.shortcut?.[0]) : null,
+        indicator: state?.show_indicator !== false,
+    };
+}
+
+/** Error notifications: the same text at most once per 5 s. */
+export function shouldReport(last, text, now) {
+    return !last || last.text !== text || now - last.time >= 5000;
+}

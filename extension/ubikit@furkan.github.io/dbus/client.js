@@ -4,6 +4,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {shouldReport} from '../panel/model.js';
+
 const BUS_NAME = 'io.github.furkan.Ubikit1';
 const OBJECT_PATH = '/io/github/furkan/Ubikit';
 export const API_VERSION = 1;
@@ -17,6 +19,7 @@ const IFACE = `<node>
       <arg type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
+    <method name="GetState"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
     <method name="OpenSettings"><arg type="s" direction="in"/></method>
     <signal name="FeatureStateChanged"><arg type="s"/><arg type="s"/></signal>
     <signal name="CatalogChanged"/>
@@ -40,6 +43,7 @@ export class UbikitClient {
         this._proxy = null;
         this._creating = false;
         this._warnedCreate = false;
+        this._lastError = null;
         this._signalIds = [];
         this._ownerId = 0;
         this._cancellable = new Gio.Cancellable();
@@ -138,16 +142,39 @@ export class UbikitClient {
         }
     }
 
+    _report(message) {
+        const now = GLib.get_monotonic_time() / 1000;
+        if (!shouldReport(this._lastError, message, now))
+            return;
+        this._lastError = {text: message, time: now};
+        this._callbacks.onError(message);
+    }
+
+    /** Parsed result, or null after reporting the error. */
     async invoke(feature, action, args = {}) {
         if (!this._proxy || this._versionMismatch())
-            return;
+            return null;
         try {
-            await this._proxy.InvokeAsync(feature, action, JSON.stringify(args));
+            const [json] = await this._proxy.InvokeAsync(feature, action, JSON.stringify(args));
+            return JSON.parse(json);
         } catch (e) {
             if (this._destroyed)
-                return;
-            this._callbacks.onError(messageOf(e));
+                return null;
+            this._report(messageOf(e));
             this.refresh();
+            return null;
+        }
+    }
+
+    async getState(feature) {
+        if (!this._proxy || this._versionMismatch())
+            return null;
+        try {
+            const [json] = await this._proxy.GetStateAsync(feature);
+            return JSON.parse(json);
+        } catch (e) {
+            console.warn(`Ubikit: ${e.message}`);
+            return null;
         }
     }
 
@@ -156,7 +183,7 @@ export class UbikitClient {
             return;
         this._proxy.OpenSettingsAsync(page).catch(e => {
             if (!this._destroyed)
-                this._callbacks.onError(messageOf(e));
+                this._report(messageOf(e));
         });
     }
 
