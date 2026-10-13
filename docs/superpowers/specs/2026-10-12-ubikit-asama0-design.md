@@ -67,10 +67,13 @@ Gerekçeler:
 | **3. Pencereler** | Pencere yerleştirme, ekranlar arası taşıma, konum geri yükleme, uygulama değiştirici, son pencerede çıkma, Ctrl+Q/W koruması, Dock tıklamaları/önizleme | Mutter (eklenti) |
 | **4. Klavye/Fare** | Kısaltmalar, ivme, doğrusal/yumuşak kaydırma, odak-fare, kaydırma yönü, yan tuşlar, tuş atama, debounce, Super tuşu, kısayol yöneticisi | gsettings, evdev/uinput yardımcısı |
 | **5. Pano/Dosyalar** | Pano geçmişi, otomatik temizleme, düz yapıştırma, Raf, Nautilus kısayolları, URL temizleme, paket yükleyici | Shell pano API, Nautilus eklentisi |
-| **6. Günlük araçlar** | Dynamic Island + uzantıları, AI ajan takibi, Komut Çubuğu, hızlı panel, hızlı ayarlar, dairesel menü, not defteri, temizlik modu, duvar kağıdı | MPRIS, Shell UI |
+| **6. Günlük araçlar** | Komut Çubuğu, hızlı panel, hızlı ayarlar, dairesel menü, not defteri, temizlik modu, duvar kağıdı | MPRIS, Shell UI |
 | **7. Yakalama** | Ekran görüntüsü + editör, kayıt, kamera, OCR/QR, renk seçici, medya araçları | Portal/Shell Screenshot, GStreamer, tesseract, zbar, ffmpeg |
 | **8. Uygulama yönetimi** | Güncellemeler, temizleyici, mesajlaşma indirmeleri, kaldırıcı, paket yöneticisi, port yöneticisi, süreç sonlandırma | PackageKit, apt/snap/flatpak, `ss` |
 | **9. Enerji/Ekran** | Ekran başına parlaklık, uykuda Bluetooth; **deneysel** fan kontrolü | logind, ddcutil, BlueZ, hwmon pwm + polkit |
+| **10. Dynamic Island** | Dynamic Island + tüm uzantıları (`island*`), AI ajan takibi (`island_agents`) | MPRIS, Shell UI |
+
+> **Karar (2026-10-13):** Dynamic Island özellikleri en sona bırakıldı; Aşama 6 Dynamic Island'sız ilerler, Island ve AI ajan takibi yeni Aşama 10'dur.
 
 **Ubuntu'da olmayanlar:** Music engelleyici, XDR ekstra parlaklık, sabit Space sırası (GNOME'da
 zaten sabit), Finder F2 (Nautilus'ta yerleşik), yeşil düğmeyle tam ekran (GNOME maximize zaten
@@ -91,7 +94,7 @@ Her girdi şu alanları taşır:
 | `energy` | enum | `idle`, `polling`, `input`, `pointer`, `capture` — açıkken neyi canlı tuttuğu (statik, ölçüm değil) |
 | `permissions` | liste | `input_group`, `uinput`, `i2c`, `polkit`, `portal_screencast`, `camera` |
 | `support` | `full` \| `partial` \| `none` | Ubuntu'daki karşılık düzeyi |
-| `phase` | 0–9 | Uygulanacağı aşama |
+| `phase` | 0–10 | Uygulanacağı aşama |
 | `implemented` | bool | Bu sürümde kurulabilir mi |
 | `panel_tab` | `mixer` \| `system` \| `controls` \| `tools` \| yok | Paneldeki yeri |
 
@@ -108,7 +111,7 @@ Tam katalog:
 | sound | `mixer`→1 · `sound_output_switcher`→1 · `audio_priority`→1 · `mic_mute`→1 · `music_block` (none) |
 | energy_display | `keep_awake`→**0** · `brightness`→9 · `extra_brightness` (none) · `bluetooth_sleep`→9 |
 | tools | `quick_launcher`→6 · `quick_toggles`→6 · `color_picker`→7 · `screen_ocr`→7 · `cleaning_mode`→6 · `media_tools`→7 · `cleaner`→8 · `uninstaller`→8 · `package_manager`→8 · `app_updates`→8 · `screenshot`→7 · `camera_preview`→7 · `radial_menu`→6 · `scratchpad`→6 · `command_bar`→6 · `screen_recorder`→7 · `wallpaper`→6 · `kill_process`→8 · `port_manager`→8 |
-| dynamic_island | `island`→6 (partial: çentik yok, üst-orta simülasyon) · `island_calendar`→6 · `island_notifications`→6 · `island_gestures`→6 · `island_timer`→6 · `island_accessories`→6 · `island_lyrics`→6 · `island_queue`→6 (partial) · `island_live_equalizer`→6 · `island_downloads`→6 · `island_agents`→6 · `island_watch`→6 · `island_mascot`→6 |
+| dynamic_island | `island`→10 (partial: çentik yok, üst-orta simülasyon) · `island_calendar`→10 · `island_notifications`→10 · `island_gestures`→10 · `island_timer`→10 · `island_accessories`→10 · `island_lyrics`→10 · `island_queue`→10 (partial) · `island_live_equalizer`→10 · `island_downloads`→10 · `island_agents`→10 · `island_watch`→10 · `island_mascot`→10 |
 | monitor | `monitor_cpu`→2 · `monitor_gpu`→2 (partial) · `monitor_memory`→2 · `monitor_network`→2 · `monitor_disk`→2 · `monitor_power`→2 · `connected_devices`→2 · `fan_control`→9 (partial, deneysel) |
 
 Belirtilmeyen destek düzeyi `full`'dur. Aşama 0'da yalnızca `keep_awake` için `implemented = true`.

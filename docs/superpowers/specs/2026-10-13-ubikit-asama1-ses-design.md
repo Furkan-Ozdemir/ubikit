@@ -1334,7 +1334,7 @@ betiğini ekler:
 | D9 | Boost sınırlayıcısız | PipeWire 1.0.5 filter-chain'de limiter yok, LADSPA limiter kurulu değil; amber + şimşek uyarısı korunur |
 | D10 | Aynı anahtarlı akışlar tek satır | Vorssaint yardımcı süreçleri sahibi uygulamaya toplar; Linux'ta `application.id`/ikili bunun karşılığı |
 | D11 | Gizlemek canlı akışları %100 + varsayılana döndürür | "Gizli uygulama dokunulmadan çalar" kuralı; aksi hâlde WirePlumber eski kazancı hatırlayıp uygulardı |
-| D12 | Çıkış değiştiricide cihaz adlı OSD | Vorssaint'te varsayılan açık Dynamic Island cihaz uyarısı gösterir; Aşama 6'ya kadar en yakın karşılık GNOME OSD |
+| D12 | Çıkış değiştiricide cihaz adlı OSD | Vorssaint'te varsayılan açık Dynamic Island cihaz uyarısı gösterir; Aşama 10'a (Dynamic Island) kadar en yakın karşılık GNOME OSD |
 | D13 | Sahiplenilmiş source dışarıdan açılırsa sahiplenme düşer; varsayılan source ise tam açma | GNOME'un kendi mikrofon tuşuyla kavga etmemek ve göstergenin doğru kalması; macOS'ta karşılığı yok |
 | D14 | Panelde sürükle-bırak yok, "Yukarı/Aşağı taşı" var; sürükle-bırak ayarlar uygulamasında | GNOME Shell açılır menüsünde DnD kırılgan; Vorssaint'in erişilebilirlik eylemleri aynı sonucu verir |
 | D15 | Seçenekler/seçiciler için kendi `Collapsible`/`InlinePicker` bileşenleri | Shell iç içe alt menüyü desteklemez; Vorssaint'in Seçenekler içindeki öncelik açılırı iç içedir |

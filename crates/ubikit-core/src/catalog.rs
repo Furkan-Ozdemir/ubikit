@@ -885,7 +885,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         PARTIAL,
-        6,
+        10,
         T_NONE,
         n_("Dynamic Island"),
         n_("Show music, notifications, timers and controls in a pill at the top center."),
@@ -897,7 +897,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Calendar"),
         n_("Show upcoming events in the Dynamic Island."),
@@ -909,7 +909,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Notifications"),
         n_("Show incoming notifications in the Dynamic Island."),
@@ -921,7 +921,7 @@ pub static CATALOG: &[Entry] = &[
         POINTER,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Gestures"),
         n_("Swipe and scroll on the Dynamic Island to control media and volume."),
@@ -933,7 +933,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Timer"),
         n_("Run timers and a stopwatch in the Dynamic Island."),
@@ -945,7 +945,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Accessories"),
         n_("Show battery levels of connected Bluetooth devices."),
@@ -957,7 +957,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Lyrics"),
         n_("Show synced lyrics for the playing song."),
@@ -969,7 +969,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         PARTIAL,
-        6,
+        10,
         T_NONE,
         n_("Island Queue"),
         n_("Show what plays next when the player shares it."),
@@ -981,7 +981,7 @@ pub static CATALOG: &[Entry] = &[
         CAPTURE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Live Equalizer"),
         n_("Animate the Dynamic Island with the music's levels."),
@@ -993,7 +993,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Downloads"),
         n_("Track finished downloads in the Dynamic Island."),
@@ -1005,7 +1005,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("AI Agents"),
         n_("Follow Claude, Codex, OpenCode and Copilot usage and limits."),
@@ -1017,7 +1017,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Watch"),
         n_("Watch a screen area and get notified when it changes."),
@@ -1029,7 +1029,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Mascot"),
         n_("A small animated companion that lives in the Dynamic Island."),
@@ -1174,7 +1174,7 @@ mod tests {
     #[test]
     fn entries_are_consistent() {
         for e in CATALOG {
-            assert!(e.phase <= 9, "{} phase", e.id);
+            assert!(e.phase <= 10, "{} phase", e.id);
             assert!(
                 !e.name.is_empty() && !e.description.is_empty(),
                 "{} text",
@@ -1190,6 +1190,17 @@ mod tests {
             }
             if e.support == Support::None {
                 assert!(e.panel_tab.is_none(), "{} unsupported but has a tab", e.id);
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_island_is_the_last_phase() {
+        for e in CATALOG {
+            if e.group == Group::DynamicIsland {
+                assert_eq!(e.phase, 10, "{} must be phase 10", e.id);
+            } else {
+                assert_ne!(e.phase, 10, "{} must not be phase 10", e.id);
             }
         }
     }
