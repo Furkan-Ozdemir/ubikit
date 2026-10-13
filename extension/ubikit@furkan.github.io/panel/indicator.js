@@ -105,7 +105,7 @@ class UbikitIndicator extends PanelMenu.Button {
                 if (health.serviceDown || health.versionMismatch) {
                     this._shortcuts?.removeAll();
                     this._micIcon.visible = false;
-                    this._readouts?.update(new Map());
+                    this._readouts?.reset();
                 }
                 this._queueRender();
             },

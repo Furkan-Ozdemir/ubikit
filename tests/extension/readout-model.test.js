@@ -40,4 +40,13 @@ test('separate mode holds a vanished block for five refreshes', () => {
     eq(r, {ids: ['cpu', 'network'], misses: {}});
 });
 
+test('dropped holds (service down, changed prefs) show only current blocks', () => {
+    const order = ['cpu', 'memory', 'network'];
+    const held = R.holdBlocks(['cpu', 'memory'], ['cpu'], {}, order);
+    eq(held.ids, ['cpu', 'memory']);
+    // ReadoutView._dropHolds: no previous ids, no miss counts.
+    eq(R.holdBlocks([], ['cpu'], {}, order), {ids: ['cpu'], misses: {}});
+    eq(R.holdBlocks([], [], {}, order), {ids: [], misses: {}});
+});
+
 done();

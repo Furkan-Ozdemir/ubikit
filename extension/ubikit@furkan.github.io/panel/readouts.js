@@ -3,6 +3,7 @@
 // panel button per block (separate mode). What the blocks say comes from
 // readout-model.js; this file only draws and keeps the `topbar` lease.
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -23,6 +24,9 @@ const DETAIL_OF = {
     'power': 'power',
 };
 const LEVELS = ['normal', 'elevated', 'critical'];
+// One sampling tick arrives as up to seven back-to-back state signals
+// (§6.6); they are rendered once, so a "refresh" is a tick, not a signal.
+const BURST_MS = 150;
 
 function rgb(hex) {
     const n = parseInt(hex.slice(1), 16);
@@ -43,8 +47,8 @@ class UbikitReadoutGauge extends St.DrawingArea {
             return;
         this._filled = filled;
         this._color = color;
-        if (this.mapped)
-            this.queue_repaint();
+        // Unmapped (fullscreen app): this only marks the gauge dirty.
+        this.queue_repaint();
     }
 
     vfunc_repaint() {
@@ -224,26 +228,76 @@ export class ReadoutView {
         this._misses = {};
         this._last = new Map();        // id → last block (a held block keeps it)
         this._highWater = new Map();   // `${id}:${line}` → digits seen this session
+        this._updateId = 0;
+        this._silenceId = 0;
     }
 
     setPrefs(prefs) {
         this._prefs = prefs;
         this._shape = null;
         this._highWater.clear();
+        // A changed preference is the user's choice, not a vanished value:
+        // nothing is held across it (§8.7 holds only vanished values).
+        this._dropHolds();
         this._render();
     }
 
     update(states) {
         this._states = states;
+        if (this._updateId)
+            return;
+        // A timeout, not an idle: each D-Bus signal is its own dispatch at
+        // default priority, so an idle could run between two of them.
+        this._updateId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, BURST_MS, () => {
+            this._updateId = 0;
+            this._render();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Service gone: nothing would expire held blocks, so drop them now. */
+    reset() {
+        this._states = new Map();
+        this._dropHolds();
         this._render();
     }
 
     destroy() {
+        if (this._updateId) {
+            GLib.source_remove(this._updateId);
+            this._updateId = 0;
+        }
+        this._stopSilence();
         this._leases?.set('topbar', {});
         this._leases = null;
         this._clear();
         this._strip.destroy();
         this._icon.visible = true;
+    }
+
+    _dropHolds() {
+        this._shown = [];
+        this._misses = {};
+    }
+
+    _stopSilence() {
+        if (this._silenceId) {
+            GLib.source_remove(this._silenceId);
+            this._silenceId = 0;
+        }
+    }
+
+    // The last running monitor stopped: no more signals will come, so a
+    // silent interval (+1 s) counts as an empty refresh for held blocks.
+    _armSilence() {
+        this._stopSilence();
+        if (Object.keys(this._misses).length === 0)
+            return;
+        this._silenceId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._prefs.interval + 1, () => {
+            this._silenceId = 0;
+            this._render();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _clear() {
@@ -305,6 +359,7 @@ export class ReadoutView {
         const any = ids.length > 0;
         this._strip.visible = !separate && any;
         this._icon.visible = separate || !(this._prefs.hide_icon && any);
+        this._armSilence();
     }
 
     _rebuild(ids, separate) {
