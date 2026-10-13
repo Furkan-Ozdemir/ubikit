@@ -30,6 +30,8 @@ zbus.workspace = true
 
 [dev-dependencies]
 futures-executor.workspace = true
+# Tests talk to an in-process peer that never answers (metrics::sysbus).
+zbus = { workspace = true, features = ["p2p"] }
 
 [package.metadata.deb]
 name = "ubikit"

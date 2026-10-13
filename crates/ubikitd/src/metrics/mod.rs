@@ -12,6 +12,7 @@ pub mod notify;
 pub mod nvidia;
 pub mod procfs;
 pub mod speed;
+pub mod sysbus;
 pub mod udisks;
 pub mod upower;
 

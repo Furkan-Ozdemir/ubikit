@@ -1773,6 +1773,35 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_helper_read_does_not_block_the_next_one() {
+        // A helper call that times out fails like this one; the busy flag
+        // must clear so the next tick asks again.
+        let t = setup(json!({
+            "rapl_present": true,
+            "helper": {"installed": true, "caps": {"system_power": {"supported": true, "granted": true}}},
+            "upower": {"available": true, "devices": [{"kind": 1, "power_supply": true, "online": true}]}
+        }));
+        t.hub.attach(Family::Power);
+        t.spawner.run();
+        t.hub
+            .watch(Family::Power, Client::Panel, needs(&[Need::Power]));
+        t.spawner.run();
+        let reads = |t: &T| {
+            t.fake
+                .take_calls()
+                .iter()
+                .filter(|c| c.op == "helper_read_power")
+                .count()
+        };
+        assert_eq!(reads(&t), 1);
+        assert_eq!(t.hub.readings().power.system_watts, None);
+        t.advance(2000);
+        t.hub.tick_now();
+        t.spawner.run();
+        assert_eq!(reads(&t), 1);
+    }
+
+    #[test]
     fn the_helper_connection_is_released_when_no_reading_needs_it() {
         let t = setup(json!({
             "rapl_present": true,

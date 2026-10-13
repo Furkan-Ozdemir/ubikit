@@ -11,6 +11,7 @@ use gettextrs::gettext;
 use ubikit_core::monitor::disk::{smart_temperature, SmartStatus, SmartView};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
+use super::sysbus::{timed_out, SystemBus, ACTION_TIMEOUT, READ_TIMEOUT};
 use super::{DiskService, SourceError};
 
 const SERVICE: &str = "org.freedesktop.UDisks2";
@@ -77,17 +78,28 @@ pub fn smart_of(ifaces: &HashMap<String, Props>) -> Option<SmartView> {
     })
 }
 
+/// Reads give up after `READ_TIMEOUT`; an eject's Unmount, Lock, Eject and
+/// PowerOff calls use their own connection that waits `ACTION_TIMEOUT`.
 #[derive(Default)]
 pub struct UDisksService {
+    bus: SystemBus,
     conn: RefCell<Option<zbus::Connection>>,
 }
 
 impl UDisksService {
+    #[cfg(test)]
+    pub fn with_bus(bus: SystemBus) -> Self {
+        UDisksService {
+            bus,
+            conn: RefCell::default(),
+        }
+    }
+
     async fn connection(&self) -> Result<zbus::Connection, SourceError> {
         if let Some(c) = self.conn.borrow().clone() {
             return Ok(c);
         }
-        let c = zbus::Connection::system().await.map_err(err)?;
+        let c = self.bus.connect(READ_TIMEOUT).await.map_err(err)?;
         *self.conn.borrow_mut() = Some(c.clone());
         Ok(c)
     }
@@ -165,12 +177,39 @@ trait Bus {
     fn holders(&self, device: &str) -> Vec<String>;
 }
 
-struct LiveBus<'a>(&'a UDisksService);
+/// One eject on the system bus; its action connection lives as long.
+struct LiveBus<'a> {
+    service: &'a UDisksService,
+    actions: RefCell<Option<zbus::Connection>>,
+}
+
+impl<'a> LiveBus<'a> {
+    fn new(service: &'a UDisksService) -> Self {
+        LiveBus {
+            service,
+            actions: RefCell::new(None),
+        }
+    }
+
+    async fn actions(&self) -> Result<zbus::Connection, SourceError> {
+        if let Some(c) = self.actions.borrow().clone() {
+            return Ok(c);
+        }
+        let c = self
+            .service
+            .bus
+            .connect(ACTION_TIMEOUT)
+            .await
+            .map_err(call_error)?;
+        *self.actions.borrow_mut() = Some(c.clone());
+        Ok(c)
+    }
+}
 
 #[async_trait(?Send)]
 impl Bus for LiveBus<'_> {
     async fn objects(&self) -> Result<Objects, SourceError> {
-        Ok(self.0.objects().await?.1)
+        Ok(self.service.objects().await?.1)
     }
 
     async fn call(
@@ -179,7 +218,7 @@ impl Bus for LiveBus<'_> {
         iface: &str,
         method: &str,
     ) -> Result<(), SourceError> {
-        let conn = self.0.connection().await?;
+        let conn = self.actions().await?;
         let proxy = zbus::Proxy::new(&conn, SERVICE, path.as_str(), iface)
             .await
             .map_err(call_error)?;
@@ -230,6 +269,9 @@ fn busy() -> SourceError {
 
 fn call_error(e: zbus::Error) -> SourceError {
     use zbus::DBusError;
+    if timed_out(&e) {
+        return SourceError::Failed(gettext("The disk service did not answer in time"));
+    }
     match e {
         zbus::Error::MethodError(name, _, _) => method_error(name.as_str()),
         zbus::Error::FDO(e) => method_error(e.name().as_str()),
@@ -352,7 +394,7 @@ impl DiskService for UDisksService {
     }
 
     async fn eject(&self, device: &str) -> Result<(), SourceError> {
-        eject_on(&LiveBus(self), device).await
+        eject_on(&LiveBus::new(self), device).await
     }
 
     fn release(&self) {
@@ -709,6 +751,33 @@ mod tests {
         assert_eq!(call_error(fdo), SourceError::NotFound);
         let other = call_error(zbus::Error::Failure(leak.to_string()));
         assert!(!other.to_string().contains("SERIAL123"));
+    }
+
+    #[test]
+    fn reads_and_actions_give_up_when_udisksd_never_answers() {
+        use crate::metrics::sysbus::{testing::silent, ACTION_TIMEOUT, READ_TIMEOUT};
+        use futures_executor::block_on;
+        let s = silent();
+        let service = UDisksService::with_bus(s.bus.clone());
+        assert!(matches!(
+            block_on(service.smart("sda")),
+            Err(SourceError::Unavailable(_))
+        ));
+        assert!(matches!(
+            block_on(service.eject("/dev/sdb1")),
+            Err(SourceError::Unavailable(_))
+        ));
+        assert_eq!(*s.requested.borrow(), [READ_TIMEOUT]);
+        // Unmount, Lock, Eject and PowerOff use the long limit, and a call
+        // that runs out of it is a failure with our own text.
+        let live = LiveBus::new(&service);
+        assert_eq!(
+            block_on(live.call(&path(DRV), DRIVE, "Eject")),
+            Err(SourceError::Failed(
+                "The disk service did not answer in time".to_string()
+            ))
+        );
+        assert_eq!(s.requested.borrow().last(), Some(&ACTION_TIMEOUT));
     }
 
     #[test]

@@ -43,7 +43,11 @@ impl FdoNotifier {
         if let Some(c) = self.conn.borrow().clone() {
             return Ok(c);
         }
-        let c = zbus::Connection::session().await?;
+        // A notification server that never answers must not hold an alert.
+        let c = zbus::connection::Builder::session()?
+            .method_timeout(super::sysbus::READ_TIMEOUT)
+            .build()
+            .await?;
         *self.conn.borrow_mut() = Some(c.clone());
         Ok(c)
     }

@@ -12,6 +12,7 @@ use ubikit_core::monitor::access::{parse_status, Capability, HelperState, Helper
 use ubikit_core::monitor::disk::SmartView;
 use ubikit_core::monitor::power::{parse_power_domains, PowerDomains};
 
+use super::sysbus::{SystemBus, HELPER_TIMEOUT};
 use super::{GrantError, PrivilegedSource, SourceError};
 
 pub const BUS_NAME: &str = "io.github.furkan.UbikitHelper1";
@@ -41,17 +42,27 @@ fn source_error(e: zbus::Error) -> SourceError {
 /// Planned reads (power, SMART) keep one system bus connection until the hub
 /// releases it; status, grant and revoke are rare and use a connection that
 /// is dropped after the call, so they never keep the system bus open (§16.3).
+/// Every call gives up after `HELPER_TIMEOUT`, Grant after `GRANT_TIMEOUT`.
 #[derive(Default)]
 pub struct HelperClient {
+    bus: SystemBus,
     conn: RefCell<Option<zbus::Connection>>,
 }
 
 impl HelperClient {
+    #[cfg(test)]
+    pub fn with_bus(bus: SystemBus) -> Self {
+        HelperClient {
+            bus,
+            conn: RefCell::default(),
+        }
+    }
+
     async fn kept(&self) -> zbus::Result<zbus::Connection> {
         if let Some(c) = self.conn.borrow().clone() {
             return Ok(c);
         }
-        let c = zbus::Connection::system().await?;
+        let c = self.bus.connect(HELPER_TIMEOUT).await?;
         *self.conn.borrow_mut() = Some(c.clone());
         Ok(c)
     }
@@ -60,7 +71,7 @@ impl HelperClient {
         if let Some(c) = self.conn.borrow().clone() {
             return Ok(c);
         }
-        zbus::Connection::system().await
+        self.bus.connect(HELPER_TIMEOUT).await
     }
 
     async fn proxy(conn: &zbus::Connection) -> zbus::Result<zbus::Proxy<'static>> {
@@ -123,6 +134,8 @@ impl PrivilegedSource for HelperClient {
         let proxy = Self::proxy(&conn).await.map_err(failed)?;
         let flags = zbus::proxy::MethodFlags::AllowInteractiveAuth.into();
         let body = (cap.as_str(),);
+        // `call_with_flags` ignores the connection's limit: the polkit
+        // dialog may stay open for up to GRANT_TIMEOUT.
         let call = proxy.call_with_flags::<_, _, ()>("Grant", flags, &body);
         let timeout = glib::timeout_future(GRANT_TIMEOUT);
         futures_util::pin_mut!(call);
@@ -160,5 +173,35 @@ impl PrivilegedSource for HelperClient {
 
     fn release(&self) {
         self.conn.borrow_mut().take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metrics::sysbus::{testing::silent, HELPER_TIMEOUT};
+    use futures_executor::block_on;
+
+    #[test]
+    fn calls_give_up_when_the_helper_never_answers() {
+        let s = silent();
+        let client = HelperClient::with_bus(s.bus.clone());
+        assert!(matches!(
+            block_on(client.read_power()),
+            Err(SourceError::Unavailable(_))
+        ));
+        assert!(matches!(
+            block_on(client.read_disk_health("sda")),
+            Err(SourceError::Unavailable(_))
+        ));
+        client.release();
+        assert_eq!(block_on(client.status()).state, HelperState::Unreachable);
+        assert!(block_on(client.revoke(Capability::SystemPower)).is_err());
+        let requested = s.requested.borrow();
+        assert!(!requested.is_empty());
+        assert!(
+            requested.iter().all(|t| *t == HELPER_TIMEOUT),
+            "{requested:?}"
+        );
     }
 }

@@ -15,6 +15,7 @@ use ubikit_core::monitor::power::{PowerView, UpDevice};
 use zbus::names::InterfaceName;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
+use super::sysbus::{SystemBus, READ_TIMEOUT};
 use super::{PowerSource, SourceError};
 
 const DEVICE_IFACE: &str = "org.freedesktop.UPower.Device";
@@ -71,8 +72,11 @@ struct Cache {
     display_path: String,
 }
 
+/// Every call on its connection, followers included, gives up after
+/// `READ_TIMEOUT`.
 pub struct UPowerSource {
     me: Weak<UPowerSource>,
+    bus: SystemBus,
     conn: RefCell<Option<zbus::Connection>>,
     cache: RefCell<Cache>,
     /// The manager's DeviceAdded / DeviceRemoved follower.
@@ -87,8 +91,13 @@ pub struct UPowerSource {
 
 impl UPowerSource {
     pub fn new() -> Rc<UPowerSource> {
+        Self::with_bus(SystemBus::default())
+    }
+
+    pub fn with_bus(bus: SystemBus) -> Rc<UPowerSource> {
         Rc::new_cyclic(|me| UPowerSource {
             me: me.clone(),
+            bus,
             conn: RefCell::new(None),
             cache: RefCell::new(Cache::default()),
             manager: RefCell::new(None),
@@ -245,7 +254,7 @@ impl PowerSource for UPowerSource {
         if self.connected.get() {
             return Ok(());
         }
-        let conn = zbus::Connection::system().await.map_err(err)?;
+        let conn = self.bus.connect(READ_TIMEOUT).await.map_err(err)?;
         let manager = UPowerProxy::new(&conn).await.map_err(err)?;
         let paths = manager.enumerate_devices().await.map_err(err)?;
         let display_path = manager.get_display_device().await.map_err(err)?.to_string();
@@ -349,6 +358,19 @@ mod tests {
         src.disconnect();
         assert!(h2.is_aborted() && m.is_aborted());
         assert!(src.followers.borrow().is_empty());
+    }
+
+    #[test]
+    fn connect_gives_up_when_upowerd_never_answers() {
+        use crate::metrics::sysbus::{testing::silent, READ_TIMEOUT};
+        let s = silent();
+        let src = UPowerSource::with_bus(s.bus.clone());
+        assert!(matches!(
+            futures_executor::block_on(src.connect()),
+            Err(SourceError::Unavailable(_))
+        ));
+        assert!(!src.connected());
+        assert_eq!(*s.requested.borrow(), [READ_TIMEOUT]);
     }
 
     #[test]
