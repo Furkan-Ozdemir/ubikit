@@ -1407,6 +1407,108 @@
      "dot": null
     }
    ]
+  },
+  {
+   "name": "disk with an unknown used size",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "disk-usage"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_disk": {
+     "status": "running",
+     "read": null,
+     "write": null,
+     "volumes": [
+      {
+       "total": 250000000000,
+       "used": null,
+       "available": 81000000000
+      }
+     ]
+    }
+   },
+   "values": {
+    "cpu": null,
+    "gpu": null,
+    "memory": null,
+    "battery": null,
+    "peripherals": null,
+    "network": null,
+    "disk": {
+     "used_fraction": null,
+     "available": 81000000000,
+     "used": null,
+     "read": null,
+     "write": null
+    },
+    "usb": null,
+    "power": null
+   },
+   "blocks": []
+  },
+  {
+   "name": "disk with a non-numeric total",
+   "loc": "en",
+   "prefs": {
+    "readouts": [
+     "disk-usage"
+    ],
+    "appearance": "values",
+    "combine": true,
+    "memory_style": "percent",
+    "disk_style": "percent",
+    "upload_first": false,
+    "temperature_unit": "celsius",
+    "speed_unit": "bytes",
+    "memory_metric": "used",
+    "medium": 70,
+    "high": 90
+   },
+   "states": {
+    "monitor_disk": {
+     "status": "running",
+     "read": 0,
+     "write": 0,
+     "volumes": [
+      {
+       "total": "250000000000",
+       "used": 157500000000,
+       "available": 81000000000
+      }
+     ]
+    }
+   },
+   "values": {
+    "cpu": null,
+    "gpu": null,
+    "memory": null,
+    "battery": null,
+    "peripherals": null,
+    "network": null,
+    "disk": {
+     "used_fraction": null,
+     "available": 81000000000,
+     "used": 157500000000,
+     "read": 0,
+     "write": 0
+    },
+    "usb": null,
+    "power": null
+   },
+   "blocks": []
   }
  ]
 }

@@ -31,6 +31,8 @@ export function readoutValues(states, prefs) {
     const total = num(mem?.total);
     const used = prefs.memory_metric === 'app' ? num(mem?.app) : num(mem?.used);
     const volume = disk?.volumes?.[0];
+    const volumeTotal = num(volume?.total);
+    const volumeUsed = num(volume?.used);
     return {
         cpu: cpu ? {usage: num(cpu.usage), temperature: num(cpu.temperature)} : null,
         gpu: gpu ? {usage: num(gpu.usage), temperature: num(gpu.temperature)} : null,
@@ -46,9 +48,9 @@ export function readoutValues(states, prefs) {
         peripherals: power ? (power.peripherals ?? null) : null,
         network: net ? {down: num(net.down), up: num(net.up)} : null,
         disk: disk ? {
-            used_fraction: volume && volume.total > 0 ? volume.used / volume.total : null,
+            used_fraction: volumeTotal > 0 && volumeUsed !== null ? volumeUsed / volumeTotal : null,
             available: num(volume?.available),
-            used: num(volume?.used),
+            used: volumeUsed,
             read: num(disk.read),
             write: num(disk.write),
         } : null,

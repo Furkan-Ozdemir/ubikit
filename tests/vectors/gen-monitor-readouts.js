@@ -34,6 +34,10 @@ const cases = [
     {name: 'stopped features and no battery draw nothing', loc: 'en', prefs: {...base, readouts: all},
         states: {monitor_cpu: {status: 'stopped'}, monitor_power: run({battery: {present: false}, peripherals: [], system_watts: null}),
             monitor_memory: run({total: null, used: null, pressure: null})}},
+    {name: 'disk with an unknown used size', loc: 'en', prefs: {...base, readouts: ['disk-usage']},
+        states: {monitor_disk: run({read: null, write: null, volumes: [{total: 250e9, used: null, available: 81e9}]})}},
+    {name: 'disk with a non-numeric total', loc: 'en', prefs: {...base, readouts: ['disk-usage']},
+        states: {monitor_disk: run({read: 0, write: 0, volumes: [{total: '250000000000', used: 157.5e9, available: 81e9}]})}},
 ];
 const out = {locales: {
     en: F.englishLocale('.'),
