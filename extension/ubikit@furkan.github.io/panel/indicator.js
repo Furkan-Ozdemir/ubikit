@@ -13,9 +13,16 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {UbikitClient} from '../dbus/client.js';
 import {ShortcutManager, showMicOutcome} from '../shortcuts.js';
+import {HistoryStore} from './graph-model.js';
+import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
 import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender} from './model.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
+import {SystemView} from './system.js';
+import {monitorPrefs} from './system-model.js';
+
+// Shared System Monitor settings (spec §5.1); the extension only reads them.
+const MONITOR_SCHEMA = 'io.github.furkan.Ubikit.monitor';
 
 // Functions, so gettext runs after the extension bound its domain.
 const TAB_LABELS = {
@@ -41,7 +48,10 @@ class UbikitIndicator extends PanelMenu.Button {
         this._states = new Map();
         this._health = {loading: true, serviceDown: false, versionMismatch: false};
         this._renderId = 0;
+        this._prefsId = 0;
         this._tabButtons = new Map();
+        this._onSystem = false;
+        this._systemActive = false;
 
         const gicon = Gio.icon_new_for_string(`${extension.path}/icons/ubikit-symbolic.svg`);
         this._box = new St.BoxLayout({style_class: 'panel-status-indicators-box'});
@@ -62,6 +72,9 @@ class UbikitIndicator extends PanelMenu.Button {
         this._mixerSection = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._mixerSection);
 
+        this._systemSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._systemSection);
+
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addAction(_('Ubikit Settings'), () => this._client?.openSettings(''));
 
@@ -71,6 +84,8 @@ class UbikitIndicator extends PanelMenu.Button {
                 this._states = new Map(catalog.features.map(f => [f.id, f.state]));
                 this._shortcuts?.update(this._states);
                 this._updateMicIcon();
+                // The service may have restarted and lost every lease.
+                this._leases?.resend();
                 this._queueRender();
             },
             onState: (id, state) => {
@@ -91,6 +106,16 @@ class UbikitIndicator extends PanelMenu.Button {
             onError: message => Main.notifyError(_('Ubikit'), message),
         });
         this._mixerView = new MixerView({client: this._client, extension, section: this._mixerSection});
+        this._history = new HistoryStore();
+        this._leases = new LeaseManager(this._client);
+        this._systemView = new SystemView({
+            client: this._client, extension, section: this._systemSection, history: this._history,
+            leases: this._leases, closeMenu: () => this.menu.close(),
+        });
+        this._monitorSettings = this._openMonitorSettings(extension);
+        this._monitorSettingsId = this._monitorSettings?.connect('changed', () => this._queuePrefs()) ?? 0;
+        this._monitorPrefs = this._readMonitorPrefs();
+        this._systemView.setPrefs(this._monitorPrefs);
         this._shortcuts = new ShortcutManager(extension, this._client);
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
@@ -99,8 +124,60 @@ class UbikitIndicator extends PanelMenu.Button {
                 closeOpenPicker();
                 closeOpenStrip();
             }
+            this._syncSystemActive();
         });
         this._render();
+    }
+
+    // A missing schema (half-installed update) leaves the defaults in place.
+    _openMonitorSettings(extension) {
+        try {
+            return extension.getSettings(MONITOR_SCHEMA);
+        } catch (e) {
+            console.warn(`Ubikit: ${e.message}`);
+            return null;
+        }
+    }
+
+    _readMonitorPrefs() {
+        const raw = {};
+        const settings = this._monitorSettings;
+        if (settings) {
+            for (const key of settings.settings_schema.list_keys())
+                raw[key] = settings.get_value(key).recursiveUnpack();
+        }
+        return monitorPrefs(raw);
+    }
+
+    // The settings app writes several keys at once (a reorder); one rebuild.
+    _queuePrefs() {
+        if (this._prefsId)
+            return;
+        this._prefsId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._prefsId = 0;
+            this._monitorPrefs = this._readMonitorPrefs();
+            this._systemView?.setPrefs(this._monitorPrefs);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // The System tab holds `panel` leases only while it is really on screen.
+    _syncSystemActive() {
+        const active = this.menu.isOpen && this._onSystem;
+        if (active === this._systemActive)
+            return;
+        this._systemActive = active;
+        this._systemView?.setOpen(active);
+    }
+
+    /** Opens the menu on the System tab's detail view of `kind` (spec §8.6). */
+    openDetail(kind) {
+        this._activeTab = 'system';
+        this._systemView?.showDetail(kind);
+        if (this.menu.isOpen)
+            this._queueRender();
+        else
+            this.menu.open();
     }
 
     // Rebuilding inside a click handler would destroy the clicked actor.
@@ -118,11 +195,16 @@ class UbikitIndicator extends PanelMenu.Button {
         const model = buildPanelModel(this._catalog, this._states, this._activeTab, this._health);
         this._tabItem.visible = model.kind === 'ok';
         const onMixer = model.kind === 'ok' && model.tab === 'mixer' && !model.empty;
-        // The Mixer tab updates in place, so sliders survive state changes.
+        const onSystem = model.kind === 'ok' && model.tab === 'system' && !model.empty;
+        // The Mixer and System tabs update in place, so sliders and graphs
+        // survive state changes.
         this._mixerSection.actor.visible = onMixer;
-        this._content.actor.visible = !onMixer;
-        if (!onMixer)
+        this._systemSection.actor.visible = onSystem;
+        this._content.actor.visible = !onMixer && !onSystem;
+        if (!onMixer && !onSystem)
             this._content.removeAll();
+        this._onSystem = onSystem;
+        this._syncSystemActive();
 
         if (model.kind === 'loading') {
             this._addInfo(_('Loading…'));
@@ -145,6 +227,10 @@ class UbikitIndicator extends PanelMenu.Button {
             const installed = new Set(this._catalog.features.filter(f => f.installed && f.implemented).map(f => f.id));
             const names = new Map(this._catalog.features.map(f => [f.id, f.name]));
             this._mixerView.update(this._states, installed, names);
+            return;
+        }
+        if (onSystem) {
+            this._systemView.update(this._states);
             return;
         }
         if (model.empty) {
@@ -274,7 +360,20 @@ class UbikitIndicator extends PanelMenu.Button {
     destroy() {
         this._shortcuts?.destroy();
         this._shortcuts = null;
-        // First, so a commit that the view flushes while closing goes nowhere.
+        if (this._monitorSettingsId)
+            this._monitorSettings.disconnect(this._monitorSettingsId);
+        this._monitorSettingsId = 0;
+        this._monitorSettings = null;
+        if (this._prefsId) {
+            GLib.source_remove(this._prefsId);
+            this._prefsId = 0;
+        }
+        // Before the client: the views' last `unwatch` calls still go out.
+        this._systemView?.destroy();
+        this._systemView = null;
+        this._leases?.destroy();
+        this._leases = null;
+        // Before the mixer view, so a commit it flushes while closing goes nowhere.
         this._client?.destroy();
         this._client = null;
         this._mixerView?.destroy();
