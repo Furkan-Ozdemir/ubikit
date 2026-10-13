@@ -255,6 +255,7 @@ struct Output {
 impl Output {
     fn new(ctx: &Ctx) -> Output {
         let group = adw::PreferencesGroup::builder()
+            .name("mixer-output")
             .title(gettext("Output"))
             .build();
         let combo = adw::ComboRow::builder()
@@ -347,6 +348,7 @@ struct Input {
 impl Input {
     fn new(ctx: &Ctx) -> Input {
         let group = adw::PreferencesGroup::builder()
+            .name("mixer-microphone")
             .title(gettext("Microphone"))
             .build();
         let combo = adw::ComboRow::builder()
@@ -771,6 +773,7 @@ impl Apps {
     fn new() -> Apps {
         Apps {
             group: adw::PreferencesGroup::builder()
+                .name("mixer-apps")
                 .title(gettext("Apps"))
                 .build(),
             rows: RefCell::new(Vec::new()),
@@ -828,6 +831,7 @@ struct AppList {
 impl AppList {
     fn new() -> AppList {
         let expander = adw::ExpanderRow::builder()
+            .name("mixer-app-list")
             .title(gettext("Apps in the list"))
             .build();
         let group = adw::PreferencesGroup::new();
@@ -891,6 +895,7 @@ fn options_group(settings: &gio::Settings) -> adw::PreferencesGroup {
         .title(gettext("Options"))
         .build();
     let hide_inactive = adw::SwitchRow::builder()
+        .name("mixer-hide-inactive")
         .title(gettext("Hide inactive apps"))
         .build();
     settings
@@ -899,6 +904,7 @@ fn options_group(settings: &gio::Settings) -> adw::PreferencesGroup {
     group.add(&hide_inactive);
 
     let lower = adw::ExpanderRow::builder()
+        .name("mixer-lower-on-disconnect")
         .title(gettext("Lower volume when headphones disconnect"))
         .subtitle(gettext(
             "Sets the output volume when wired or Bluetooth headphones disconnect.",
@@ -909,6 +915,7 @@ fn options_group(settings: &gio::Settings) -> adw::PreferencesGroup {
         .bind(MIXER_LOWER_ON_DISCONNECT, &lower, "enable-expansion")
         .build();
     let percent = adw::SpinRow::with_range(10.0, 100.0, 5.0);
+    percent.set_widget_name("mixer-disconnect-volume");
     percent.set_title(&gettext("Volume after disconnect"));
     percent.set_snap_to_ticks(true);
     settings
@@ -929,7 +936,10 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         toast: shell.root.downgrade(),
     };
 
-    let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
+    let enabled = adw::SwitchRow::builder()
+        .name("mixer-enabled")
+        .title(gettext("Enabled"))
+        .build();
     settings.bind("enabled", &enabled, "active").build();
     let top = adw::PreferencesGroup::builder()
         .title(gettext("Volume Mixer"))

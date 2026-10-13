@@ -27,7 +27,10 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     };
     let shell = live::shell();
 
-    let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
+    let enabled = adw::SwitchRow::builder()
+        .name("mic-mute-enabled")
+        .title(gettext("Enabled"))
+        .build();
     settings.bind("enabled", &enabled, "active").build();
     let top = adw::PreferencesGroup::builder()
         .title(gettext("Mute Microphone"))
@@ -64,6 +67,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
 
     let options = adw::PreferencesGroup::new();
     let indicator = adw::SwitchRow::builder()
+        .name("mic-mute-indicator")
         .title(gettext("Show in the top bar while muted"))
         .subtitle(gettext(
             "While this feature mutes the microphone, a red, crossed-out microphone appears next to the Ubikit icon.",
@@ -73,6 +77,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .bind(MIC_SHOW_INDICATOR, &indicator, "active")
         .build();
     let shortcut_on = adw::SwitchRow::builder()
+        .name("mic-mute-shortcut-enabled")
         .title(gettext("Global shortcut"))
         .build();
     settings
@@ -81,6 +86,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     options.add(&indicator);
     options.add(&shortcut_on);
     let shortcut = shortcut_row(&settings, MIC_SHORTCUT, &gettext("Shortcut"), OTHERS);
+    shortcut.set_widget_name("mic-mute-shortcut");
     // The recorder only matters while the shortcut is on.
     shortcut_on
         .bind_property("active", &shortcut, "visible")
