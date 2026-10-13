@@ -45,16 +45,26 @@ LINGUAS := $(shell cat po/LINGUAS)
 # or char literal ("unterminated character constant"). Only that benign
 # warning is filtered; xgettext's exit status is kept, and
 # po/check-extraction.sh guards against silently dropped msgids.
+# A template that differs only in its POT-Creation-Date is not written, so
+# `make check` leaves the tree clean.
 pot:
 	err="$$(mktemp)"; \
 	xgettext --from-code=UTF-8 --package-name=ubikit --language=C \
-		--keyword=gettext --keyword=n_ -o po/ubikit.pot $(RUST_I18N) 2>"$$err"; \
+		--keyword=gettext --keyword=n_ -o po/ubikit.pot.new $(RUST_I18N) 2>"$$err"; \
 	status=$$?; \
 	grep -v 'warning: unterminated character constant' "$$err" >&2 || true; \
 	rm -f "$$err"; \
+	if [ $$status -ne 0 ]; then rm -f po/ubikit.pot.new; fi; \
 	exit $$status
-	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot $(JS_I18N)
-	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot $(DESKTOP_I18N)
+	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot.new $(JS_I18N) \
+		|| { rm -f po/ubikit.pot.new; exit 1; }
+	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot.new $(DESKTOP_I18N) \
+		|| { rm -f po/ubikit.pot.new; exit 1; }
+	if [ -f po/ubikit.pot ] && diff -q -I '^"POT-Creation-Date: ' po/ubikit.pot po/ubikit.pot.new >/dev/null; then \
+		rm po/ubikit.pot.new; \
+	else \
+		mv po/ubikit.pot.new po/ubikit.pot; \
+	fi
 
 locale:
 	for lang in $(LINGUAS); do \
