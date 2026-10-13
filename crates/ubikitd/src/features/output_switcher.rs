@@ -62,6 +62,18 @@ impl OutputSwitcher {
         );
     }
 
+    /// Turning the shortcut on with nothing selected starts the cycle with
+    /// the current output, however the setting was changed.
+    fn seed_selection(&mut self, ctx: &FeatureCtx<'_>) {
+        if !self.shortcut_enabled || !self.selected.is_empty() {
+            return;
+        }
+        let (devices, default) = self.available();
+        if let Some(current) = default.filter(|d| devices.iter().any(|x| &x.id == d)) {
+            self.save_selected(ctx, vec![current]);
+        }
+    }
+
     /// Available outputs in the mixer's order.
     fn available(&self) -> (Vec<Device>, Option<DeviceId>) {
         let snap = self.hub.snapshot();
@@ -165,12 +177,7 @@ impl Feature for OutputSwitcher {
                     SettingValue::Bool(on),
                 );
                 self.shortcut_enabled = on;
-                if on && self.selected.is_empty() {
-                    let (devices, default) = self.available();
-                    if let Some(current) = default.filter(|d| devices.iter().any(|x| &x.id == d)) {
-                        self.save_selected(ctx, vec![current]);
-                    }
-                }
+                self.seed_selection(ctx);
             }
             "set_selected" => {
                 let id = clean_id(str_arg(&args, "id")?).ok_or_else(|| invalid("id"))?;
@@ -196,7 +203,11 @@ impl Feature for OutputSwitcher {
     }
 
     async fn settings_changed(&mut self, ctx: &FeatureCtx<'_>) {
+        let was_enabled = self.shortcut_enabled;
         self.read(ctx);
+        if !was_enabled {
+            self.seed_selection(ctx);
+        }
     }
 
     fn state(&self) -> Map<String, Value> {
@@ -288,6 +299,36 @@ mod tests {
         );
         assert_eq!(out["shortcut_enabled"], false);
         assert!(block_on(s.invoke(&h.ctx(), "cycle", json!({}))).is_err());
+    }
+
+    #[test]
+    fn an_outside_switch_on_seeds_the_empty_selection() {
+        let mut h = Harness::new(Snapshot {
+            sinks: vec![sink("a", "Alpha"), sink("b", "Beta")],
+            default_sink: Some("b".into()),
+            ..Default::default()
+        });
+        let mut s = OutputSwitcher::new(h.hub.clone());
+        block_on(s.start(&h.ctx())).unwrap();
+        // The settings app, an import or dconf turned the shortcut on.
+        h.set(ID, SWITCHER_SHORTCUT_ENABLED, SettingValue::Bool(true));
+        block_on(s.settings_changed(&h.ctx()));
+        h.commit();
+        assert_eq!(
+            h.get(ID, SWITCHER_DEVICES),
+            Some(SettingValue::StrList(vec!["b".into()]))
+        );
+        // A later change of the selection by the user is not overwritten.
+        h.set(
+            ID,
+            SWITCHER_DEVICES,
+            SettingValue::StrList(vec!["a".into()]),
+        );
+        block_on(s.settings_changed(&h.ctx()));
+        assert_eq!(
+            h.get(ID, SWITCHER_DEVICES),
+            Some(SettingValue::StrList(vec!["a".into()]))
+        );
     }
 
     #[test]

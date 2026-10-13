@@ -53,11 +53,31 @@ impl DeviceList {
 
     /// Rebuilds the rows to show `items` in order.
     pub fn update(&self, items: &[ListItem]) {
+        // A rebuild would drop keyboard focus; give it back to the same device.
+        let focused = self.focused_id();
         self.list.remove_all();
         let ids: Rc<Vec<String>> = Rc::new(items.iter().map(|i| i.id.clone()).collect());
         for (index, item) in items.iter().enumerate() {
-            self.list.append(&self.row(index, item, &ids));
+            let row = self.row(index, item, &ids);
+            row.set_widget_name(&item.id);
+            self.list.append(&row);
+            if focused.as_deref() == Some(item.id.as_str()) {
+                row.grab_focus();
+            }
         }
+    }
+
+    /// The id of the row that holds keyboard focus, if any.
+    fn focused_id(&self) -> Option<String> {
+        let focus = gtk::prelude::RootExt::focus(&self.list.root()?)?;
+        let mut child = self.list.first_child();
+        while let Some(row) = child {
+            if focus == row || focus.is_ancestor(&row) {
+                return Some(row.widget_name().to_string());
+            }
+            child = row.next_sibling();
+        }
+        None
     }
 
     fn row(&self, index: usize, item: &ListItem, ids: &Rc<Vec<String>>) -> adw::ActionRow {

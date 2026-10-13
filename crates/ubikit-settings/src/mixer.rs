@@ -47,11 +47,11 @@ pub fn app_rows_key(state: &Value) -> String {
             ])
         })
         .collect();
-    let outputs: Vec<&Value> = state["output"]["devices"]
+    let outputs: Vec<Value> = state["output"]["devices"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|d| &d["id"])
+        .map(|d| json!([d["id"], d["name"]]))
         .collect();
     json!([apps, outputs, state["app_list"]]).to_string()
 }
@@ -929,6 +929,14 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         toast: shell.root.downgrade(),
     };
 
+    let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
+    settings.bind("enabled", &enabled, "active").build();
+    let top = adw::PreferencesGroup::builder()
+        .title(gettext("Volume Mixer"))
+        .build();
+    top.add(&enabled);
+    shell.page.add(&top);
+
     let output = Output::new(&ctx);
     let input = Input::new(&ctx);
     let apps = Apps::new();
@@ -986,6 +994,14 @@ mod tests {
         c["apps"][0]["pinned"] = json!(true);
         assert_eq!(app_rows_key(&a), app_rows_key(&b));
         assert_ne!(app_rows_key(&a), app_rows_key(&c));
+    }
+
+    #[test]
+    fn renamed_outputs_change_the_row_key() {
+        let a = json!({"apps": [], "output": {"devices": [{"id": "x", "name": "Speakers"}]}});
+        let mut b = a.clone();
+        b["output"]["devices"][0]["name"] = json!("Headphones");
+        assert_ne!(app_rows_key(&a), app_rows_key(&b));
     }
 
     /// The only test that touches GTK: it must be the one that initializes it

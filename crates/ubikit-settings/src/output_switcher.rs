@@ -8,14 +8,19 @@ use adw::prelude::*;
 use gettextrs::gettext;
 use serde_json::{json, Value};
 use ubikit_core::catalog::schema_id;
-use ubikit_core::settings::{SWITCHER_SHORTCUT, SWITCHER_SHORTCUT_ENABLED};
+use ubikit_core::settings::{MIC_SHORTCUT, SWITCHER_SHORTCUT, SWITCHER_SHORTCUT_ENABLED};
 
 use crate::client::UbikitProxy;
 use crate::live::{self, is_live};
 use crate::schemas;
-use crate::shortcut_row::shortcut_row;
+use crate::shortcut_row::{shortcut_row, Other};
 
 const ID: &str = "sound_output_switcher";
+
+const OTHERS: &[Other] = &[Other {
+    schema: "mic_mute",
+    key: MIC_SHORTCUT,
+}];
 
 pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     let Some(settings) = schemas::open(&schema_id(ID)) else {
@@ -36,19 +41,9 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     settings
         .bind(SWITCHER_SHORTCUT_ENABLED, &shortcut_on, "active")
         .build();
-    // Turning it on also asks the service to seed an empty selection.
-    let (toggle_proxy, toggle_toast) = (proxy.clone(), shell.root.downgrade());
-    shortcut_on.connect_active_notify(move |row| {
-        live::send(
-            &toggle_proxy,
-            ID,
-            &toggle_toast,
-            "set_shortcut_enabled",
-            json!({"enabled": row.is_active()}),
-        );
-    });
+    // The service seeds an empty selection when it sees the key turn on.
     top.add(&shortcut_on);
-    let shortcut = shortcut_row(&settings, SWITCHER_SHORTCUT, &gettext("Shortcut"));
+    let shortcut = shortcut_row(&settings, SWITCHER_SHORTCUT, &gettext("Shortcut"), OTHERS);
     // The shortcut and the outputs it cycles only matter while it is on.
     shortcut_on
         .bind_property("active", &shortcut, "visible")

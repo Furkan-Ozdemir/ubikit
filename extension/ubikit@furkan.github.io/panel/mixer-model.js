@@ -37,7 +37,7 @@ export function outputPicker(output) {
     const devices = output?.devices ?? [];
     const current = devices.find(d => d.id === output?.current);
     return {
-        button: current ? {kind: 'device', name: current.name} : {kind: 'unavailable', name: null},
+        button: current ? {kind: 'device', name: current.name} : {kind: 'none', name: null},
         options: devices.map(d => ({id: d.id, name: d.name, current: d.current, checked: d.id === output.current})),
         empty: devices.length === 0,
     };

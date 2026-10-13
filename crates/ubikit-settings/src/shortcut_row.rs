@@ -96,7 +96,63 @@ fn hint() -> String {
     gettext("Use Ctrl, Alt or Super with a letter or number.")
 }
 
-pub fn shortcut_row(settings: &gio::Settings, key: &'static str, title: &str) -> adw::ActionRow {
+fn taken_hint() -> String {
+    gettext("Another Ubikit shortcut already uses this. Choose a different one.")
+}
+
+/// Modifiers (sorted, canonical names) and the lowercased key of an accelerator string.
+fn normalized(accel: &str) -> (Vec<&'static str>, String) {
+    let mut mods = Vec::new();
+    let mut rest = accel.trim();
+    while let Some(tail) = rest.strip_prefix('<') {
+        let Some((name, after)) = tail.split_once('>') else {
+            break;
+        };
+        let canonical = match name.to_ascii_lowercase().as_str() {
+            "control" | "ctrl" | "primary" => "control",
+            "alt" | "mod1" => "alt",
+            "super" | "mod4" => "super",
+            "shift" => "shift",
+            "meta" | "mod5" | "hyper" | "mod3" | "mod2" => "other",
+            _ => "unknown",
+        };
+        mods.push(canonical);
+        rest = after;
+    }
+    mods.sort_unstable();
+    mods.dedup();
+    (mods, rest.to_lowercase())
+}
+
+/// Whether two accelerator strings name the same key combination.
+fn same_accelerator(a: &str, b: &str) -> bool {
+    normalized(a) == normalized(b)
+}
+
+/// An accelerator stored in one of the other Ubikit shortcut keys.
+#[derive(Clone, Copy)]
+pub struct Other {
+    pub schema: &'static str,
+    pub key: &'static str,
+}
+
+fn used_by_other(accel: &str, others: &[Other]) -> bool {
+    others.iter().any(|o| {
+        crate::schemas::open(&ubikit_core::catalog::schema_id(o.schema)).is_some_and(|s| {
+            s.strv(o.key)
+                .iter()
+                .any(|used| same_accelerator(used, accel))
+        })
+    })
+}
+
+/// `others` are the other Ubikit shortcut keys; the recorder refuses what one of them uses.
+pub fn shortcut_row(
+    settings: &gio::Settings,
+    key: &'static str,
+    title: &str,
+    others: &'static [Other],
+) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .use_markup(false)
         .title(title)
@@ -138,7 +194,7 @@ pub fn shortcut_row(settings: &gio::Settings, key: &'static str, title: &str) ->
         });
     }
     row.add_controller(keys);
-    row.connect_activated(move |row| record(row.upcast_ref(), &settings, key, held.get()));
+    row.connect_activated(move |row| record(row.upcast_ref(), &settings, key, held.get(), others));
     row
 }
 
@@ -149,6 +205,7 @@ fn record(
     settings: &gio::Settings,
     key: &'static str,
     activating: Option<u32>,
+    others: &'static [Other],
 ) {
     let status = adw::StatusPage::builder()
         .icon_name("input-keyboard-symbolic")
@@ -208,10 +265,13 @@ fn record(
                     .and_then(|e| e.match_())
                     .map(|(k, m)| (k, m & gtk::accelerator_get_default_mod_mask()))
                     .unwrap_or((keyval.to_lower(), mods));
-                if gtk::accelerator_valid(keyval, mods) {
-                    store(&[gtk::accelerator_name(keyval, mods).as_str()]);
-                } else {
+                let accel = gtk::accelerator_name(keyval, mods);
+                if !gtk::accelerator_valid(keyval, mods) {
                     status.set_description(Some(&hint()));
+                } else if used_by_other(&accel, others) {
+                    status.set_description(Some(&taken_hint()));
+                } else {
+                    store(&[accel.as_str()]);
                 }
             }
             Verdict::Reject => status.set_description(Some(&hint())),
@@ -242,6 +302,17 @@ mod tests {
             assert_eq!(verdict(bare, false), Verdict::Reject, "{bare}");
         }
         assert_eq!(verdict("Tab", true), Verdict::Accept);
+    }
+
+    #[test]
+    fn accelerators_compare_by_meaning_not_spelling() {
+        assert!(same_accelerator("<Control><Alt>m", "<Alt><Control>m"));
+        assert!(same_accelerator(
+            "<Control><Alt><Super>m",
+            "<Super><Alt><Control>M"
+        ));
+        assert!(!same_accelerator("<Control><Alt>m", "<Control><Alt>s"));
+        assert!(!same_accelerator("<Control>m", "<Control><Shift>m"));
     }
 
     #[test]

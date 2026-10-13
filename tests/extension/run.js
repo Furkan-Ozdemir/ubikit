@@ -138,7 +138,7 @@ test('output picker marks the current device', () => {
     eq(m.button, {kind: 'device', name: 'Built-in Audio'});
     eq(m.options.map(o => [o.id, o.current, o.checked]), [['builtin', true, true], ['spk', false, false]]);
     eq(m.empty, false);
-    eq(outputPicker({devices: [], current: null}).button.kind, 'unavailable');
+    eq(outputPicker({devices: [], current: null}).button.kind, 'none');
     eq(outputPicker({devices: [], current: null}).empty, true);
 });
 

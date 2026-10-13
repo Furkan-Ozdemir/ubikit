@@ -5,14 +5,21 @@ use adw::prelude::*;
 use gettextrs::gettext;
 use serde_json::json;
 use ubikit_core::catalog::schema_id;
-use ubikit_core::settings::{MIC_SHORTCUT, MIC_SHORTCUT_ENABLED, MIC_SHOW_INDICATOR};
+use ubikit_core::settings::{
+    MIC_SHORTCUT, MIC_SHORTCUT_ENABLED, MIC_SHOW_INDICATOR, SWITCHER_SHORTCUT,
+};
 
 use crate::client::UbikitProxy;
 use crate::live::{self, is_live};
 use crate::schemas;
-use crate::shortcut_row::shortcut_row;
+use crate::shortcut_row::{shortcut_row, Other};
 
 const ID: &str = "mic_mute";
+
+const OTHERS: &[Other] = &[Other {
+    schema: "sound_output_switcher",
+    key: SWITCHER_SHORTCUT,
+}];
 
 pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     let Some(settings) = schemas::open(&schema_id(ID)) else {
@@ -73,7 +80,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .build();
     options.add(&indicator);
     options.add(&shortcut_on);
-    let shortcut = shortcut_row(&settings, MIC_SHORTCUT, &gettext("Shortcut"));
+    let shortcut = shortcut_row(&settings, MIC_SHORTCUT, &gettext("Shortcut"), OTHERS);
     // The recorder only matters while the shortcut is on.
     shortcut_on
         .bind_property("active", &shortcut, "visible")

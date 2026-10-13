@@ -183,6 +183,8 @@ export class Picker {
             return _('Default');
         if (kind === 'unavailable')
             return this._unavailableLabel;
+        if (kind === 'none')
+            return '';
         return name;
     }
 
