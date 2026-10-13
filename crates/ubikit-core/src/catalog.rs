@@ -544,20 +544,22 @@ pub static CATALOG: &[Entry] = &[
         1,
         T_MIXER,
         n_("Volume Mixer"),
-        n_("Set volume per app and boost quiet audio past 100%."),
-    ),
+        n_("Per-app volume, pinning and custom order."),
+    )
+    .done(),
     f(
         "sound_output_switcher",
         SO,
-        DAEMON,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
         1,
         T_MIXER,
         n_("Output Switcher"),
-        n_("Switch audio outputs with a shortcut and lower the volume when headphones disconnect."),
-    ),
+        n_("Cycle sound outputs with a shortcut."),
+    )
+    .done(),
     f(
         "audio_priority",
         SO,
@@ -567,21 +569,23 @@ pub static CATALOG: &[Entry] = &[
         FULL,
         1,
         T_MIXER,
-        n_("Per App Output"),
-        n_("Send each app's sound to a different output device."),
-    ),
+        n_("Audio Device Priority"),
+        n_("Automatically use your preferred audio devices."),
+    )
+    .done(),
     f(
         "mic_mute",
         SO,
-        DAEMON,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
         1,
-        T_MIXER,
-        n_("Microphone Tools"),
-        n_("Pick a preferred input, adjust its level and mute every microphone with one shortcut."),
-    ),
+        T_CONTROLS,
+        n_("Mute Microphone"),
+        n_("Mute the microphone from anywhere."),
+    )
+    .done(),
     f(
         "music_block",
         SO,
@@ -881,7 +885,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         PARTIAL,
-        6,
+        10,
         T_NONE,
         n_("Dynamic Island"),
         n_("Show music, notifications, timers and controls in a pill at the top center."),
@@ -893,7 +897,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Calendar"),
         n_("Show upcoming events in the Dynamic Island."),
@@ -905,7 +909,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Notifications"),
         n_("Show incoming notifications in the Dynamic Island."),
@@ -917,7 +921,7 @@ pub static CATALOG: &[Entry] = &[
         POINTER,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Gestures"),
         n_("Swipe and scroll on the Dynamic Island to control media and volume."),
@@ -929,7 +933,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Timer"),
         n_("Run timers and a stopwatch in the Dynamic Island."),
@@ -941,7 +945,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Accessories"),
         n_("Show battery levels of connected Bluetooth devices."),
@@ -953,7 +957,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Lyrics"),
         n_("Show synced lyrics for the playing song."),
@@ -965,7 +969,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         PARTIAL,
-        6,
+        10,
         T_NONE,
         n_("Island Queue"),
         n_("Show what plays next when the player shares it."),
@@ -977,7 +981,7 @@ pub static CATALOG: &[Entry] = &[
         CAPTURE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Live Equalizer"),
         n_("Animate the Dynamic Island with the music's levels."),
@@ -989,7 +993,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Downloads"),
         n_("Track finished downloads in the Dynamic Island."),
@@ -1001,7 +1005,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("AI Agents"),
         n_("Follow Claude, Codex, OpenCode and Copilot usage and limits."),
@@ -1013,7 +1017,7 @@ pub static CATALOG: &[Entry] = &[
         POLLING,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Watch"),
         n_("Watch a screen area and get notified when it changes."),
@@ -1025,7 +1029,7 @@ pub static CATALOG: &[Entry] = &[
         IDLE,
         NO_PERM,
         FULL,
-        6,
+        10,
         T_NONE,
         n_("Island Mascot"),
         n_("A small animated companion that lives in the Dynamic Island."),
@@ -1170,7 +1174,7 @@ mod tests {
     #[test]
     fn entries_are_consistent() {
         for e in CATALOG {
-            assert!(e.phase <= 9, "{} phase", e.id);
+            assert!(e.phase <= 10, "{} phase", e.id);
             assert!(
                 !e.name.is_empty() && !e.description.is_empty(),
                 "{} text",
@@ -1191,16 +1195,63 @@ mod tests {
     }
 
     #[test]
-    fn only_keep_awake_is_implemented_in_phase_zero() {
+    fn dynamic_island_is_the_last_phase() {
+        for e in CATALOG {
+            if e.group == Group::DynamicIsland {
+                assert_eq!(e.phase, 10, "{} must be phase 10", e.id);
+            } else {
+                assert_ne!(e.phase, 10, "{} must not be phase 10", e.id);
+            }
+        }
+    }
+
+    #[test]
+    fn implemented_set_matches_phase_one() {
         let implemented: Vec<_> = CATALOG
             .iter()
             .filter(|e| e.implemented)
             .map(|e| e.id)
             .collect();
-        assert_eq!(implemented, vec!["keep_awake"]);
+        assert_eq!(
+            implemented,
+            vec![
+                "mixer",
+                "sound_output_switcher",
+                "audio_priority",
+                "mic_mute",
+                "keep_awake"
+            ]
+        );
         let ka = find("keep_awake").unwrap();
         assert_eq!(ka.phase, 0);
         assert_eq!(ka.panel_tab, Some(PanelTab::Controls));
+    }
+
+    #[test]
+    fn sound_entries_match_phase_one() {
+        let mic = find("mic_mute").unwrap();
+        assert_eq!(mic.panel_tab, Some(PanelTab::Controls));
+        assert_eq!(mic.side, Side::Both);
+        assert_eq!(mic.name, "Mute Microphone");
+        let sw = find("sound_output_switcher").unwrap();
+        assert_eq!(sw.side, Side::Both);
+        assert_eq!(sw.panel_tab, Some(PanelTab::Mixer));
+        assert_eq!(
+            find("audio_priority").unwrap().name,
+            "Audio Device Priority"
+        );
+        assert_eq!(find("mixer").unwrap().side, Side::Daemon);
+        assert!(!find("music_block").unwrap().implemented);
+        for id in [
+            "mixer",
+            "sound_output_switcher",
+            "audio_priority",
+            "mic_mute",
+        ] {
+            let e = find(id).unwrap();
+            assert_eq!(e.energy, Energy::Idle, "{id}");
+            assert!(e.permissions.is_empty(), "{id}");
+        }
     }
 
     #[test]

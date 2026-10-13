@@ -6,7 +6,9 @@ use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::catalog::ROOT_SCHEMA;
-use crate::settings::{KeyType, SettingValue, SettingsBackend, KEY_INSTALLED};
+use crate::settings::{
+    json_shape, JsonShape, KeyType, SettingValue, SettingsBackend, KEY_INSTALLED,
+};
 
 pub const FORMAT: &str = "ubikit-settings";
 pub const VERSION: u64 = 1;
@@ -43,6 +45,8 @@ pub enum ImportError {
     WrongType { name: String, expected: KeyType },
     #[error("{0}: value out of range")]
     OutOfRange(String),
+    #[error("{0}: invalid value")]
+    InvalidValue(String),
 }
 
 pub fn export(b: &dyn SettingsBackend) -> Value {
@@ -98,6 +102,13 @@ pub fn plan_import(
         if !b.range_check(schema, key, &value) {
             return Err(ImportError::OutOfRange(name.clone()));
         }
+        if let (Some(JsonShape::Object), SettingValue::Str(text)) =
+            (json_shape(schema, key), &value)
+        {
+            if !matches!(serde_json::from_str::<Value>(text), Ok(Value::Object(_))) {
+                return Err(ImportError::InvalidValue(name.clone()));
+            }
+        }
         match value {
             SettingValue::StrList(ids) if schema == ROOT_SCHEMA && key == KEY_INSTALLED => {
                 let (keep, drop): (Vec<String>, Vec<String>) =
@@ -127,6 +138,29 @@ mod tests {
     }
 
     #[test]
+    fn json_keys_must_hold_a_json_object() {
+        let b = MemoryBackend::with_defaults();
+        let name = "io.github.furkan.Ubikit.mixer/app-volumes";
+        for bad in ["not json", "[]", "1", "\"x\""] {
+            let text = json!({"format": FORMAT, "version": 1, "keys": { name: bad }}).to_string();
+            let err = plan_import(&b, &text, &yes).unwrap_err();
+            assert_eq!(err, ImportError::InvalidValue(name.into()), "{bad}");
+            assert_eq!(err.to_string(), format!("{name}: invalid value"));
+        }
+        let ok = json!({"format": FORMAT, "version": 1, "keys": { name: "{\"firefox\":0.5}" }})
+            .to_string();
+        let plan = plan_import(&b, &ok, &yes).unwrap();
+        assert_eq!(
+            plan.values,
+            vec![(
+                schema_id("mixer"),
+                "app-volumes".to_string(),
+                SettingValue::Str("{\"firefox\":0.5}".into())
+            )]
+        );
+    }
+
+    #[test]
     fn export_lists_every_key() {
         let mut b = MemoryBackend::with_defaults();
         b.set(
@@ -138,7 +172,7 @@ mod tests {
         let out = export(&b);
         assert_eq!(out["format"], "ubikit-settings");
         assert_eq!(out["version"], 1);
-        assert_eq!(out["keys"].as_object().unwrap().len(), 7);
+        assert_eq!(out["keys"].as_object().unwrap().len(), 31);
         assert_eq!(
             out["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
             30
@@ -175,7 +209,7 @@ mod tests {
             KEEP_AWAKE_DURATION.to_string(),
             SettingValue::U32(45)
         )));
-        assert_eq!(plan.values.len(), 6);
+        assert_eq!(plan.values.len(), 30);
     }
 
     #[test]

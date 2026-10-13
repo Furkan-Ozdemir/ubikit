@@ -4,6 +4,8 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use super::timer::Scheduler;
+use crate::i18n::fill;
 use async_trait::async_trait;
 use gettextrs::gettext;
 use serde_json::{json, Map, Value};
@@ -27,11 +29,6 @@ const REASON: &str = n_("Keep Awake is on");
 pub trait Inhibitor {
     async fn inhibit(&self, reason: &str, flags: u32) -> Result<u32, String>;
     async fn uninhibit(&self, cookie: u32) -> Result<(), String>;
-}
-
-/// Delivers `expire {token}` back to this feature once `after` has passed.
-pub trait Scheduler {
-    fn schedule(&self, after: Duration, token: u64);
 }
 
 pub struct KeepAwake<I, S> {
@@ -89,11 +86,15 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
                 None | Some(Value::Null) => Ok(None),
                 Some(v) => {
                     let n = v.as_u64().ok_or_else(|| {
-                        InvokeError::InvalidArgs(format!("{name} must be a non-negative integer"))
+                        InvokeError::InvalidArgs(fill(
+                            &gettext("{} must be a non-negative integer"),
+                            &[name],
+                        ))
                     })?;
                     if n > limit {
-                        return Err(InvokeError::InvalidArgs(format!(
-                            "{name} must be at most {limit}"
+                        return Err(InvokeError::InvalidArgs(fill(
+                            &gettext("{} must be at most {}"),
+                            &[name, &limit.to_string()],
                         )));
                     }
                     Ok(Some(n))
@@ -134,7 +135,8 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
         self.token += 1;
         self.until = duration.map(|d| (self.now)().saturating_add(d));
         if let Some(d) = duration {
-            self.scheduler.schedule(Duration::from_secs(d), self.token);
+            self.scheduler
+                .schedule(Duration::from_secs(d), "_expire", self.token);
         }
         Ok(())
     }
@@ -185,7 +187,7 @@ impl<I: Inhibitor, S: Scheduler> Feature for KeepAwake<I, S> {
                 self.activate(ctx, duration).await?;
             }
             "deactivate" => self.deactivate().await,
-            "expire" => {
+            "_expire" => {
                 if args.get("token").and_then(Value::as_u64) == Some(self.token)
                     && self.cookie.is_some()
                 {
@@ -270,7 +272,8 @@ mod tests {
     struct FakeScheduler(Timers);
 
     impl Scheduler for FakeScheduler {
-        fn schedule(&self, after: Duration, token: u64) {
+        fn schedule(&self, after: Duration, action: &'static str, token: u64) {
+            assert_eq!(action, "_expire");
             self.0.borrow_mut().push((after.as_secs(), token));
         }
     }
@@ -289,7 +292,10 @@ mod tests {
     }
 
     fn ctx(b: &MemoryBackend) -> FeatureCtx<'_> {
-        FeatureCtx { settings: b }
+        FeatureCtx {
+            settings: b,
+            writes: Box::leak(Box::default()),
+        }
     }
 
     fn set(b: &mut MemoryBackend, key: &str, value: SettingValue) {
@@ -316,10 +322,10 @@ mod tests {
         assert_eq!(state, json!({"active": true, "until": 1900}));
         assert_eq!(*timers.borrow(), vec![(900, 1)]);
 
-        block_on(ka.invoke(&ctx(&b), "expire", json!({"token": 0}))).unwrap();
+        block_on(ka.invoke(&ctx(&b), "_expire", json!({"token": 0}))).unwrap();
         assert_eq!(ka.state()["active"], true);
 
-        let state = block_on(ka.invoke(&ctx(&b), "expire", json!({"token": 1}))).unwrap();
+        let state = block_on(ka.invoke(&ctx(&b), "_expire", json!({"token": 1}))).unwrap();
         assert_eq!(state["active"], false);
         assert_eq!(calls.log.borrow().last().unwrap(), "uninhibit 1");
     }

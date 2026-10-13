@@ -14,6 +14,26 @@ pub const KEY_ENABLED: &str = "enabled";
 pub const KEEP_AWAKE_DURATION: &str = "default-duration-minutes";
 pub const KEEP_AWAKE_PREVENT_IDLE: &str = "prevent-idle";
 pub const KEEP_AWAKE_PREVENT_SUSPEND: &str = "prevent-suspend";
+pub const KEY_PRESET_OFFERED: &str = "preset-offered";
+pub const MIXER_APP_VOLUMES: &str = "app-volumes";
+pub const MIXER_APP_OUTPUTS: &str = "app-outputs";
+pub const MIXER_HIDE_INACTIVE: &str = "hide-inactive-apps";
+pub const MIXER_HIDDEN_APPS: &str = "hidden-apps";
+pub const MIXER_ARRANGEMENT: &str = "arrangement";
+pub const MIXER_LOWER_ON_DISCONNECT: &str = "lower-volume-on-headphones-disconnect";
+pub const MIXER_DISCONNECT_PERCENT: &str = "headphones-disconnect-volume-percent";
+pub const MIXER_PREFERRED_INPUT: &str = "preferred-input";
+pub const SWITCHER_SHORTCUT_ENABLED: &str = "shortcut-enabled";
+pub const SWITCHER_SHORTCUT: &str = "ubikit-output-switcher-shortcut";
+pub const SWITCHER_DEVICES: &str = "devices";
+pub const PRIORITY_OUTPUT_ENABLED: &str = "output-enabled";
+pub const PRIORITY_INPUT_ENABLED: &str = "input-enabled";
+pub const PRIORITY_OUTPUT_DEVICES: &str = "output-devices";
+pub const PRIORITY_INPUT_DEVICES: &str = "input-devices";
+pub const PRIORITY_DEVICE_NAMES: &str = "device-names";
+pub const MIC_SHORTCUT_ENABLED: &str = "shortcut-enabled";
+pub const MIC_SHORTCUT: &str = "ubikit-mic-mute-shortcut";
+pub const MIC_SHOW_INDICATOR: &str = "show-indicator";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingValue {
@@ -119,13 +139,16 @@ pub trait SettingsBackend {
 /// Every schema and key Ubikit ships, with defaults. Must match
 /// `data/io.github.furkan.Ubikit.gschema.xml` (checked by tests/schema_xml.rs).
 pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
+    let s = |v: &str| SettingValue::Str(v.to_string());
+    let list = |v: &[&str]| SettingValue::StrList(v.iter().map(|x| x.to_string()).collect());
     vec![
         (
             ROOT_SCHEMA.to_string(),
             vec![
                 (KEY_HAS_ONBOARDED, SettingValue::Bool(false)),
-                (KEY_INSTALLED, SettingValue::StrList(Vec::new())),
-                (KEY_LAST_PRESET, SettingValue::Str(String::new())),
+                (KEY_INSTALLED, list(&[])),
+                (KEY_LAST_PRESET, s("")),
+                (KEY_PRESET_OFFERED, list(&[])),
             ],
         ),
         (
@@ -137,12 +160,92 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
                 (KEEP_AWAKE_PREVENT_SUSPEND, SettingValue::Bool(true)),
             ],
         ),
+        (
+            catalog::schema_id("mixer"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (MIXER_APP_VOLUMES, s("{}")),
+                (MIXER_APP_OUTPUTS, s("{}")),
+                (MIXER_HIDE_INACTIVE, SettingValue::Bool(false)),
+                (MIXER_HIDDEN_APPS, s("{}")),
+                (MIXER_ARRANGEMENT, s("{}")),
+                (MIXER_LOWER_ON_DISCONNECT, SettingValue::Bool(false)),
+                (MIXER_DISCONNECT_PERCENT, SettingValue::U32(25)),
+                (MIXER_PREFERRED_INPUT, s("")),
+            ],
+        ),
+        (
+            catalog::schema_id("sound_output_switcher"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (SWITCHER_SHORTCUT_ENABLED, SettingValue::Bool(false)),
+                (SWITCHER_SHORTCUT, list(&["<Control><Alt><Super>s"])),
+                (SWITCHER_DEVICES, list(&[])),
+            ],
+        ),
+        (
+            catalog::schema_id("audio_priority"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (PRIORITY_OUTPUT_ENABLED, SettingValue::Bool(true)),
+                (PRIORITY_INPUT_ENABLED, SettingValue::Bool(true)),
+                (PRIORITY_OUTPUT_DEVICES, list(&[])),
+                (PRIORITY_INPUT_DEVICES, list(&[])),
+                (PRIORITY_DEVICE_NAMES, s("{}")),
+            ],
+        ),
+        (
+            catalog::schema_id("mic_mute"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (MIC_SHORTCUT_ENABLED, SettingValue::Bool(false)),
+                (MIC_SHORTCUT, list(&["<Control><Alt><Super>m"])),
+                (MIC_SHOW_INDICATOR, SettingValue::Bool(true)),
+            ],
+        ),
     ]
 }
 
 /// The `<range>` of an unsigned key, if the schema declares one.
 pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
-    (schema == catalog::schema_id("keep_awake") && key == KEEP_AWAKE_DURATION).then_some((0, 1440))
+    if schema == catalog::schema_id("keep_awake") && key == KEEP_AWAKE_DURATION {
+        return Some((0, 1440));
+    }
+    if schema == catalog::schema_id("mixer") && key == MIXER_DISCONNECT_PERCENT {
+        return Some((10, 100));
+    }
+    None
+}
+
+/// What a string key holding JSON must parse to. Checked on import.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JsonShape {
+    Object,
+}
+
+pub fn json_shape(schema: &str, key: &str) -> Option<JsonShape> {
+    let mixer_object = schema == catalog::schema_id("mixer")
+        && matches!(
+            key,
+            MIXER_APP_VOLUMES | MIXER_APP_OUTPUTS | MIXER_HIDDEN_APPS | MIXER_ARRANGEMENT
+        );
+    let priority_object =
+        schema == catalog::schema_id("audio_priority") && key == PRIORITY_DEVICE_NAMES;
+    (mixer_object || priority_object).then_some(JsonShape::Object)
+}
+
+pub fn get_str(b: &dyn SettingsBackend, schema: &str, key: &str) -> Option<String> {
+    match b.get(schema, key) {
+        Some(SettingValue::Str(v)) => Some(v),
+        _ => None,
+    }
+}
+
+pub fn get_str_list(b: &dyn SettingsBackend, schema: &str, key: &str) -> Option<Vec<String>> {
+    match b.get(schema, key) {
+        Some(SettingValue::StrList(v)) => Some(v),
+        _ => None,
+    }
 }
 
 pub fn get_bool(b: &dyn SettingsBackend, schema: &str, key: &str) -> Option<bool> {
@@ -259,11 +362,82 @@ mod tests {
             b.key_type(ROOT_SCHEMA, KEY_INSTALLED),
             Some(KeyType::StrList)
         );
-        assert_eq!(b.schemas(), vec![ROOT_SCHEMA.to_string(), ka()]);
+        assert_eq!(
+            b.schemas(),
+            vec![
+                ROOT_SCHEMA.to_string(),
+                ka(),
+                catalog::schema_id("mixer"),
+                catalog::schema_id("sound_output_switcher"),
+                catalog::schema_id("audio_priority"),
+                catalog::schema_id("mic_mute"),
+            ]
+        );
         assert_eq!(
             b.keys(ROOT_SCHEMA),
-            vec!["has-onboarded", "installed-features", "last-preset"]
+            vec![
+                "has-onboarded",
+                "installed-features",
+                "last-preset",
+                "preset-offered"
+            ]
         );
+        let total: usize = b.schemas().iter().map(|s| b.keys(s).len()).sum();
+        assert_eq!(total, 31);
+    }
+
+    #[test]
+    fn sound_defaults_match_the_spec() {
+        let b = MemoryBackend::with_defaults();
+        let mixer = catalog::schema_id("mixer");
+        assert_eq!(
+            get_str(&b, &mixer, MIXER_APP_VOLUMES).as_deref(),
+            Some("{}")
+        );
+        assert_eq!(get_u32(&b, &mixer, MIXER_DISCONNECT_PERCENT), Some(25));
+        assert_eq!(get_bool(&b, &mixer, MIXER_HIDE_INACTIVE), Some(false));
+        let sw = catalog::schema_id("sound_output_switcher");
+        assert_eq!(
+            get_str_list(&b, &sw, SWITCHER_SHORTCUT),
+            Some(vec!["<Control><Alt><Super>s".to_string()])
+        );
+        assert_eq!(get_bool(&b, &sw, SWITCHER_SHORTCUT_ENABLED), Some(false));
+        let mic = catalog::schema_id("mic_mute");
+        assert_eq!(
+            get_str_list(&b, &mic, MIC_SHORTCUT),
+            Some(vec!["<Control><Alt><Super>m".to_string()])
+        );
+        assert_eq!(get_bool(&b, &mic, MIC_SHOW_INDICATOR), Some(true));
+        let pr = catalog::schema_id("audio_priority");
+        assert_eq!(get_bool(&b, &pr, PRIORITY_INPUT_ENABLED), Some(true));
+        assert_eq!(get_str_list(&b, &pr, PRIORITY_OUTPUT_DEVICES), Some(vec![]));
+        assert_eq!(
+            get_str_list(&b, ROOT_SCHEMA, KEY_PRESET_OFFERED),
+            Some(vec![])
+        );
+    }
+
+    #[test]
+    fn headphone_percent_has_a_range_and_json_keys_have_a_shape() {
+        let b = MemoryBackend::with_defaults();
+        let mixer = catalog::schema_id("mixer");
+        assert_eq!(u32_range(&mixer, MIXER_DISCONNECT_PERCENT), Some((10, 100)));
+        assert!(!b.range_check(&mixer, MIXER_DISCONNECT_PERCENT, &SettingValue::U32(5)));
+        assert!(b.range_check(&mixer, MIXER_DISCONNECT_PERCENT, &SettingValue::U32(100)));
+        for key in [
+            MIXER_APP_VOLUMES,
+            MIXER_APP_OUTPUTS,
+            MIXER_HIDDEN_APPS,
+            MIXER_ARRANGEMENT,
+        ] {
+            assert_eq!(json_shape(&mixer, key), Some(JsonShape::Object), "{key}");
+        }
+        assert_eq!(
+            json_shape(&catalog::schema_id("audio_priority"), PRIORITY_DEVICE_NAMES),
+            Some(JsonShape::Object)
+        );
+        assert_eq!(json_shape(&mixer, MIXER_PREFERRED_INPUT), None);
+        assert_eq!(json_shape(ROOT_SCHEMA, KEY_LAST_PRESET), None);
     }
 
     #[test]

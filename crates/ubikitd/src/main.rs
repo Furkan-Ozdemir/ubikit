@@ -3,6 +3,7 @@
 
 mod api;
 mod app;
+mod audio;
 mod features;
 mod gio_backend;
 mod i18n;

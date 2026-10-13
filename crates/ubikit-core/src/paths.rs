@@ -21,9 +21,37 @@ pub fn locale_dir(
     PathBuf::from("/usr/share/locale")
 }
 
+/// `$XDG_STATE_HOME/ubikit`, or `~/.local/state/ubikit`. Relative or empty
+/// XDG values are ignored, as the XDG spec requires.
+pub fn state_dir(xdg_state_home: Option<OsString>, home: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = xdg_state_home.map(PathBuf::from) {
+        if dir.is_absolute() {
+            return Some(dir.join("ubikit"));
+        }
+    }
+    home.map(|h| h.join(".local/state/ubikit"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn state_dir_prefers_xdg_state_home() {
+        assert_eq!(
+            state_dir(Some("/x/state".into()), Some(Path::new("/home/u"))),
+            Some(PathBuf::from("/x/state/ubikit"))
+        );
+        assert_eq!(
+            state_dir(Some("".into()), Some(Path::new("/home/u"))),
+            Some(PathBuf::from("/home/u/.local/state/ubikit"))
+        );
+        assert_eq!(
+            state_dir(Some("relative".into()), Some(Path::new("/home/u"))),
+            Some(PathBuf::from("/home/u/.local/state/ubikit"))
+        );
+        assert_eq!(state_dir(None, None), None);
+    }
 
     #[test]
     fn override_wins() {
