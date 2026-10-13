@@ -1177,7 +1177,7 @@ impl AudioBackend for PulseBackend {
         self.conn()?;
         // Metadata is keyed by the node's global id. pipewire-pulse indexes
         // are object serials (they differ), so use the stream's `object.id`.
-        let node = self
+        let raw = self
             .inner
             .borrow()
             .cache
@@ -1185,9 +1185,15 @@ impl AudioBackend for PulseBackend {
             .get(&id)
             .and_then(|s| s.stream.props.get("object.id").cloned())
             .ok_or_else(|| AudioError::NoSuchEntity(id.to_string()))?;
-        let mut ok = true;
-        for key in ["target.object", "target.node"] {
-            ok &= pw_metadata(&["-n", "default", "-d", node.as_str(), key]).await;
+        // Only a plain number is passed on to pw-metadata; anything else
+        // takes the fallback below.
+        let mut ok = false;
+        if let Some(node) = parse_node_id(&raw) {
+            let node = node.to_string();
+            ok = true;
+            for key in ["target.object", "target.node"] {
+                ok &= pw_metadata(&["-n", "default", "-d", node.as_str(), key]).await;
+            }
         }
         if ok {
             tracing::debug!("stream {id}: target cleared");
@@ -1255,10 +1261,25 @@ impl AudioBackend for PulseBackend {
     }
 }
 
+/// The PipeWire node id out of a stream's `object.id` property.
+fn parse_node_id(raw: &str) -> Option<u32> {
+    raw.trim().parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn node_ids_must_be_plain_numbers() {
+        assert_eq!(parse_node_id("42"), Some(42));
+        assert_eq!(parse_node_id(" 7 "), Some(7));
+        assert_eq!(parse_node_id("-1"), None);
+        assert_eq!(parse_node_id("--help"), None);
+        assert_eq!(parse_node_id("4 2"), None);
+        assert_eq!(parse_node_id(""), None);
+    }
 
     /// Tests that run the default GLib main context take turns.
     static MAIN_CONTEXT: Mutex<()> = Mutex::new(());

@@ -19,7 +19,7 @@ use ubikit_core::sound::prefs::{clean_id_list, map_to_json, parse_id_map};
 use ubikit_core::sound::priority::{self, place_new, seed, tier, MAX_ENTRIES};
 use ubikit_core::sound::Tier;
 
-use super::args::{bool_arg, invalid, not_connected, str_arg, token_arg};
+use super::args::{bool_arg, invalid, str_arg, token_arg};
 use super::timer::Scheduler;
 use crate::audio::hub::AudioHub;
 use crate::audio::{Change, Device, DeviceId, Direction, Snapshot};
@@ -154,7 +154,7 @@ impl<S: Scheduler> AudioPriority<S> {
     async fn enforce(&mut self, i: usize) {
         let snap = self.hub.snapshot();
         let side = &self.sides[i];
-        if !side.enabled {
+        if !side.enabled || self.hub.server() == "reconnecting" {
             return;
         }
         let current = snap.default(side.dir).map(str::to_string);
@@ -345,7 +345,7 @@ impl<S: Scheduler> Feature for AudioPriority<S> {
                     self.place(ctx);
                 }
             }
-            _ if self.hub.server() == "reconnecting" => return Err(not_connected()),
+            // Both actions only write settings; `enforce` waits for the server.
             "set_enabled" => {
                 let i = Self::side_index(str_arg(&args, "kind")?)?;
                 let on = bool_arg(&args, "enabled")?;
@@ -678,6 +678,29 @@ mod tests {
         // Seeded at once (builtin before other hardware), not placed one by one.
         assert_eq!(list(&h, PRIORITY_OUTPUT_DEVICES), ["builtin", "usb"]);
         assert!(h.take_timers().iter().all(|t| t.1 != "_place"));
+    }
+
+    #[test]
+    fn enabling_works_while_reconnecting_without_touching_the_server() {
+        let (mut h, mut p) = setup(outputs("builtin"), &["usb", "builtin"]);
+        h.fake.drop_connection();
+        call(
+            &mut h,
+            &mut p,
+            "_audio",
+            audio(Change {
+                connection: true,
+                ..Change::default()
+            }),
+        );
+        let state = call(
+            &mut h,
+            &mut p,
+            "set_enabled",
+            json!({"kind": "output", "enabled": true}),
+        );
+        assert_eq!(state["output"]["enabled"], true);
+        assert!(defaults_set(&h).is_empty());
     }
 
     #[test]

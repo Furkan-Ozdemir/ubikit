@@ -227,8 +227,6 @@ impl<St: MuteStore> Feature for MicMute<St> {
         let mut outcome = None;
         match action {
             "_audio" => self.on_audio(Change::from_args(&args)).await,
-            _ if self.hub.server() == "reconnecting" => return Err(not_connected()),
-            "toggle" | "mute" | "unmute" => outcome = Some(self.outcome_action(action).await),
             "set_option" => {
                 let value = bool_arg(&args, "value")?;
                 let key = match str_arg(&args, "name")? {
@@ -248,6 +246,9 @@ impl<St: MuteStore> Feature for MicMute<St> {
                 let ok = bool_arg(&args, "ok")?;
                 self.shortcut_error = (!ok).then(rejected_shortcut);
             }
+            // Settings above work while the sound server is away; muting does not.
+            _ if self.hub.server() == "reconnecting" => return Err(not_connected()),
+            "toggle" | "mute" | "unmute" => outcome = Some(self.outcome_action(action).await),
             other => return Err(InvokeError::UnknownAction(other.to_string())),
         }
         let mut state = self.state();
@@ -482,6 +483,30 @@ mod tests {
             json!({"name": "nope", "value": true})
         ))
         .is_err());
+    }
+
+    #[test]
+    fn settings_work_while_reconnecting_but_muting_does_not() {
+        let (h, mut m, _) = setup(MuteFile::default());
+        h.fake.drop_connection();
+        block_on(m.invoke(
+            &h.ctx(),
+            "_audio",
+            audio(Change {
+                connection: true,
+                ..Change::default()
+            }),
+        ))
+        .unwrap();
+        let out = block_on(m.invoke(&h.ctx(), "shortcut_status", json!({"ok": false}))).unwrap();
+        assert!(!out["shortcut_error"].is_null());
+        block_on(m.invoke(
+            &h.ctx(),
+            "set_option",
+            json!({"name": "show_indicator", "value": false}),
+        ))
+        .unwrap();
+        assert!(block_on(m.invoke(&h.ctx(), "mute", json!({}))).is_err());
     }
 
     #[test]

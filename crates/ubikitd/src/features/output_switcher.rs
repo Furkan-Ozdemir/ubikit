@@ -157,8 +157,6 @@ impl Feature for OutputSwitcher {
                     self.optimistic = None;
                 }
             }
-            _ if self.hub.server() == "reconnecting" => return Err(not_connected()),
-            "cycle" => outcome = Some(self.cycle(ctx).await),
             "set_shortcut_enabled" => {
                 let on = bool_arg(&args, "enabled")?;
                 ctx.set(
@@ -185,6 +183,9 @@ impl Feature for OutputSwitcher {
                 let ok = bool_arg(&args, "ok")?;
                 self.shortcut_error = (!ok).then(rejected_shortcut);
             }
+            // Settings above work while the sound server is away; switching does not.
+            _ if self.hub.server() == "reconnecting" => return Err(not_connected()),
+            "cycle" => outcome = Some(self.cycle(ctx).await),
             other => return Err(InvokeError::UnknownAction(other.to_string())),
         }
         let mut state = self.state();
@@ -263,6 +264,30 @@ mod tests {
         let out = block_on(s.invoke(&h.ctx(), action, args)).unwrap();
         h.commit();
         out
+    }
+
+    #[test]
+    fn settings_work_while_reconnecting_but_switching_does_not() {
+        let (mut h, mut s) = setup();
+        h.fake.drop_connection();
+        call(
+            &mut h,
+            &mut s,
+            "_audio",
+            audio(Change {
+                connection: true,
+                ..Change::default()
+            }),
+        );
+        call(&mut h, &mut s, "shortcut_status", json!({"ok": false}));
+        let out = call(
+            &mut h,
+            &mut s,
+            "set_shortcut_enabled",
+            json!({"enabled": false}),
+        );
+        assert_eq!(out["shortcut_enabled"], false);
+        assert!(block_on(s.invoke(&h.ctx(), "cycle", json!({}))).is_err());
     }
 
     #[test]

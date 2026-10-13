@@ -55,13 +55,13 @@ fn import_message(e: &ImportError) -> String {
     }
 }
 
-/// The text users see for a runtime error.
 /// Actions starting with `_` are sent by the service to itself (timers,
 /// audio events) and are never accepted from D-Bus.
 fn is_internal_action(action: &str) -> bool {
     action.starts_with('_')
 }
 
+/// The text users see for a runtime error.
 fn runtime_message(e: &RuntimeError) -> String {
     match e {
         RuntimeError::UnknownFeature(id) => fill(&gettext("Unknown feature: {}"), &[id]),

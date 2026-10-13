@@ -136,7 +136,7 @@ impl<I: Inhibitor, S: Scheduler> KeepAwake<I, S> {
         self.until = duration.map(|d| (self.now)().saturating_add(d));
         if let Some(d) = duration {
             self.scheduler
-                .schedule(Duration::from_secs(d), "expire", self.token);
+                .schedule(Duration::from_secs(d), "_expire", self.token);
         }
         Ok(())
     }
@@ -187,7 +187,7 @@ impl<I: Inhibitor, S: Scheduler> Feature for KeepAwake<I, S> {
                 self.activate(ctx, duration).await?;
             }
             "deactivate" => self.deactivate().await,
-            "expire" => {
+            "_expire" => {
                 if args.get("token").and_then(Value::as_u64) == Some(self.token)
                     && self.cookie.is_some()
                 {
@@ -273,7 +273,7 @@ mod tests {
 
     impl Scheduler for FakeScheduler {
         fn schedule(&self, after: Duration, action: &'static str, token: u64) {
-            assert_eq!(action, "expire");
+            assert_eq!(action, "_expire");
             self.0.borrow_mut().push((after.as_secs(), token));
         }
     }
@@ -322,10 +322,10 @@ mod tests {
         assert_eq!(state, json!({"active": true, "until": 1900}));
         assert_eq!(*timers.borrow(), vec![(900, 1)]);
 
-        block_on(ka.invoke(&ctx(&b), "expire", json!({"token": 0}))).unwrap();
+        block_on(ka.invoke(&ctx(&b), "_expire", json!({"token": 0}))).unwrap();
         assert_eq!(ka.state()["active"], true);
 
-        let state = block_on(ka.invoke(&ctx(&b), "expire", json!({"token": 1}))).unwrap();
+        let state = block_on(ka.invoke(&ctx(&b), "_expire", json!({"token": 1}))).unwrap();
         assert_eq!(state["active"], false);
         assert_eq!(calls.log.borrow().last().unwrap(), "uninhibit 1");
     }

@@ -664,6 +664,22 @@ fn internal_actions_are_rejected_from_outside() {
 }
 
 #[test]
+fn keep_awake_expiry_cannot_be_forced_from_outside() {
+    guard!();
+    let (_sm, _log) = fake_session_manager();
+    let (_daemon, conn) = start();
+    let p = proxy(&conn);
+    install(&p, "keep_awake");
+    p.invoke("keep_awake", "activate", r#"{"seconds": 60}"#)
+        .unwrap();
+    let err = p
+        .invoke("keep_awake", "_expire", r#"{"token": 1}"#)
+        .unwrap_err();
+    assert_eq!(error_name(err), format!("{ERR}.InvalidArgs"));
+    assert_eq!(state(&p, "keep_awake")["active"], true);
+}
+
+#[test]
 fn a_lost_sound_server_shows_reconnecting() {
     guard!();
     let (_daemon, conn) = start();

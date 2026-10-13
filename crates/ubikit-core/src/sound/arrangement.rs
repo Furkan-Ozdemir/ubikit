@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use serde_json::{json, Value};
 
-use super::prefs::clean_id;
+use super::prefs::{clean_id, MAX_ENTRIES};
 use super::AppKey;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -22,6 +22,9 @@ fn clean_list(v: Option<&Value>) -> Vec<AppKey> {
         .flatten()
         .filter_map(|x| clean_id(x.as_str()?))
     {
+        if out.len() >= MAX_ENTRIES {
+            break;
+        }
         if !out.contains(&id) {
             out.push(id);
         }
@@ -70,6 +73,9 @@ impl Arrangement {
             return false;
         }
         if pinned {
+            if self.pinned.len() >= MAX_ENTRIES {
+                return false;
+            }
             self.pinned.push(key.to_string());
         } else {
             self.pinned.retain(|k| k != key);
@@ -139,6 +145,7 @@ impl Arrangement {
                 *slot = next.next().expect("one slot per member");
             }
         }
+        merged.truncate(MAX_ENTRIES);
         let changed = merged != self.order;
         self.order = merged;
         changed
@@ -259,5 +266,20 @@ mod tests {
         );
         assert_eq!(Arrangement::parse("[]"), None);
         assert_eq!(Arrangement::parse("nope"), None);
+    }
+
+    #[test]
+    fn stored_and_grown_lists_stay_within_the_cap() {
+        let many: Vec<String> = (0..MAX_ENTRIES + 50).map(|i| format!("k{i}")).collect();
+        let text = json!({"order": many, "pinned": many}).to_string();
+        let a = Arrangement::parse(&text).unwrap();
+        assert_eq!(a.order.len(), MAX_ENTRIES);
+        assert_eq!(a.pinned.len(), MAX_ENTRIES);
+
+        let mut a = a;
+        assert!(!a.set_pinned("one-more", true));
+        let visible = rows(&[("one-more", "A"), ("k0", "B")]);
+        a.place("one-more", "k0", false, &visible);
+        assert!(a.order.len() <= MAX_ENTRIES);
     }
 }

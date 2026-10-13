@@ -424,16 +424,24 @@ impl<S: Scheduler> Mixer<S> {
             let Some(row) = rows.iter().find(|r| r.streams.contains(&s.id)) else {
                 continue;
             };
-            if !row.persistent || self.hidden.contains_key(&row.key) {
+            if row.persistent && self.hidden.contains_key(&row.key) {
                 continue;
             }
             let gain = round_gain(s.gain);
-            if is_unity(gain) {
-                self.volumes.remove(&row.key);
+            // Unlisted `stream:<id>` rows live for this session only.
+            let map = if row.persistent {
+                &mut self.volumes
             } else {
-                self.volumes.insert(row.key.clone(), gain);
+                &mut self.session_volumes
+            };
+            if is_unity(gain) {
+                map.remove(&row.key);
+            } else {
+                map.insert(row.key.clone(), gain);
             }
-            self.schedule_persist();
+            if row.persistent {
+                self.schedule_persist();
+            }
             for sibling in row.streams.iter().copied().filter(|id| *id != s.id) {
                 self.write_gain(snap, sibling, gain).await;
             }
@@ -989,6 +997,10 @@ impl<S: Scheduler> Feature for Mixer<S> {
                     self.persist_volumes(ctx);
                 }
             }
+            // Pure setting changes work while the sound server is away.
+            "set_option" | "set_app_pinned" | "move_app" | "place_app" => {
+                self.action(ctx, action, &args).await?;
+            }
             _ if self.hub.server() == "reconnecting" => return Err(not_connected()),
             _ => self.action(ctx, action, &args).await?,
         }
@@ -1402,6 +1414,54 @@ mod tests {
         let token = timers.last().unwrap().2;
         call(&mut h, &mut m, "_persist", json!({"token": token}));
         assert_eq!(app_volumes(&h), r#"{"firefox":0.3}"#);
+    }
+
+    #[test]
+    fn an_outside_gain_change_of_an_unlisted_stream_shows_in_its_row() {
+        let (mut h, mut m) = setup(two_outputs(), &[]);
+        let anonymous = Stream {
+            props: Default::default(),
+            ..stream(9, "x", "builtin")
+        };
+        h.fake.add_stream(anonymous);
+        sync(&mut h, &mut m);
+        call(
+            &mut h,
+            &mut m,
+            "set_app_volume",
+            json!({"key": "stream:9", "volume": 0.5}),
+        );
+        sync(&mut h, &mut m); // the server confirms 0.5
+        h.fake.set_gain_external(9, 0.4);
+        let state = call(&mut h, &mut m, "_audio", audio(resync()));
+        let row = &state["apps"].as_array().unwrap()[0];
+        assert_eq!(row["key"], "stream:9");
+        assert_eq!(row["volume"], json!(0.4));
+        assert_eq!(app_volumes(&h), "{}", "nothing is saved for such rows");
+    }
+
+    #[test]
+    fn settings_only_actions_work_while_reconnecting() {
+        let (mut h, mut m) = setup(two_outputs(), &[]);
+        h.fake.drop_connection();
+        let state = call(
+            &mut h,
+            &mut m,
+            "_audio",
+            audio(Change {
+                connection: true,
+                ..Change::default()
+            }),
+        );
+        assert_eq!(state["server"], "reconnecting");
+        let state = call(
+            &mut h,
+            &mut m,
+            "set_option",
+            json!({"name": "hide_inactive_apps", "value": true}),
+        );
+        assert_eq!(state["options"]["hide_inactive_apps"], true);
+        assert!(block_on(m.invoke(&h.ctx(), "set_output", json!({"id": "spk"}))).is_err());
     }
 
     #[test]
