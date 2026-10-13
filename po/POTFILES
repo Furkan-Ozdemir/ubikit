@@ -20,6 +20,7 @@ crates/ubikit-settings/src/audio_priority.rs
 crates/ubikit-settings/src/device_list.rs
 crates/ubikit-settings/src/live.rs
 crates/ubikit-settings/src/mic_mute.rs
+crates/ubikit-settings/src/mixer.rs
 crates/ubikit-settings/src/output_switcher.rs
 crates/ubikit-settings/src/preset_offer.rs
 crates/ubikit-settings/src/shortcut_row.rs

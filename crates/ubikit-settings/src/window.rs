@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use gettextrs::gettext;
 
 use crate::client::{self, Catalog, UbikitProxy};
-use crate::{audio_priority, general, hub, keep_awake, mic_mute, output_switcher};
+use crate::{audio_priority, general, hub, keep_awake, mic_mute, mixer, output_switcher};
 
 thread_local! {
     static WINDOW: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) };
@@ -269,6 +269,7 @@ impl Ui {
             "sound_output_switcher" => output_switcher::build(proxy),
             "audio_priority" => audio_priority::build(proxy),
             "mic_mute" => mic_mute::build(proxy),
+            "mixer" => mixer::build(proxy),
             _ => {
                 let mut slot = self.hub.borrow_mut();
                 let hub = slot.get_or_insert_with(|| {

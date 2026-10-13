@@ -11,6 +11,7 @@ mod keep_awake;
 mod labels;
 mod live;
 mod mic_mute;
+mod mixer;
 mod output_switcher;
 mod preset_offer;
 mod request;
