@@ -94,4 +94,28 @@ test('structure keys change with rows, not values', () => {
     ok(S.structureKey('system', ['usage'], states) !== a);
 });
 
+test('structure keys change when a power block appears or goes', () => {
+    const power = {status: 'running', battery: {present: true, charge: 0.5, state: 'charging'},
+        adapter: {connected: true, watts: null, max_watts: null}, peripherals: []};
+    const states = new Map([['monitor_power', power]]);
+    const a = S.structureKey('power', S.BLOCKS.power, states);
+    power.battery.charge = 0.6;
+    eq(S.structureKey('power', S.BLOCKS.power, states), a);
+    power.adapter = {connected: false, watts: null, max_watts: null};
+    power.battery.state = 'battery';
+    const b = S.structureKey('power', S.BLOCKS.power, states);
+    ok(b !== a, 'unplugging must rebuild');
+    power.battery.calculating = true;
+    eq(S.structureKey('power', S.BLOCKS.power, states), b);
+});
+
+test('structure keys change when the CPU or GPU monitor stops', () => {
+    const states = new Map([['monitor_cpu', {status: 'running'}], ['monitor_gpu', {status: 'running'}]]);
+    const a = S.structureKey('system', ['temps', 'usage'], states);
+    states.get('monitor_gpu').status = 'stopped';
+    ok(S.structureKey('system', ['temps', 'usage'], states) !== a, 'a stopped GPU must drop its rows');
+    states.get('monitor_gpu').status = 'running';
+    eq(S.structureKey('system', ['temps', 'usage'], states), a);
+});
+
 done();

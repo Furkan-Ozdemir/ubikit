@@ -8,7 +8,7 @@ import St from 'gi://St';
 
 const ICON_FALLBACK = 'application-x-executable-symbolic';
 
-/** A label that never shrinks below its text; `selectable` for addresses. */
+/** A single-line label that ellipsizes at the end. */
 export function label(text, styleClass, params = {}) {
     const l = new St.Label({text: text ?? '', style_class: styleClass ?? '', y_align: Clutter.ActorAlign.CENTER, ...params});
     l.clutter_text.ellipsize = Pango.EllipsizeMode.END;
@@ -153,12 +153,20 @@ export class KeyValueRow {
     }
 }
 
+/**
+ * An St.Icon from a gicon or an icon name. Only the one given is set:
+ * setting `icon_name: null` after `gicon` clears the gicon (and vice versa).
+ */
+function icon(gicon, iconName, params) {
+    return new St.Icon(gicon ? {gicon, ...params} : {icon_name: iconName ?? ICON_FALLBACK, ...params});
+}
+
 /** Two equal tiles (CPU / GPU temperatures). */
 export class Tile {
     constructor(iconName, gicon, title) {
         this.actor = vbox('ubikit-tile');
         const top = hbox();
-        top.add_child(new St.Icon({icon_name: iconName ?? null, gicon: gicon ?? null, style_class: 'ubikit-tile-icon'}));
+        top.add_child(icon(gicon, iconName, {style_class: 'ubikit-tile-icon'}));
         top.add_child(label(title, 'ubikit-tile-label'));
         this._value = label('–', 'ubikit-tile-value');
         this.actor.add_child(top);
@@ -170,10 +178,10 @@ export class Tile {
     }
 }
 
-function appIcon(item) {
+function appIcon(item, kernelGicon) {
     const system = Shell.AppSystem.get_default();
     if (item.key === 'kernel')
-        return {gicon: null, icon_name: 'ubikit-cpu-symbolic'};
+        return {gicon: kernelGicon};
     const app = item.app_id
         ? system.lookup_app(`${item.app_id}.desktop`) ?? system.lookup_heuristic_basename(item.app_id)
         : null;
@@ -183,14 +191,17 @@ function appIcon(item) {
 /**
  * Apps by usage (§8.4). `format(value)` gives the right-hand text;
  * clicking an app row brings the app forward and closes the menu.
+ * `kernelGicon` is the kernel row's icon (a file icon from the extension's
+ * `icons/` directory, which is not on the icon theme's search path).
  */
 export class AppList {
-    constructor({emptyText, measuringText, format, onActivate}) {
+    constructor({emptyText, measuringText, format, onActivate, kernelGicon}) {
         this.actor = vbox('ubikit-app-list');
         this._emptyText = emptyText;
         this._measuringText = measuringText;
         this._format = format;
         this._onActivate = onActivate;
+        this._kernelGicon = kernelGicon ?? null;
         this._key = null;
         this._values = [];
     }
@@ -217,8 +228,8 @@ export class AppList {
         }
         for (const item of items) {
             const row = hbox('ubikit-app-row');
-            const {gicon, icon_name: iconName, app} = appIcon(item);
-            row.add_child(new St.Icon({gicon: gicon ?? null, icon_name: iconName ?? null, icon_size: 16, style_class: 'ubikit-app-icon'}));
+            const {gicon, icon_name: iconName, app} = appIcon(item, this._kernelGicon);
+            row.add_child(icon(gicon, iconName, {icon_size: 16, style_class: 'ubikit-app-icon'}));
             const name = label(item.name, 'ubikit-app-name', {x_expand: true});
             name.clutter_text.ellipsize = Pango.EllipsizeMode.MIDDLE;
             row.add_child(name);

@@ -9,7 +9,9 @@ import St from 'gi://St';
 
 import {coreLayout, drawable, fillPolygon, points, ROW_HEIGHT} from './graph-model.js';
 
-const FALLBACK_ACCENT = new Clutter.Color({red: 0x35, green: 0x84, blue: 0xe4, alpha: 255});
+// A plain object, not Clutter.Color (removed in GNOME 47): source() only reads
+// the four channels, which Clutter.Color (46) and Cogl.Color (47+) also have.
+const FALLBACK_ACCENT = Object.freeze({red: 0x35, green: 0x84, blue: 0xe4, alpha: 255});
 
 function source(cr, color, alpha = 1) {
     cr.setSourceRGBA(color.red / 255, color.green / 255, color.blue / 255, (color.alpha / 255) * alpha);

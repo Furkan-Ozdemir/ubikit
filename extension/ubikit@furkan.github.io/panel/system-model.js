@@ -131,19 +131,27 @@ export function powerBlockShown(block, s) {
     }
 }
 
-/** A string that changes when rows appear or go (rebuild); values update in place. */
+/**
+ * A string that changes when rows appear or go (rebuild); values update in
+ * place. Includes which power blocks are shown and whether the CPU/GPU
+ * monitors run, since their tiles and usage rows are built only then (§8.8).
+ */
 export function structureKey(section, blocks, states) {
     const ids = list => (list ?? []).map(x => x.key ?? x.id).join(',');
+    const flags = list => list.map(on => (on ? '1' : '0')).join('');
     const cpu = states.get('monitor_cpu');
+    const gpu = states.get('monitor_gpu');
     const disk = states.get('monitor_disk');
     const net = states.get('monitor_network');
     const power = states.get('monitor_power');
     return [
         section, blocks.join(','),
-        ids(cpu?.apps?.items), ids(states.get('monitor_gpu')?.apps?.items), ids(states.get('monitor_memory')?.apps?.items),
+        ids(cpu?.apps?.items), ids(gpu?.apps?.items), ids(states.get('monitor_memory')?.apps?.items),
         (cpu?.cores?.usage ?? []).length, ids(disk?.volumes), ids(net?.addresses?.map(a => ({id: a.address}))),
         ids(power?.peripherals), ids(power?.energy_apps?.items),
         Object.keys(power ?? {}).length,
+        flags([cpu?.status === 'running', gpu?.status === 'running']),
+        flags(BLOCKS.power.map(b => powerBlockShown(b, power))),
     ].join('|');
 }
 

@@ -5,6 +5,7 @@
 /* global global */
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 import Shell from 'gi://Shell';
 
@@ -61,11 +62,15 @@ export class SystemView {
         this._open = false;
         this._chosen = 'system';
         this._detail = null;
+        this._detailOrigin = null;
         this._expanded = {cpu: false, gpu: false, memory: false, energy: false};
         this._volume = null;
         this._fetching = new Set();
         this._key = null;
         this._refreshers = [];
+        this._focusables = new Map();
+        this._renderId = 0;
+        this._pendingFocus = null;
         this._accent = null;
 
         this._item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: 'ubikit-system-item'});
@@ -128,8 +133,10 @@ export class SystemView {
 
     setOpen(open) {
         this._open = open;
-        if (!open)
+        if (!open) {
             this._detail = null;
+            this._detailOrigin = null;
+        }
         this._key = null;
         this._render();
     }
@@ -137,11 +144,16 @@ export class SystemView {
     /** Opens on a metric's detail view (separate readouts, Connected Devices row). */
     showDetail(kind) {
         this._detail = kind;
+        this._detailOrigin = null;
         this._key = null;
         this._render();
     }
 
     destroy() {
+        if (this._renderId) {
+            GLib.source_remove(this._renderId);
+            this._renderId = 0;
+        }
         this._leases?.set('panel', {});
         this._leases?.set('detail', {});
         this._client = null;
@@ -166,6 +178,7 @@ export class SystemView {
         const visible = visibleSections(presentMonitors(this._states), this._prefs);
         const section = pickSection(visible, this._chosen);
         const blocks = section ? visibleBlocks(section, this._prefs, running) : [];
+        this._volume = selectVolume(this._volumes(), this._volume);
         const errors = MONITORS.concat('connected_devices').map(id => this._states.get(id)?.status === 'error');
         const key = JSON.stringify([section, visible, this._detail, this._expanded, this._volume, errors,
             this._open, structureKey(section, blocks, this._states)]);
@@ -175,6 +188,35 @@ export class SystemView {
         }
         this._refresh();
         this._syncLeases(section);
+    }
+
+    /**
+     * Rebuilding inside a click handler would destroy the clicked actor and,
+     * with it, the keyboard focus: render from an idle instead and, if
+     * `actor` had key focus, hand it to the rebuilt widget registered as
+     * `focusId` (or to the first registered one when that is gone).
+     */
+    _renderSoon(actor, focusId) {
+        this._pendingFocus = actor.has_key_focus() ? focusId ?? '' : null;
+        if (this._renderId)
+            return;
+        this._renderId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._renderId = 0;
+            const focus = this._pendingFocus;
+            this._pendingFocus = null;
+            this._render();
+            if (focus !== null) {
+                const target = this._focusables.get(focus) ?? this._focusables.values().next().value;
+                target?.grab_key_focus();
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Registers a widget that a deferred render can give the key focus back to. */
+    _focusable(id, actor) {
+        this._focusables.set(id, actor);
+        return actor;
     }
 
     _refresh() {
@@ -187,6 +229,7 @@ export class SystemView {
     _rebuild(visible, section, blocks) {
         this._box.destroy_all_children();
         this._refreshers = [];
+        this._focusables.clear();
         this._accent = null;
         this._applyMaxHeight();
         if (this._detail) {
@@ -233,11 +276,11 @@ export class SystemView {
                 style_class: s === section ? 'button ubikit-section ubikit-section-active' : 'button ubikit-section',
                 accessible_name: SECTION_NAMES[s](), x_expand: true, can_focus: true,
             });
-            button.connect('clicked', () => {
+            button.connect('clicked', b => {
                 this._chosen = s;
-                this._render();
+                this._renderSoon(b, `section:${s}`);
             });
-            bar.add_child(button);
+            bar.add_child(this._focusable(`section:${s}`, button));
         }
         return bar;
     }
@@ -392,11 +435,11 @@ export class SystemView {
                 continue;
             const row = new UsageRow(name);
             row.setExpanded(this._expanded[key]);
-            row.connect('toggled', (_row, on) => {
+            row.connect('toggled', (r, on) => {
                 this._expanded[key] = on;
-                this._render();
+                this._renderSoon(r, `usage:${key}`);
             });
-            box.add_child(row);
+            box.add_child(this._focusable(`usage:${key}`, row));
             box.add_child(this._graph(key, key));
             const note = key === 'gpu' ? label('', 'ubikit-secondary', {visible: false}) : null;
             if (note)
@@ -419,6 +462,7 @@ export class SystemView {
             }
             more.add_child(label(appsTitle, 'ubikit-list-title'));
             const apps = new AppList({
+                kernelGicon: this._gicon('ubikit-cpu-symbolic'),
                 emptyText: _('No significant use right now'), measuringText: _('Measuring…'),
                 format: v => this._appPercent(v),
                 onActivate: app => {
@@ -462,11 +506,11 @@ export class SystemView {
         const value = label('', 'ubikit-kv-value');
         line.add_child(value);
         head.set_child(line);
-        head.connect('clicked', () => {
+        head.connect('clicked', b => {
             this._expanded.memory = !this._expanded.memory;
-            this._render();
+            this._renderSoon(b, 'memory');
         });
-        box.add_child(head);
+        box.add_child(this._focusable('memory', head));
         const compressed = new KeyValueRow(_('Compressed'), 'ubikit-kv ubikit-indent');
         const cached = new KeyValueRow(_('Cached files'), 'ubikit-kv ubikit-indent');
         const swap = new KeyValueRow(_('Swap used'), 'ubikit-kv ubikit-indent');
@@ -477,6 +521,7 @@ export class SystemView {
         const more = vbox('ubikit-indent', {visible: this._expanded.memory});
         more.add_child(label(_('Apps using memory'), 'ubikit-list-title'));
         const apps = new AppList({
+            kernelGicon: this._gicon('ubikit-cpu-symbolic'),
             emptyText: _('No significant use right now'), measuringText: _('Measuring…'),
             format: v => F.bytes(v, this.loc),
             onActivate: a => {
@@ -524,7 +569,12 @@ export class SystemView {
         row.add_child(count);
         row.add_child(new St.Icon({icon_name: 'go-next-symbolic', style_class: 'ubikit-chevron'}));
         button.set_child(row);
-        button.connect('clicked', () => this.showDetail('connected-devices'));
+        button.connect('clicked', b => {
+            this._detail = 'connected-devices';
+            this._detailOrigin = 'devices';
+            this._renderSoon(b, 'back');
+        });
+        this._focusable('devices', button);
         this._refreshers.push(() => {
             const n = this._states.get('connected_devices')?.count;
             count.text = n === null || n === undefined ? '–' : String(n);
@@ -574,7 +624,8 @@ export class SystemView {
     _addresses() {
         const row = hbox('ubikit-block');
         row.add_child(label(_('Local IPv4'), null, {y_align: Clutter.ActorAlign.START}));
-        const list = label('', 'ubikit-kv-value', {x_expand: true, x_align: Clutter.ActorAlign.END, reactive: true});
+        const list = label('', 'ubikit-kv-value', {x_expand: true, x_align: Clutter.ActorAlign.END});
+        list.clutter_text.reactive = true;
         list.clutter_text.selectable = true;
         list.clutter_text.line_wrap = true;
         row.add_child(list);
@@ -646,11 +697,11 @@ export class SystemView {
                     b.add_child(new St.Icon({icon_name: 'media-eject-symbolic', style_class: 'popup-menu-icon'}));
                 const button = new St.Button({child: b, can_focus: true,
                     style_class: v.id === this._volume ? 'button ubikit-volume ubikit-volume-active' : 'button ubikit-volume'});
-                button.connect('clicked', () => {
+                button.connect('clicked', btn => {
                     this._volume = v.id;
-                    this._render();
+                    this._renderSoon(btn, `volume:${v.id}`);
                 });
-                flow.add_child(button);
+                flow.add_child(this._focusable(`volume:${v.id}`, button));
             }
             box.add_child(flow);
         }
@@ -871,15 +922,16 @@ export class SystemView {
         const box = vbox('ubikit-block');
         const row = new UsageRow(_('Battery'));
         row.setExpanded(this._expanded.energy);
-        row.connect('toggled', (_row, on) => {
+        row.connect('toggled', (r, on) => {
             this._expanded.energy = on;
-            this._render();
+            this._renderSoon(r, 'usage:energy');
         });
-        box.add_child(row);
+        box.add_child(this._focusable('usage:energy', row));
         box.add_child(this._graph('battery', 'battery'));
         const more = vbox('ubikit-indent', {visible: this._expanded.energy});
         more.add_child(label(_('Apps using significant energy'), 'ubikit-list-title'));
         const apps = new AppList({
+            kernelGicon: this._gicon('ubikit-cpu-symbolic'),
             emptyText: _('No significant energy use'), measuringText: _('Measuring…'),
             format: v => this._appPercent(v),
             onActivate: a => {
@@ -943,11 +995,13 @@ export class SystemView {
         backRow.add_child(new St.Icon({icon_name: 'go-previous-symbolic', style_class: 'popup-menu-icon'}));
         backRow.add_child(label(_('Back')));
         back.set_child(backRow);
-        back.connect('clicked', () => {
+        back.connect('clicked', b => {
+            const origin = this._detailOrigin;
             this._detail = null;
-            this._render();
+            this._detailOrigin = null;
+            this._renderSoon(b, origin);
         });
-        this._box.add_child(back);
+        this._box.add_child(this._focusable('back', back));
         const card = vbox('ubikit-detail-card');
         const top = hbox();
         const icons = {cpu: 'ubikit-cpu-symbolic', gpu: 'ubikit-gpu-symbolic', memory: 'ubikit-memory-symbolic',
@@ -977,6 +1031,7 @@ export class SystemView {
             const procs = vbox('ubikit-block');
             procs.add_child(label(appsTitle, 'ubikit-list-title'));
             apps = new AppList({
+                kernelGicon: this._gicon('ubikit-cpu-symbolic'),
                 emptyText: kind === 'power' ? _('No significant energy use') : _('No significant use right now'),
                 measuringText: _('Measuring…'),
                 format: v => (kind === 'memory' ? F.bytes(v, this.loc) : this._appPercent(v)),
