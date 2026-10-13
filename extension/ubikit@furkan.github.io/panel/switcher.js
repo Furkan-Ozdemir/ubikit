@@ -12,16 +12,21 @@ import {noteRow, StayItem, StaySwitchItem, warningRow} from './sound-widgets.js'
 const FEATURE = 'sound_output_switcher';
 
 /** Fills `section` from scratch; it holds no sliders, so a rebuild is cheap. */
-export function buildSwitcherSection(section, state, client) {
+export function buildSwitcherSection(section, state, client, {onFailed = () => {}} = {}) {
+    // A refused call leaves the state unchanged, so nothing would redraw the toggle.
+    const call = async (action, args) => {
+        if (await client.invoke(FEATURE, action, args) === null)
+            onFailed();
+    };
     section.removeAll();
     if (state.status === 'error') {
         section.addMenuItem(warningRow(state.message ?? ''));
-        section.addMenuItem(new StayItem(_('Try again'), () => client.invoke(FEATURE, 'retry')));
+        section.addMenuItem(new StayItem(_('Try again'), () => call('retry')));
         return;
     }
 
     const toggle = new StaySwitchItem(_('Switch outputs with shortcut'), state.shortcut_enabled === true);
-    toggle.connect('toggled', (_item, enabled) => client.invoke(FEATURE, 'set_shortcut_enabled', {enabled}));
+    toggle.connect('toggled', (_item, enabled) => call('set_shortcut_enabled', {enabled}));
     section.addMenuItem(toggle);
     section.addMenuItem(noteRow(_('Choose outputs; the shortcut moves to the next available one.')));
     if (state.shortcut_enabled !== true)
@@ -42,7 +47,7 @@ export function buildSwitcherSection(section, state, client) {
     for (const device of devices) {
         const text = device.current ? _('%s (current)').replace('%s', () => device.name) : device.name;
         const item = new StayItem(text, () =>
-            client.invoke(FEATURE, 'set_selected', {id: device.id, selected: !device.selected}));
+            call('set_selected', {id: device.id, selected: !device.selected}));
         item.setOrnament(device.selected ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
         section.addMenuItem(item);
     }

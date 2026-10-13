@@ -14,7 +14,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
-import {parsePercent, percentOf, SILENT} from './mixer-model.js';
+import {isBoost, parsePercent, percentOf, SILENT, showReset} from './mixer-model.js';
 
 // Only one inline picker is open at a time (§9.2). The id outlives a rebuild
 // of the rows, so a picker stays open when the list is redrawn under it.
@@ -42,6 +42,20 @@ export function closeOpenStrip() {
 
 // Expanded/collapsed state of the collapsibles, kept for the session.
 const expandedState = new Map();
+
+// Pointers and slider echoes: how long the control keeps the user's value
+// after a drag or a typed commit, so late echoes of older values cannot pull it back.
+const SETTLE_MS = 400;
+
+/** A vertical box; GNOME 48 deprecates the `vertical` property for `orientation`. */
+export function verticalBox(params = {}) {
+    const box = new St.BoxLayout(params);
+    if ('orientation' in box)
+        box.orientation = Clutter.Orientation.VERTICAL;
+    else
+        box.vertical = true;
+    return box;
+}
 
 function icon(name, styleClass = 'popup-menu-icon') {
     return new St.Icon({icon_name: name, style_class: styleClass});
@@ -337,6 +351,9 @@ class UbikitVolumeControl extends St.BoxLayout {
         this._pending = null;
         this._throttleId = 0;
         this._settingValue = false;
+        this._holdUntil = 0;
+        this._holdId = 0;
+        this._deferred = null;
         this.dragging = false;
 
         this._icon = null;
@@ -356,6 +373,7 @@ class UbikitVolumeControl extends St.BoxLayout {
         this.slider.connect('drag-end', () => {
             this.dragging = false;
             this._flush(true);
+            this._hold();
         });
         this.slider.connect('notify::value', () => {
             if (this._settingValue)
@@ -373,7 +391,11 @@ class UbikitVolumeControl extends St.BoxLayout {
         this.add_child(this.slider);
 
         this.percent = new PercentLabel({max: max * 100, width: max > 1 ? 3.2 : 2.6});
-        this.percent.connect('committed', (_label, value) => this._onChange(value, true));
+        this.percent.connect('committed', (_label, value) => {
+            this._hold();
+            this._showLocal(value);
+            this._onChange(value, true);
+        });
         this.add_child(this.percent);
 
         // A drag cut short by the menu closing never sends drag-end.
@@ -381,10 +403,15 @@ class UbikitVolumeControl extends St.BoxLayout {
             if (!this.mapped && this.dragging) {
                 this.dragging = false;
                 this._flush(true);
+                this._hold();
             }
         });
         this.connect('destroy', () => {
             this.dragging = false;
+            if (this._holdId) {
+                GLib.source_remove(this._holdId);
+                this._holdId = 0;
+            }
             if (this._throttleId) {
                 GLib.source_remove(this._throttleId);
                 this._throttleId = 0;
@@ -400,14 +427,41 @@ class UbikitVolumeControl extends St.BoxLayout {
         this._onChange(value, final);
     }
 
-    /** True while the user is dragging or typing; incoming values must wait. */
+    // Keeps the user's value for a moment; the newest value that arrived
+    // meanwhile is applied afterwards.
+    _hold() {
+        this._holdUntil = GLib.get_monotonic_time() / 1000 + SETTLE_MS;
+        if (this._holdId)
+            GLib.source_remove(this._holdId);
+        this._holdId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_MS, () => {
+            this._holdId = 0;
+            const late = this._deferred;
+            this._deferred = null;
+            if (late && !this.busy)
+                this.setValue(...late);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // A typed value moves the slider (and what depends on it) at once.
+    _showLocal(value) {
+        this._settingValue = true;
+        this.slider.value = value;
+        this._settingValue = false;
+    }
+
+    /** True while the user is dragging or typing, or just did; incoming values must wait. */
     get busy() {
-        return this.dragging || this.percent.editing;
+        return this.dragging || this.percent.editing ||
+            GLib.get_monotonic_time() / 1000 < this._holdUntil;
     }
 
     setValue(value, muted = false) {
-        if (this.busy)
+        if (this.busy) {
+            this._deferred = [value, muted];
             return;
+        }
+        this._deferred = null;
         this._settingValue = true;
         this.slider.value = value;
         this._settingValue = false;
@@ -490,7 +544,7 @@ export class AppRow {
         iconBox.add_child(this._dot);
         this.row.add_child(iconBox);
 
-        const column = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'ubikit-app-column'});
+        const column = verticalBox({x_expand: true, style_class: 'ubikit-app-column'});
         this.row.add_child(column);
 
         const top = new St.BoxLayout({x_expand: true, style_class: 'ubikit-app-top'});
@@ -511,6 +565,8 @@ export class AppRow {
         column.add_child(top);
 
         this.control = new VolumeControl({max: 2, onChange: (value, final) => handlers.onVolume(key, value, final)});
+        // The overdrive colour only paints above 100%, so it is always on.
+        this.control.slider.add_style_class_name('ubikit-boost-slider');
         this._boostIcon = new St.Icon({
             gicon: Gio.icon_new_for_string(`${extension.path}/icons/ubikit-boost-symbolic.svg`),
             style_class: 'popup-menu-icon ubikit-boost', y_align: Clutter.ActorAlign.CENTER,
@@ -518,6 +574,7 @@ export class AppRow {
         this.control.insert_child_below(this._boostIcon, this.control.percent);
         this._reset = iconButton('edit-undo-symbolic', _('Reset to 100%'));
         this._reset.connect('clicked', () => handlers.onReset(key));
+        this.control.slider.connect('notify::value', () => this._syncBoost());
         this.control.add_child(this._reset);
         this._mute = iconButton('audio-volume-high-symbolic', _('Mute'));
         this._mute.connect('clicked', () => handlers.onMute(key));
@@ -575,22 +632,27 @@ export class AppRow {
         return this.control.busy;
     }
 
+    // Follows the slider itself, so it is live while dragging or typing.
+    _syncBoost() {
+        const value = this.control.slider.value;
+        const boost = isBoost(value);
+        for (const actor of [this.control.percent, this._reset]) {
+            if (boost)
+                actor.add_style_class_name('ubikit-boost');
+            else
+                actor.remove_style_class_name('ubikit-boost');
+        }
+        this._boostIcon.visible = boost;
+        this._reset.visible = showReset(value);
+    }
+
     /** Values only; the structure was fixed by the constructor. */
     update(model) {
         this._name.text = model.name;
         this._dot.visible = model.playing;
         this._pin.visible = model.pinned;
         this.control.setValue(model.volume, model.muted);
-        this.control.slider.remove_style_class_name('ubikit-boost-slider');
-        this.control.percent.remove_style_class_name('ubikit-boost');
-        this._reset.remove_style_class_name('ubikit-boost');
-        if (model.boost) {
-            this.control.slider.add_style_class_name('ubikit-boost-slider');
-            this.control.percent.add_style_class_name('ubikit-boost');
-            this._reset.add_style_class_name('ubikit-boost');
-        }
-        this._boostIcon.visible = model.boost;
-        this._reset.visible = model.showReset;
+        this._syncBoost();
         this._mute.child.icon_name = model.muted ? 'audio-volume-muted-symbolic' : 'audio-volume-high-symbolic';
         this._mute.accessible_name = model.muted ? _('Unmute') : _('Mute');
         if (model.muted)

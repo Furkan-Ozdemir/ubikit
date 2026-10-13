@@ -2,7 +2,7 @@
 // Unit tests for the panel view model. Run: gjs -m tests/extension/run.js
 import System from 'system';
 
-import {buildPanelModel, formatAccelerator, formatUntil, micRowModel, shouldReport, showOnAllMonitors, TABS,
+import {buildPanelModel, formatAccelerator, formatUntil, micRowModel, shouldReport, showOnAllMonitors, stateChangeNeedsRender, TABS,
     wantedKeybindings}
     from '../../extension/ubikit@furkan.github.io/panel/model.js';
 import {appListSummary, appRow, inputPicker, isBoost, mixerModel, mixerSections, outputPicker, parsePercent,
@@ -264,6 +264,26 @@ test('OSD uses showAll on newer Shells and show(-1, ...) on GNOME 46', () => {
     showOnAllMonitors({showAll: (...a) => calls.push(['showAll', ...a])}, 'icon', 'label');
     showOnAllMonitors({show: (...a) => calls.push(['show', ...a])}, 'icon', 'label');
     eq(calls, [['showAll', 'icon', 'label'], ['show', -1, 'icon', 'label']]);
+});
+
+test('only states shown on the active tab need a re-render', () => {
+    const cat = {features: [
+        {id: 'keep_awake', panel_tab: 'controls'},
+        {id: 'mixer', panel_tab: 'mixer'},
+        {id: 'sound_output_switcher', panel_tab: null},
+        {id: 'audio_priority', panel_tab: null},
+        {id: 'caffeine', panel_tab: 'tools'},
+    ]};
+    eq(stateChangeNeedsRender(cat, 'controls', 'keep_awake'), true);
+    eq(stateChangeNeedsRender(cat, 'controls', 'mixer'), false);
+    eq(stateChangeNeedsRender(cat, 'controls', 'caffeine'), false);
+    eq(stateChangeNeedsRender(cat, 'mixer', 'mixer'), true);
+    eq(stateChangeNeedsRender(cat, 'mixer', 'sound_output_switcher'), true);
+    eq(stateChangeNeedsRender(cat, 'mixer', 'audio_priority'), true);
+    eq(stateChangeNeedsRender(cat, 'mixer', 'keep_awake'), false);
+    eq(stateChangeNeedsRender(cat, 'controls', 'sound_output_switcher'), false);
+    eq(stateChangeNeedsRender(cat, 'controls', 'unknown'), true);
+    eq(stateChangeNeedsRender(null, 'controls', 'mixer'), true);
 });
 
 if (failures > 0)

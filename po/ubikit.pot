@@ -307,7 +307,7 @@ msgstr ""
 #: crates/ubikit-settings/src/mic_mute.rs:26
 #: crates/ubikit-settings/src/mic_mute.rs:35
 #: crates/ubikit-settings/src/mic_mute.rs:104
-#: extension/ubikit@furkan.github.io/panel/indicator.js:240
+#: extension/ubikit@furkan.github.io/panel/indicator.js:254
 msgid "Mute Microphone"
 msgstr ""
 
@@ -821,7 +821,7 @@ msgid ""
 msgstr ""
 
 #: crates/ubikitd/src/features/mic_mute.rs:179
-#: crates/ubikitd/src/features/mixer.rs:938
+#: crates/ubikitd/src/features/mixer.rs:946
 #: crates/ubikitd/src/features/output_switcher.rs:134
 #: crates/ubikitd/src/features/audio_priority.rs:315
 msgid "Cannot connect to the sound server: {}"
@@ -840,33 +840,33 @@ msgstr ""
 msgid "This app cannot be customized"
 msgstr ""
 
-#: crates/ubikitd/src/features/mixer.rs:583
-#: crates/ubikitd/src/features/mixer.rs:721
+#: crates/ubikitd/src/features/mixer.rs:591
+#: crates/ubikitd/src/features/mixer.rs:729
 msgid "This output is no longer available"
 msgstr ""
 
-#: crates/ubikitd/src/features/mixer.rs:615
+#: crates/ubikitd/src/features/mixer.rs:623
 #: crates/ubikit-settings/src/mixer.rs:501
-#: extension/ubikit@furkan.github.io/panel/mixer.js:179
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:508
+#: extension/ubikit@furkan.github.io/panel/mixer.js:188
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:562
 msgid "Output unavailable"
 msgstr ""
 
-#: crates/ubikitd/src/features/mixer.rs:630
+#: crates/ubikitd/src/features/mixer.rs:638
 msgid "This microphone is no longer available"
 msgstr ""
 
-#: crates/ubikitd/src/features/mixer.rs:653
+#: crates/ubikitd/src/features/mixer.rs:661
 msgid "The level cannot change while the microphone is muted"
 msgstr ""
 
-#: crates/ubikitd/src/features/mixer.rs:663
+#: crates/ubikitd/src/features/mixer.rs:671
 #: crates/ubikit-settings/src/mixer.rs:412
-#: extension/ubikit@furkan.github.io/panel/mixer.js:195
+#: extension/ubikit@furkan.github.io/panel/mixer.js:204
 msgid "Microphone unavailable"
 msgstr ""
 
-#: crates/ubikitd/src/features/mixer.rs:1034
+#: crates/ubikitd/src/features/mixer.rs:1046
 msgid "Unknown app"
 msgstr ""
 
@@ -875,7 +875,7 @@ msgid "The system rejected this shortcut. Choose another one."
 msgstr ""
 
 #: crates/ubikitd/src/features/output_switcher.rs:90
-#: extension/ubikit@furkan.github.io/shortcuts.js:44
+#: extension/ubikit@furkan.github.io/shortcuts.js:43
 msgid "Select at least one available output."
 msgstr ""
 
@@ -1183,7 +1183,7 @@ msgid "Unavailable"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:118
-#: extension/ubikit@furkan.github.io/panel/priority.js:78
+#: extension/ubikit@furkan.github.io/panel/priority.js:83
 msgid ""
 "Devices are chosen in priority order. A higher-priority device takes over "
 "when it connects. When the active device disconnects, the next available one "
@@ -1191,39 +1191,39 @@ msgid ""
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:131
-#: extension/ubikit@furkan.github.io/panel/priority.js:81
+#: extension/ubikit@furkan.github.io/panel/priority.js:86
 msgid "Output priority"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:132
-#: extension/ubikit@furkan.github.io/panel/priority.js:82
+#: extension/ubikit@furkan.github.io/panel/priority.js:87
 msgid "Switch to the highest-priority output automatically"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:133
 #: crates/ubikit-settings/src/mixer.rs:317
 #: crates/ubikit-settings/src/output_switcher.rs:125
-#: extension/ubikit@furkan.github.io/panel/mixer.js:179
-#: extension/ubikit@furkan.github.io/panel/priority.js:83
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:509
-#: extension/ubikit@furkan.github.io/panel/switcher.js:50
+#: extension/ubikit@furkan.github.io/panel/mixer.js:188
+#: extension/ubikit@furkan.github.io/panel/priority.js:88
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:563
+#: extension/ubikit@furkan.github.io/panel/switcher.js:55
 msgid "No outputs found"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:143
-#: extension/ubikit@furkan.github.io/panel/priority.js:87
+#: extension/ubikit@furkan.github.io/panel/priority.js:92
 msgid "Microphone priority"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:144
-#: extension/ubikit@furkan.github.io/panel/priority.js:88
+#: extension/ubikit@furkan.github.io/panel/priority.js:93
 msgid "Switch to the highest-priority microphone automatically"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:145
 #: crates/ubikit-settings/src/mixer.rs:437
-#: extension/ubikit@furkan.github.io/panel/mixer.js:195
-#: extension/ubikit@furkan.github.io/panel/priority.js:89
+#: extension/ubikit@furkan.github.io/panel/mixer.js:204
+#: extension/ubikit@furkan.github.io/panel/priority.js:94
 msgid "No microphones found"
 msgstr ""
 
@@ -1235,20 +1235,20 @@ msgstr ""
 #: crates/ubikit-settings/src/device_list.rs:90
 #: crates/ubikit-settings/src/mixer.rs:654
 #: extension/ubikit@furkan.github.io/panel/priority.js:41
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:544
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:601
 msgid "Move Up"
 msgstr ""
 
 #: crates/ubikit-settings/src/device_list.rs:91
 #: crates/ubikit-settings/src/mixer.rs:655
 #: extension/ubikit@furkan.github.io/panel/priority.js:43
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:547
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:604
 msgid "Move Down"
 msgstr ""
 
 #: crates/ubikit-settings/src/live.rs:158
-#: extension/ubikit@furkan.github.io/panel/mixer.js:128
-#: extension/ubikit@furkan.github.io/panel/mixer.js:213
+#: extension/ubikit@furkan.github.io/panel/mixer.js:134
+#: extension/ubikit@furkan.github.io/panel/mixer.js:222
 msgid "Reconnecting to the sound server…"
 msgstr ""
 
@@ -1257,8 +1257,8 @@ msgid "Turns your microphone off in every app with one click or a shortcut."
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:41
-#: extension/ubikit@furkan.github.io/panel/indicator.js:254
-#: extension/ubikit@furkan.github.io/shortcuts.js:21
+#: extension/ubikit@furkan.github.io/panel/indicator.js:268
+#: extension/ubikit@furkan.github.io/shortcuts.js:20
 msgid "Microphone muted"
 msgstr ""
 
@@ -1282,13 +1282,13 @@ msgid "Shortcut"
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:102
-#: extension/ubikit@furkan.github.io/panel/indicator.js:240
+#: extension/ubikit@furkan.github.io/panel/indicator.js:254
 msgid "Unmute Microphone"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:31
-#: extension/ubikit@furkan.github.io/panel/mixer.js:347
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:282
+#: extension/ubikit@furkan.github.io/panel/mixer.js:356
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:296
 msgid "{}%"
 msgstr ""
 
@@ -1299,66 +1299,66 @@ msgstr ""
 #: crates/ubikit-settings/src/mixer.rs:258
 #: crates/ubikit-settings/src/mixer.rs:261
 #: crates/ubikit-settings/src/mixer.rs:561
-#: extension/ubikit@furkan.github.io/panel/mixer.js:178
+#: extension/ubikit@furkan.github.io/panel/mixer.js:187
 msgid "Output"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:350
 #: crates/ubikit-settings/src/mixer.rs:353
-#: extension/ubikit@furkan.github.io/panel/mixer.js:194
+#: extension/ubikit@furkan.github.io/panel/mixer.js:203
 msgid "Microphone"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:404
 #: crates/ubikit-settings/src/mixer.rs:498
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:169
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:183
 msgid "Default"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:435
-#: extension/ubikit@furkan.github.io/panel/mixer.js:200
+#: extension/ubikit@furkan.github.io/panel/mixer.js:209
 msgid "Using default until this microphone returns."
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:591
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:519
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:575
 msgid "Reset to 100%"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:603
 #: crates/ubikit-settings/src/mixer.rs:747
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:522
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:595
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:579
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:657
 msgid "Mute"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:648
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:542
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:599
 msgid "Unpin"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:650
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:542
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:599
 msgid "Pin to Top"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:656
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:550
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:607
 msgid "Hide from the List"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:688
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:504
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:558
 msgid "More actions"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:745
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:595
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:657
 msgid "Unmute"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:755
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:529
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:586
 msgid "Using default until this device returns."
 msgstr ""
 
@@ -1367,17 +1367,17 @@ msgid "Apps"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:797
-#: extension/ubikit@furkan.github.io/panel/mixer.js:215
+#: extension/ubikit@furkan.github.io/panel/mixer.js:224
 msgid "Apps that use audio show up here"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:831
-#: extension/ubikit@furkan.github.io/panel/mixer.js:279
+#: extension/ubikit@furkan.github.io/panel/mixer.js:288
 msgid "Apps in the list"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:878
-#: extension/ubikit@furkan.github.io/panel/mixer.js:351
+#: extension/ubikit@furkan.github.io/panel/mixer.js:360
 msgid "All"
 msgstr ""
 
@@ -1386,48 +1386,48 @@ msgid "Hidden: {}"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:891
-#: extension/ubikit@furkan.github.io/panel/mixer.js:243
+#: extension/ubikit@furkan.github.io/panel/mixer.js:252
 msgid "Options"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:894
-#: extension/ubikit@furkan.github.io/panel/mixer.js:253
+#: extension/ubikit@furkan.github.io/panel/mixer.js:262
 msgid "Hide inactive apps"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:902
-#: extension/ubikit@furkan.github.io/panel/mixer.js:258
+#: extension/ubikit@furkan.github.io/panel/mixer.js:267
 msgid "Lower volume when headphones disconnect"
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:904
-#: extension/ubikit@furkan.github.io/panel/mixer.js:262
+#: extension/ubikit@furkan.github.io/panel/mixer.js:271
 msgid "Sets the output volume when wired or Bluetooth headphones disconnect."
 msgstr ""
 
 #: crates/ubikit-settings/src/mixer.rs:912
-#: extension/ubikit@furkan.github.io/panel/mixer.js:294
+#: extension/ubikit@furkan.github.io/panel/mixer.js:303
 msgid "Volume after disconnect"
 msgstr ""
 
 #: crates/ubikit-settings/src/output_switcher.rs:34
-#: extension/ubikit@furkan.github.io/panel/switcher.js:23
+#: extension/ubikit@furkan.github.io/panel/switcher.js:28
 msgid "Switch outputs with shortcut"
 msgstr ""
 
 #: crates/ubikit-settings/src/output_switcher.rs:67
-#: extension/ubikit@furkan.github.io/panel/switcher.js:40
+#: extension/ubikit@furkan.github.io/panel/switcher.js:45
 msgid "Outputs in cycle"
 msgstr ""
 
 #: crates/ubikit-settings/src/output_switcher.rs:69
-#: extension/ubikit@furkan.github.io/panel/switcher.js:26
+#: extension/ubikit@furkan.github.io/panel/switcher.js:31
 msgid "Choose outputs; the shortcut moves to the next available one."
 msgstr ""
 
 #: crates/ubikit-settings/src/output_switcher.rs:166
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:188
-#: extension/ubikit@furkan.github.io/panel/switcher.js:43
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:202
+#: extension/ubikit@furkan.github.io/panel/switcher.js:48
 #, c-format, javascript-format
 msgid "%s (current)"
 msgstr ""
@@ -1492,83 +1492,88 @@ msgstr ""
 msgid "Until turned off"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:65
+#: extension/ubikit@furkan.github.io/panel/indicator.js:66
 msgid "Ubikit Settings"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:89
+#: extension/ubikit@furkan.github.io/panel/indicator.js:91
 #: data/io.github.furkan.Ubikit.desktop.in:4
 msgid "Ubikit"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:127
+#: extension/ubikit@furkan.github.io/panel/indicator.js:128
 msgid "Loading…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:131
+#: extension/ubikit@furkan.github.io/panel/indicator.js:132
 msgid "Ubikit service is not running"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:132
+#: extension/ubikit@furkan.github.io/panel/indicator.js:133
 msgid "Restart service"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:136
+#: extension/ubikit@furkan.github.io/panel/indicator.js:137
 msgid "Version mismatch: update Ubikit"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:163
+#: extension/ubikit@furkan.github.io/panel/indicator.js:151
 msgid "Install features from the Features hub…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:203
-#: extension/ubikit@furkan.github.io/panel/indicator.js:236
-#: extension/ubikit@furkan.github.io/panel/mixer.js:149
-#: extension/ubikit@furkan.github.io/panel/priority.js:68
-#: extension/ubikit@furkan.github.io/panel/switcher.js:19
+#: extension/ubikit@furkan.github.io/panel/indicator.js:217
+#: extension/ubikit@furkan.github.io/panel/indicator.js:250
+#: extension/ubikit@furkan.github.io/panel/mixer.js:158
+#: extension/ubikit@furkan.github.io/panel/priority.js:73
+#: extension/ubikit@furkan.github.io/panel/switcher.js:24
 msgid "Try again"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:210
+#: extension/ubikit@furkan.github.io/panel/indicator.js:224
 #, javascript-format
 msgid "until %s"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:272
-#: extension/ubikit@furkan.github.io/panel/priority.js:75
+#: extension/ubikit@furkan.github.io/panel/mixer.js:281
+#: extension/ubikit@furkan.github.io/panel/priority.js:80
 msgid "Audio priority"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:307
+#: extension/ubikit@furkan.github.io/panel/mixer.js:316
 msgid "Decrease"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:311
+#: extension/ubikit@furkan.github.io/panel/mixer.js:320
 msgid "Increase"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:351
+#: extension/ubikit@furkan.github.io/panel/mixer.js:360
 #, javascript-format
 msgid "Hidden: %d"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:303
+#: extension/ubikit@furkan.github.io/panel/priority.js:31
+#, javascript-format
+msgid "%d. %s"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:317
 msgid "Invalid percent"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/switcher.js:30
+#: extension/ubikit@furkan.github.io/panel/switcher.js:35
 msgid "Settings…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/shortcuts.js:24
+#: extension/ubikit@furkan.github.io/shortcuts.js:23
 msgid "Microphone on"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/shortcuts.js:27
+#: extension/ubikit@furkan.github.io/shortcuts.js:26
 msgid "Some microphones could not be muted"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/shortcuts.js:30
+#: extension/ubikit@furkan.github.io/shortcuts.js:29
 msgid "Some microphones are still muted"
 msgstr ""
 

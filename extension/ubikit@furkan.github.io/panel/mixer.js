@@ -74,6 +74,11 @@ export class MixerView {
             const state = states.get(id);
             return state?.status === 'running' || state?.status === 'error' ? state : false;
         };
+        // Without a working Mixer the switcher and priority get their own layout.
+        if (sections.mixer && model?.kind !== 'ok') {
+            sections.switcher &&= 'standalone';
+            sections.priority &&= 'standalone';
+        }
         const ctx = {
             sections, model, reconnecting, mixerOff, names,
             switcher: stateOf(sections.switcher, 'sound_output_switcher'),
@@ -119,6 +124,7 @@ export class MixerView {
         this._clear();
         const {sections, model} = ctx;
 
+        const mixerShown = sections.mixer && !ctx.mixerOff && model.kind === 'ok';
         if (sections.mixer) {
             if (ctx.mixerOff)
                 this._addSettingsRow(this._section, 'mixer', ctx);
@@ -128,7 +134,10 @@ export class MixerView {
                 this._section.addMenuItem(noteRow(_('Reconnecting to the sound server…')));
             else
                 this._buildMixer(ctx);
-        } else {
+        }
+        if (!mixerShown) {
+            if (sections.mixer && (sections.switcher || sections.priority))
+                this._section.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             if (sections.switcher === 'standalone')
                 this._buildSwitcher(this._section, ctx);
             if (sections.priority === 'standalone') {
@@ -356,16 +365,29 @@ export class MixerView {
             const json = JSON.stringify(ctx.switcher);
             if (json !== this._switcherJson) {
                 this._switcherJson = json;
-                buildSwitcherSection(ui.switcher, ctx.switcher, this._client);
+                buildSwitcherSection(ui.switcher, ctx.switcher, this._client, {onFailed: () => this._redraw('switcher')});
             }
         }
         if (ui.priority && ctx.priority) {
             const json = JSON.stringify(ctx.priority);
             if (json !== this._priorityJson) {
                 this._priorityJson = json;
-                buildPrioritySection(ui.priority, ctx.priority, this._client, {showTitle: ui.priorityTitle === true});
+                buildPrioritySection(ui.priority, ctx.priority, this._client, {
+                    showTitle: ui.priorityTitle === true,
+                    onFailed: () => this._redraw('priority'),
+                });
             }
         }
+    }
+
+    // Forgets what a section last drew, so the next update redraws it from the state.
+    _redraw(which) {
+        if (which === 'switcher')
+            this._switcherJson = null;
+        else
+            this._priorityJson = null;
+        if (this._args)
+            this.update(...this._args);
     }
 
     _setWarning(row, text) {

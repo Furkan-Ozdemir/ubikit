@@ -6,7 +6,7 @@ import St from 'gi://St';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import {noteRow, StayItem, StaySwitchItem, warningRow} from './sound-widgets.js';
+import {noteRow, StayItem, StaySwitchItem, verticalBox, warningRow} from './sound-widgets.js';
 
 const FEATURE = 'audio_priority';
 
@@ -22,13 +22,13 @@ function arrow(iconName, accessibleName, enabled, callback) {
     return button;
 }
 
-function deviceRow(kind, device, isFirst, isLast, client) {
+function deviceRow(kind, device, isFirst, isLast, call) {
     const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
     if (device.current)
         item.add_style_class_name('ubikit-current');
 
-    const text = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
-    text.add_child(new St.Label({text: `${device.rank}. ${device.name}`,
+    const text = new verticalBox({x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+    text.add_child(new St.Label({text: _('%d. %s').replace('%d', () => String(device.rank)).replace('%s', () => device.name),
         style_class: device.available ? '' : 'ubikit-secondary'}));
     if (!device.available)
         text.add_child(new St.Label({text: _('Unavailable'), style_class: 'ubikit-warning-text'}));
@@ -39,20 +39,20 @@ function deviceRow(kind, device, isFirst, isLast, client) {
             y_align: Clutter.ActorAlign.CENTER}));
     }
     item.add_child(arrow('go-up-symbolic', _('Move Up'), !isFirst, () =>
-        client.invoke(FEATURE, 'move', {kind, id: device.id, index: device.rank - 2})));
+        call('move', {kind, id: device.id, index: device.rank - 2})));
     item.add_child(arrow('go-down-symbolic', _('Move Down'), !isLast, () =>
-        client.invoke(FEATURE, 'move', {kind, id: device.id, index: device.rank})));
+        call('move', {kind, id: device.id, index: device.rank})));
     return item;
 }
 
-function addList(section, kind, list, labels, client) {
+function addList(section, kind, list, labels, call) {
     section.addMenuItem(noteRow(labels.title));
     const toggle = new StaySwitchItem(labels.toggle, list?.enabled === true);
-    toggle.connect('toggled', (_item, enabled) => client.invoke(FEATURE, 'set_enabled', {kind, enabled}));
+    toggle.connect('toggled', (_item, enabled) => call('set_enabled', {kind, enabled}));
     section.addMenuItem(toggle);
     const devices = list?.devices ?? [];
     devices.forEach((device, i) =>
-        section.addMenuItem(deviceRow(kind, device, i === 0, i === devices.length - 1, client)));
+        section.addMenuItem(deviceRow(kind, device, i === 0, i === devices.length - 1, call)));
     if (devices.length === 0)
         section.addMenuItem(new PopupMenu.PopupMenuItem(labels.empty, {reactive: false}));
 }
@@ -61,11 +61,16 @@ function addList(section, kind, list, labels, client) {
  * Fills `section` from scratch. `showTitle` is false when a collapsible
  * header already carries the title.
  */
-export function buildPrioritySection(section, state, client, {showTitle = true} = {}) {
+export function buildPrioritySection(section, state, client, {showTitle = true, onFailed = () => {}} = {}) {
     section.removeAll();
+    // A refused call leaves the state unchanged, so nothing would redraw the toggle.
+    const call = async (action, args) => {
+        if (await client.invoke(FEATURE, action, args) === null)
+            onFailed();
+    };
     if (state.status === 'error') {
         section.addMenuItem(warningRow(state.message ?? ''));
-        section.addMenuItem(new StayItem(_('Try again'), () => client.invoke(FEATURE, 'retry')));
+        section.addMenuItem(new StayItem(_('Try again'), () => call('retry')));
         return;
     }
 
@@ -81,11 +86,11 @@ export function buildPrioritySection(section, state, client, {showTitle = true} 
         title: _('Output priority'),
         toggle: _('Switch to the highest-priority output automatically'),
         empty: _('No outputs found'),
-    }, client);
+    }, call);
     section.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
     addList(section, 'input', state.input, {
         title: _('Microphone priority'),
         toggle: _('Switch to the highest-priority microphone automatically'),
         empty: _('No microphones found'),
-    }, client);
+    }, call);
 }

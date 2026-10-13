@@ -102,3 +102,22 @@ export function showOnAllMonitors(manager, icon, label) {
     else
         manager.show(-1, icon, label);
 }
+
+// Features whose state the Mixer tab shows, whatever their own `panel_tab` says.
+const MIXER_TAB_FEATURES = ['mixer', 'sound_output_switcher', 'audio_priority'];
+
+/**
+ * Does a state signal of feature `id` change what the open menu shows? Only
+ * the rows of the active tab (and, on the Mixer tab, its embedded sections)
+ * come from live states; tab counts follow the catalog, not the state.
+ */
+export function stateChangeNeedsRender(catalog, activeTab, id) {
+    if (!catalog)
+        return true;
+    const feature = catalog.features.find(f => f.id === id);
+    if (!feature)
+        return true;
+    if (feature.panel_tab === activeTab)
+        return true;
+    return activeTab === 'mixer' && MIXER_TAB_FEATURES.includes(id);
+}

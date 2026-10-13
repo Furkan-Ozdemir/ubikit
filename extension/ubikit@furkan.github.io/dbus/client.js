@@ -44,6 +44,7 @@ export class UbikitClient {
         this._creating = false;
         this._warnedCreate = false;
         this._lastError = null;
+        this._lastFailedRefresh = 0;
         this._signalIds = [];
         this._ownerId = 0;
         this._cancellable = new Gio.Cancellable();
@@ -150,6 +151,15 @@ export class UbikitClient {
         this._callbacks.onError(message);
     }
 
+    // A burst of failing calls (a slider drag) asks for one refresh a second.
+    _refreshAfterFailure() {
+        const now = GLib.get_monotonic_time() / 1000;
+        if (now - this._lastFailedRefresh < 1000)
+            return;
+        this._lastFailedRefresh = now;
+        this.refresh();
+    }
+
     /** Parsed result, or null after reporting the error. */
     async invoke(feature, action, args = {}) {
         if (!this._proxy || this._versionMismatch())
@@ -161,9 +171,11 @@ export class UbikitClient {
             if (this._destroyed)
                 return null;
             this._report(messageOf(e));
-            this.refresh();
+            this._refreshAfterFailure();
             return null;
         }
+        if (this._destroyed)
+            return null;
         try {
             return JSON.parse(json);
         } catch (e) {
