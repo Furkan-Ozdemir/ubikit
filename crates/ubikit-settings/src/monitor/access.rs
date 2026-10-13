@@ -72,7 +72,7 @@ fn unavailable_note(key: &str, reason: Option<&str>) -> String {
             "Network use per app needs counting rules or an eBPF program in the kernel; Ubikit's read-only helper does not do that.",
         ),
         ("energy_impact", _) => gettext(
-            "Linux does not measure energy per app; the list adds up each app's CPU and GPU share (the same approach as Vorssaint).",
+            "Linux does not measure energy per app; the list adds up each app's CPU and GPU share.",
         ),
         (_, Some("missing_tool")) => gettext(
             "This reading needs the smartmontools package (sudo apt install smartmontools).",

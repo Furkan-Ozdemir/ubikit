@@ -3,8 +3,8 @@
 One GNOME top bar menu for the utilities you choose, for Ubuntu 24.04 (GNOME 46, Wayland).
 Install only what you use. No account, no telemetry, nothing leaves your computer.
 
-Ubikit is an independent Linux port inspired by [Vorssaint](https://github.com/vorssaint/vorssaint-utils).
-It is not affiliated with or endorsed by the Vorssaint project and uses none of its names, logos or icons.
+Ubikit is an independent Linux port inspired by a macOS app.
+It is not affiliated with or endorsed by that app's authors and uses none of its names, logos or icons.
 
 ## Status
 
