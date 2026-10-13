@@ -2,14 +2,37 @@
 //! The contract every daemon-side feature implements. Everything runs on the
 //! daemon's main thread, so futures need not be `Send`.
 
+use std::cell::RefCell;
+
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 
-use crate::settings::SettingsBackend;
+use crate::settings::{SettingValue, SettingsBackend};
 
-/// What a feature may read while it runs.
+/// A setting write a feature asked for; applied after its call returns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingWrite {
+    pub schema: String,
+    pub key: String,
+    pub value: SettingValue,
+}
+
+/// What a feature may read, and the writes it stages, during one call.
 pub struct FeatureCtx<'a> {
     pub settings: &'a dyn SettingsBackend,
+    pub writes: &'a RefCell<Vec<SettingWrite>>,
+}
+
+impl FeatureCtx<'_> {
+    /// Stages a write. Reads in the same call still see the old value; the
+    /// runtime applies staged writes in order once the call returns.
+    pub fn set(&self, schema: &str, key: &str, value: SettingValue) {
+        self.writes.borrow_mut().push(SettingWrite {
+            schema: schema.to_string(),
+            key: key.to_string(),
+            value,
+        });
+    }
 }
 
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -31,6 +54,11 @@ pub trait Feature {
     /// Called when it is uninstalled, disabled or the daemon stops. Must release
     /// every system resource.
     async fn stop(&mut self);
+    /// Called when the daemon itself stops. Defaults to `stop()`; features
+    /// that should leave some effects in place across restarts override it.
+    async fn shutdown(&mut self) {
+        self.stop().await;
+    }
     async fn invoke(
         &mut self,
         ctx: &FeatureCtx<'_>,

@@ -4,6 +4,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {shouldReport} from '../panel/model.js';
+
 const BUS_NAME = 'io.github.furkan.Ubikit1';
 const OBJECT_PATH = '/io/github/furkan/Ubikit';
 export const API_VERSION = 1;
@@ -17,6 +19,7 @@ const IFACE = `<node>
       <arg type="s" direction="in"/>
       <arg type="s" direction="out"/>
     </method>
+    <method name="GetState"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
     <method name="OpenSettings"><arg type="s" direction="in"/></method>
     <signal name="FeatureStateChanged"><arg type="s"/><arg type="s"/></signal>
     <signal name="CatalogChanged"/>
@@ -40,6 +43,8 @@ export class UbikitClient {
         this._proxy = null;
         this._creating = false;
         this._warnedCreate = false;
+        this._lastError = null;
+        this._lastFailedRefresh = 0;
         this._signalIds = [];
         this._ownerId = 0;
         this._cancellable = new Gio.Cancellable();
@@ -97,7 +102,7 @@ export class UbikitClient {
 
     _setHealth(serviceDown, versionMismatch) {
         if (!this._destroyed)
-            this._callbacks.onHealth({serviceDown, versionMismatch});
+            this._callbacks.onHealth({loading: false, serviceDown, versionMismatch});
     }
 
     _versionMismatch() {
@@ -138,16 +143,56 @@ export class UbikitClient {
         }
     }
 
+    _report(message) {
+        const now = GLib.get_monotonic_time() / 1000;
+        if (!shouldReport(this._lastError, message, now))
+            return;
+        this._lastError = {text: message, time: now};
+        this._callbacks.onError(message);
+    }
+
+    // A burst of failing calls (a slider drag) asks for one refresh a second.
+    _refreshAfterFailure() {
+        const now = GLib.get_monotonic_time() / 1000;
+        if (now - this._lastFailedRefresh < 1000)
+            return;
+        this._lastFailedRefresh = now;
+        this.refresh();
+    }
+
+    /** Parsed result, or null after reporting the error. */
     async invoke(feature, action, args = {}) {
         if (!this._proxy || this._versionMismatch())
-            return;
+            return null;
+        let json;
         try {
-            await this._proxy.InvokeAsync(feature, action, JSON.stringify(args));
+            [json] = await this._proxy.InvokeAsync(feature, action, JSON.stringify(args));
         } catch (e) {
             if (this._destroyed)
-                return;
-            this._callbacks.onError(messageOf(e));
-            this.refresh();
+                return null;
+            this._report(messageOf(e));
+            this._refreshAfterFailure();
+            return null;
+        }
+        if (this._destroyed)
+            return null;
+        try {
+            return JSON.parse(json);
+        } catch (e) {
+            console.warn(`Ubikit: bad reply from ${feature}.${action}: ${e.message}`);
+            return null;
+        }
+    }
+
+    async getState(feature) {
+        if (!this._proxy || this._versionMismatch())
+            return null;
+        try {
+            const [json] = await this._proxy.GetStateAsync(feature);
+            return JSON.parse(json);
+        } catch (e) {
+            console.warn(`Ubikit: ${e.message}`);
+            return null;
         }
     }
 
@@ -156,7 +201,7 @@ export class UbikitClient {
             return;
         this._proxy.OpenSettingsAsync(page).catch(e => {
             if (!this._destroyed)
-                this._callbacks.onError(messageOf(e));
+                this._report(messageOf(e));
         });
     }
 

@@ -35,14 +35,24 @@ pub fn settings_args(page: &str) -> io::Result<Vec<String>> {
     Ok(vec![format!("--page={page}")])
 }
 
+/// XDG app scope name for one launch. A fresh random part per launch keeps
+/// two windows started by the same service from colliding; no `-` inside it,
+/// so XDG parsing stays unambiguous. No slice: `systemd-run --user --scope`
+/// uses `app.slice`, like GNOME's own app scopes.
+pub fn scope_unit(random: u32) -> String {
+    format!("app-io.github.furkan.Ubikit-{random:08x}.scope")
+}
+
 /// Program and arguments that run `binary args...` in its own transient
 /// systemd scope, so restarting or killing ubikitd.service (which kills its
 /// whole control group) leaves the settings windows alone.
-fn scoped_command(binary: &Path, args: &[String]) -> (String, Vec<String>) {
-    let mut scoped: Vec<String> = ["--user", "--scope", "--collect", "--quiet", "--"]
+fn scoped_command(binary: &Path, args: &[String], unit: &str) -> (String, Vec<String>) {
+    let mut scoped: Vec<String> = ["--user", "--scope", "--collect", "--quiet"]
         .iter()
         .map(|s| s.to_string())
         .collect();
+    scoped.push(format!("--unit={unit}"));
+    scoped.push("--".to_string());
     scoped.push(binary.to_string_lossy().into_owned());
     scoped.extend(args.iter().cloned());
     ("systemd-run".to_string(), scoped)
@@ -50,7 +60,8 @@ fn scoped_command(binary: &Path, args: &[String]) -> (String, Vec<String>) {
 
 fn spawn(args: &[String]) -> io::Result<()> {
     let binary = settings_binary();
-    let (program, scoped_args) = scoped_command(&binary, args);
+    let unit = scope_unit(glib::random_int());
+    let (program, scoped_args) = scoped_command(&binary, args, &unit);
     let mut child = match Command::new(&program).args(&scoped_args).spawn() {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -59,9 +70,13 @@ fn spawn(args: &[String]) -> io::Result<()> {
         }
         Err(e) => return Err(e),
     };
-    // Reap the child so it never lingers as a zombie.
-    std::thread::spawn(move || {
-        let _ = child.wait();
+    // Reap the child so it never lingers as a zombie, and say why it failed.
+    std::thread::spawn(move || match child.wait() {
+        Ok(status) if !status.success() => {
+            tracing::warn!("ubikit-settings exited with {status}")
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!("cannot wait for ubikit-settings: {e}"),
     });
     Ok(())
 }
@@ -99,10 +114,20 @@ mod tests {
     }
 
     #[test]
+    fn scope_names_follow_the_xdg_app_format() {
+        assert_eq!(
+            scope_unit(0xdead_beef),
+            "app-io.github.furkan.Ubikit-deadbeef.scope"
+        );
+        assert_eq!(scope_unit(1), "app-io.github.furkan.Ubikit-00000001.scope");
+    }
+
+    #[test]
     fn settings_run_in_their_own_scope() {
         let (program, args) = scoped_command(
             Path::new("/usr/bin/ubikit-settings"),
             &["--page=general".to_string()],
+            "app-io.github.furkan.Ubikit-0000002a.scope",
         );
         assert_eq!(program, "systemd-run");
         assert_eq!(
@@ -112,12 +137,13 @@ mod tests {
                 "--scope",
                 "--collect",
                 "--quiet",
+                "--unit=app-io.github.furkan.Ubikit-0000002a.scope",
                 "--",
                 "/usr/bin/ubikit-settings",
                 "--page=general"
             ]
         );
-        let (_, args) = scoped_command(Path::new("ubikit-settings"), &[]);
+        let (_, args) = scoped_command(Path::new("ubikit-settings"), &[], "u.scope");
         assert_eq!(args.last().map(String::as_str), Some("ubikit-settings"));
     }
 

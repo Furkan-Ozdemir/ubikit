@@ -219,9 +219,9 @@ impl Wizard {
                 }
             });
             let row = adw::ActionRow::builder()
+                .use_markup(false)
                 .title(title)
                 .subtitle(subtitle)
-                .use_markup(false)
                 .activatable_widget(&check)
                 .build();
             row.add_prefix(&check);

@@ -20,3 +20,28 @@ pub fn init() {
     let _ = bind_textdomain_codeset(DOMAIN, "UTF-8");
     let _ = textdomain(DOMAIN);
 }
+
+/// Replaces each `{}` in a translated template with the next argument. One
+/// pass over the template, so an argument that contains `{}` is left alone.
+pub fn fill(template: &str, args: &[&str]) -> String {
+    let mut args = args.iter();
+    let mut out = String::new();
+    for (i, part) in template.split("{}").enumerate() {
+        if i > 0 {
+            out.push_str(args.next().copied().unwrap_or("{}"));
+        }
+        out.push_str(part);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_replaces_placeholders_in_one_pass() {
+        assert_eq!(fill("a {} b {}", &["{}", "x"]), "a {} b x");
+        assert_eq!(fill("a {}", &[]), "a {}");
+    }
+}

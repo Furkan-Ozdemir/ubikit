@@ -40,6 +40,8 @@ rm -f "$DATADIR/dbus-1/services/io.github.furkan.Ubikit1.service" \
       "$UNITDIR/ubikitd.service"
 systemctl --user daemon-reload
 systemctl --user stop ubikitd.service 2>/dev/null || true
+# A settings window runs in its own scope and outlives the service.
+pkill -x ubikit-settings 2>/dev/null || true
 
 rm -f "$BINDIR/ubikitd" "$BINDIR/ubikit-settings"
 rm -rf "$DATADIR/gnome-shell/extensions/$UUID"
@@ -52,6 +54,7 @@ rm -f "$DATADIR"/locale/*/LC_MESSAGES/ubikit.mo
 
 if (( PURGE )); then
     rm -rf "$DATADIR/ubikit"
+    rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/ubikit"
     if command -v dconf >/dev/null 2>&1; then
         dconf reset -f /io/github/furkan/Ubikit/ || true
     else

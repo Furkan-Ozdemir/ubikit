@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! ubikit-settings: the Features hub, feature settings and the first-run wizard.
 
+mod audio_priority;
 mod client;
+mod device_list;
 mod general;
 mod hub;
 mod i18n;
 mod keep_awake;
 mod labels;
+mod live;
+mod mic_mute;
+mod mixer;
+mod output_switcher;
+mod preset_offer;
 mod request;
 mod schemas;
+mod shortcut_row;
 mod window;
 mod wizard;
 
@@ -24,6 +32,7 @@ fn main() -> glib::ExitCode {
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
+    app.connect_startup(|_| load_css());
     app.connect_command_line(|app, cmdline| {
         let args: Vec<String> = cmdline
             .arguments()
@@ -38,4 +47,20 @@ fn main() -> glib::ExitCode {
         glib::ExitCode::SUCCESS
     });
     app.run()
+}
+
+/// Styles shared by the sound pages: amber for volumes above 100%.
+fn load_css() {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(
+        ".ubikit-boost { color: #e5a50a; } scale.ubikit-boost trough highlight { background: #e5a50a; }",
+    );
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
 }

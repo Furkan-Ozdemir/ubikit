@@ -8,15 +8,31 @@ It is not affiliated with or endorsed by the Vorssaint project and uses none of 
 
 ## Status
 
-**Phase 0 (foundation).** The Features hub lists every planned feature; Keep Awake works today.
-The roadmap lives in `docs/superpowers/specs/2026-10-12-ubikit-asama0-design.md`.
+**Phase 1 (Sound).** The Features hub lists every planned feature. Volume Mixer, Output Switcher,
+Audio Device Priority and Mute Microphone work today, next to Keep Awake.
+The roadmap lives in `docs/superpowers/specs/2026-10-12-ubikit-asama0-design.md`; the sound design is in
+`docs/superpowers/specs/2026-10-13-ubikit-asama1-ses-design.md`.
+
+The Dynamic Island features were moved to the last phase (Phase 10) by decision, so the phases in between
+ship without them.
+
+### Known differences from the macOS app
+
+- Volume boost above 100% has no limiter, so loud passages can clip.
+- An app appears in the mixer only while it has an open playback stream. Apps that close their stream when
+  idle (some browsers) are not listed until they play; their saved settings and order are kept.
+- Switching a jack (port) on the same sound card lowers the volume when headphones are unplugged, but does
+  not restore the speaker level when they are plugged back in.
 
 ## Build
 
 ```bash
-sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libclang-dev gettext
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libclang-dev gettext libpulse-dev
 make build
 ```
+
+At runtime the sound features need PipeWire with pipewire-pulse and WirePlumber (Ubuntu's default)
+and `pw-metadata` from `pipewire-bin`.
 
 Running `make check` (development only) also needs Node.js >= 20.19 for ESLint. Ubuntu 24.04's
 `nodejs` package is version 18, so install a newer one with [nvm](https://github.com/nvm-sh/nvm)
@@ -61,7 +77,11 @@ Logs: `journalctl --user -u ubikitd`.
 ```bash
 make check         # fmt, clippy, unit + D-Bus integration tests, eslint, gjs tests, translations
 make nested-shell  # try the extension in a nested GNOME Shell
+make smoke-audio   # optional: checks the audio backend against this session's PipeWire
 ```
+
+`make smoke-audio` is opt-in and not part of `make check`. It creates and removes its own null sinks,
+briefly changes the default output, and may leave in-memory WirePlumber entries until the session ends.
 
 ## License
 

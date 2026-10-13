@@ -15,9 +15,13 @@ pub static PRESETS: &[Preset] = &[
     Preset {
         id: "essential",
         name: n_("Essential"),
-        description: n_("Volume mixer, Keep Awake and the system monitor."),
+        description: n_(
+            "Volume mixer, output switcher, microphone mute, Keep Awake and the system monitor.",
+        ),
         features: &[
             "mixer",
+            "sound_output_switcher",
+            "mic_mute",
             "keep_awake",
             "monitor_cpu",
             "monitor_gpu",
@@ -67,7 +71,7 @@ mod tests {
 
     #[test]
     fn find_by_id() {
-        assert_eq!(find("essential").unwrap().features.len(), 8);
+        assert_eq!(find("essential").unwrap().features.len(), 10);
         assert!(find("nope").is_none());
     }
 }

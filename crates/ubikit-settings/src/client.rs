@@ -18,8 +18,12 @@ pub trait Ubikit {
     fn apply_preset(&self, preset: &str) -> zbus::Result<()>;
     fn export_settings(&self) -> zbus::Result<String>;
     fn import_settings(&self, json: &str) -> zbus::Result<String>;
+    fn invoke(&self, feature: &str, action: &str, args_json: &str) -> zbus::Result<String>;
+    fn get_state(&self, feature: &str) -> zbus::Result<String>;
     #[zbus(signal)]
     fn catalog_changed(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn feature_state_changed(&self, feature: String, state: String) -> zbus::Result<()>;
     #[zbus(property)]
     fn api_version(&self) -> zbus::Result<u32>;
 }
@@ -114,7 +118,10 @@ impl FeatureInfo {
 
 /// Features with a page in this app.
 pub fn has_page(id: &str) -> bool {
-    matches!(id, "keep_awake")
+    matches!(
+        id,
+        "keep_awake" | "mixer" | "sound_output_switcher" | "audio_priority" | "mic_mute"
+    )
 }
 
 /// Connects to ubikitd (D-Bus activating it) and checks the API version.
@@ -195,7 +202,15 @@ mod tests {
         let c = edit("keep_awake", |f| f["installed"] = json!(true));
         assert_eq!(c.pages().count(), 0);
         assert!(has_page("keep_awake"));
-        assert!(!has_page("mixer"));
+        for id in [
+            "mixer",
+            "sound_output_switcher",
+            "audio_priority",
+            "mic_mute",
+        ] {
+            assert!(has_page(id), "{id}");
+        }
+        assert!(!has_page("music_block"));
     }
 
     #[test]

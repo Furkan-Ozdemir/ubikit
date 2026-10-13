@@ -2,6 +2,7 @@
 //! The main window: a sidebar of pages and the selected page.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -9,7 +10,7 @@ use futures_util::StreamExt;
 use gettextrs::gettext;
 
 use crate::client::{self, Catalog, UbikitProxy};
-use crate::{general, hub, keep_awake};
+use crate::{audio_priority, general, hub, keep_awake, mic_mute, mixer, output_switcher};
 
 thread_local! {
     static WINDOW: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) };
@@ -31,6 +32,9 @@ pub struct Ui {
     content: adw::NavigationPage,
     body: adw::ToolbarView,
     hub: RefCell<Option<hub::Hub>>,
+    /// Sound pages by feature id: one catalog change must not rebuild the
+    /// page the user is working on (focus, scroll, a drag in progress).
+    pages: RefCell<HashMap<String, gtk::Widget>>,
     state: RefCell<State>,
 }
 
@@ -115,6 +119,7 @@ impl Ui {
             content,
             body,
             hub: RefCell::new(None),
+            pages: RefCell::new(HashMap::new()),
             state: RefCell::new(State::default()),
         });
         let weak = Rc::downgrade(&ui);
@@ -146,6 +151,8 @@ impl Ui {
                 }
             };
             if let Some(ui) = weak.upgrade() {
+                // The pages hold the old proxy, if there was one.
+                ui.pages.borrow_mut().clear();
                 ui.state.borrow_mut().proxy = Some(proxy.clone());
                 ui.reload().await;
             }
@@ -214,6 +221,12 @@ impl Ui {
             "hub".to_string()
         };
 
+        // A page leaves the sidebar when its feature is uninstalled or not
+        // implemented; it is built anew if that changes back.
+        self.pages
+            .borrow_mut()
+            .retain(|id, _| entries.iter().any(|(entry, _)| entry == id));
+
         self.sidebar.remove_all();
         for (id, title) in &entries {
             let label = gtk::Label::builder()
@@ -266,6 +279,18 @@ impl Ui {
         match page {
             "general" => general::build(proxy, &self.window, &self.toast).upcast(),
             "keep_awake" => keep_awake::build(),
+            "sound_output_switcher" | "audio_priority" | "mic_mute" | "mixer" => {
+                let mut pages = self.pages.borrow_mut();
+                pages
+                    .entry(page.to_string())
+                    .or_insert_with(|| match page {
+                        "sound_output_switcher" => output_switcher::build(proxy),
+                        "audio_priority" => audio_priority::build(proxy),
+                        "mic_mute" => mic_mute::build(proxy),
+                        _ => mixer::build(proxy),
+                    })
+                    .clone()
+            }
             _ => {
                 let mut slot = self.hub.borrow_mut();
                 let hub = slot.get_or_insert_with(|| {

@@ -33,7 +33,7 @@ Hibrit yapı: GNOME Shell eklentisi + Rust servis + ayrı Rust ayarlar uygulamas
 │  • üst bar ikonu + sekmeli panel                                 │
 │  • Shell tarafı özellikler (pencere, Island, kısayol… Aşama 3+)  │
 └───────────────┬──────────────────────────────────┬───────────────┘
-                │ D-Bus (session)                  │ GSettings (okur)
+                │ D-Bus (session)                  │ GSettings (kısayol, Aşama 1+)
 ┌───────────────▼──────────────┐   ┌───────────────▼───────────────┐
 │ ubikitd (Rust, glib + zbus)  │   │ ubikit-settings (Rust, GTK4/   │
 │  • katalog, runtime          │◄──┤ libadwaita 1.5)                │
@@ -54,6 +54,8 @@ Gerekçeler:
   döngüsü ister; zbus (`async-io`) çalıştırıcıdan bağımsızdır. D-Bus çağrıları zbus'ın iç
   iş parçacığında alınır, kanal üzerinden ana iş parçacığındaki runtime'a iletilir.
 - GNOME Shell eklentileri yalnızca GJS ile yazılabildiği için eklenti JavaScript'tir.
+- Eklenti servisle **yalnızca D-Bus** üzerinden konuşur; ayar okumaz/yazmaz. Tek istisna (Aşama 1+):
+  `Main.wm.addKeybinding`'e kısayol anahtarını içeren `Gio.Settings` nesnesini vermek.
 
 ## 3. Yol haritası
 
@@ -65,10 +67,13 @@ Gerekçeler:
 | **3. Pencereler** | Pencere yerleştirme, ekranlar arası taşıma, konum geri yükleme, uygulama değiştirici, son pencerede çıkma, Ctrl+Q/W koruması, Dock tıklamaları/önizleme | Mutter (eklenti) |
 | **4. Klavye/Fare** | Kısaltmalar, ivme, doğrusal/yumuşak kaydırma, odak-fare, kaydırma yönü, yan tuşlar, tuş atama, debounce, Super tuşu, kısayol yöneticisi | gsettings, evdev/uinput yardımcısı |
 | **5. Pano/Dosyalar** | Pano geçmişi, otomatik temizleme, düz yapıştırma, Raf, Nautilus kısayolları, URL temizleme, paket yükleyici | Shell pano API, Nautilus eklentisi |
-| **6. Günlük araçlar** | Dynamic Island + uzantıları, AI ajan takibi, Komut Çubuğu, hızlı panel, hızlı ayarlar, dairesel menü, not defteri, temizlik modu, duvar kağıdı | MPRIS, Shell UI |
+| **6. Günlük araçlar** | Komut Çubuğu, hızlı panel, hızlı ayarlar, dairesel menü, not defteri, temizlik modu, duvar kağıdı | MPRIS, Shell UI |
 | **7. Yakalama** | Ekran görüntüsü + editör, kayıt, kamera, OCR/QR, renk seçici, medya araçları | Portal/Shell Screenshot, GStreamer, tesseract, zbar, ffmpeg |
 | **8. Uygulama yönetimi** | Güncellemeler, temizleyici, mesajlaşma indirmeleri, kaldırıcı, paket yöneticisi, port yöneticisi, süreç sonlandırma | PackageKit, apt/snap/flatpak, `ss` |
 | **9. Enerji/Ekran** | Ekran başına parlaklık, uykuda Bluetooth; **deneysel** fan kontrolü | logind, ddcutil, BlueZ, hwmon pwm + polkit |
+| **10. Dynamic Island** | Dynamic Island + tüm uzantıları (`island*`), AI ajan takibi (`island_agents`) | MPRIS, Shell UI |
+
+> **Karar (2026-10-13):** Dynamic Island özellikleri en sona bırakıldı; Aşama 6 Dynamic Island'sız ilerler, Island ve AI ajan takibi yeni Aşama 10'dur.
 
 **Ubuntu'da olmayanlar:** Music engelleyici, XDR ekstra parlaklık, sabit Space sırası (GNOME'da
 zaten sabit), Finder F2 (Nautilus'ta yerleşik), yeşil düğmeyle tam ekran (GNOME maximize zaten
@@ -89,7 +94,7 @@ Her girdi şu alanları taşır:
 | `energy` | enum | `idle`, `polling`, `input`, `pointer`, `capture` — açıkken neyi canlı tuttuğu (statik, ölçüm değil) |
 | `permissions` | liste | `input_group`, `uinput`, `i2c`, `polkit`, `portal_screencast`, `camera` |
 | `support` | `full` \| `partial` \| `none` | Ubuntu'daki karşılık düzeyi |
-| `phase` | 0–9 | Uygulanacağı aşama |
+| `phase` | 0–10 | Uygulanacağı aşama |
 | `implemented` | bool | Bu sürümde kurulabilir mi |
 | `panel_tab` | `mixer` \| `system` \| `controls` \| `tools` \| yok | Paneldeki yeri |
 
@@ -106,7 +111,7 @@ Tam katalog:
 | sound | `mixer`→1 · `sound_output_switcher`→1 · `audio_priority`→1 · `mic_mute`→1 · `music_block` (none) |
 | energy_display | `keep_awake`→**0** · `brightness`→9 · `extra_brightness` (none) · `bluetooth_sleep`→9 |
 | tools | `quick_launcher`→6 · `quick_toggles`→6 · `color_picker`→7 · `screen_ocr`→7 · `cleaning_mode`→6 · `media_tools`→7 · `cleaner`→8 · `uninstaller`→8 · `package_manager`→8 · `app_updates`→8 · `screenshot`→7 · `camera_preview`→7 · `radial_menu`→6 · `scratchpad`→6 · `command_bar`→6 · `screen_recorder`→7 · `wallpaper`→6 · `kill_process`→8 · `port_manager`→8 |
-| dynamic_island | `island`→6 (partial: çentik yok, üst-orta simülasyon) · `island_calendar`→6 · `island_notifications`→6 · `island_gestures`→6 · `island_timer`→6 · `island_accessories`→6 · `island_lyrics`→6 · `island_queue`→6 (partial) · `island_live_equalizer`→6 · `island_downloads`→6 · `island_agents`→6 · `island_watch`→6 · `island_mascot`→6 |
+| dynamic_island | `island`→10 (partial: çentik yok, üst-orta simülasyon) · `island_calendar`→10 · `island_notifications`→10 · `island_gestures`→10 · `island_timer`→10 · `island_accessories`→10 · `island_lyrics`→10 · `island_queue`→10 (partial) · `island_live_equalizer`→10 · `island_downloads`→10 · `island_agents`→10 · `island_watch`→10 · `island_mascot`→10 |
 | monitor | `monitor_cpu`→2 · `monitor_gpu`→2 (partial) · `monitor_memory`→2 · `monitor_network`→2 · `monitor_disk`→2 · `monitor_power`→2 · `connected_devices`→2 · `fan_control`→9 (partial, deneysel) |
 
 Belirtilmeyen destek düzeyi `full`'dur. Aşama 0'da yalnızca `keep_awake` için `implemented = true`.
@@ -121,9 +126,9 @@ Belirtilmeyen destek düzeyi `full`'dur. Aşama 0'da yalnızca `keep_awake` içi
 
 Ön ayar uygulamak: listedeki **uygulanmış** özellikleri kurar, listede olmayan kurulu özellikleri
 kaldırır. Henüz uygulanmamış özellikler sessizce atlanır. Kaldırma ayar silmez; yeniden kurulumda
-ayarlar geri gelir. Ön ayarın tam listesi ayrıca `last-preset` anahtarına kaydedilir; yeni bir
+ayarlar geri gelir. Uygulanan ön ayarın **kimliği** ayrıca `last-preset` anahtarına kaydedilir; yeni bir
 aşamada uygulanan özellik bu listede ise kullanıcıya "Ön ayarınıza yeni özellik eklendi, kurulsun
-mu?" önerilir (Aşama 1+).
+mu?" önerilir (Aşama 1+; ayrıntı: Aşama 1 spec'i §2, `preset-offered` anahtarı).
 
 ## 5. Depo yapısı
 
@@ -322,11 +327,11 @@ Eklenti: `this.initTranslations('ubikit')`. Tek `po/` dizini, `xgettext` ile `ub
 
 - **Derleme bağımlılıkları** (kullanıcı kurar):
   `sudo apt install pkg-config libgtk-4-dev libadwaita-1-dev libclang-dev gettext`
-  (`libpulse-dev`, `libpipewire-0.3-dev` Aşama 1'de gerekir).
+  (`libpulse-dev` Aşama 1'de gerekir; PipeWire'a pipewire-pulse üzerinden PulseAudio protokolüyle bağlanılır).
 - **`make install` / `packaging/install.sh`** (kullanıcı düzeyi, sudo yok):
   - `cargo build --release` → `~/.local/bin/{ubikitd,ubikit-settings}`
-  - eklenti → `~/.local/share/gnome-shell/extensions/ubikit@furkan.github.io/` (şema eklentinin
-    `schemas/` dizinine de derlenir)
+  - eklenti → `~/.local/share/gnome-shell/extensions/ubikit@furkan.github.io/` (eklenti kendi
+    `schemas/` dizinini taşımaz; `getSettings()` varsayılan şema kaynağını kullanır)
   - şema → `~/.local/share/glib-2.0/schemas/` + `glib-compile-schemas`
   - D-Bus aktivasyonu → `~/.local/share/dbus-1/services/io.github.furkan.Ubikit1.service`
     (`SystemdService=ubikitd.service`)
