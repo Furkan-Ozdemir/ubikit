@@ -861,7 +861,11 @@ impl MetricsHub {
             }
         }
         if has(Kind::CpuTemp) {
-            let raw = cpu_temperature(&sys.hwmons(), &sys.thermal_zones());
+            // ACPI thermal zones are slow to read (ms each); they are only
+            // the fallback when no CPU hwmon answers.
+            let hwmons = sys.hwmons();
+            let raw = cpu_temperature(&hwmons, &[])
+                .or_else(|| cpu_temperature(&hwmons, &sys.thermal_zones()));
             let stride = plan.strides.get(&Kind::CpuTemp).copied().unwrap_or(1) * plan.interval;
             let v = st.meters.cpu_temp.update(raw, now, stride);
             r.cpu.temperature = v.map(|x| x.0);
@@ -1750,6 +1754,26 @@ mod tests {
         let ops: Vec<String> = t.fake.take_calls().into_iter().map(|c| c.op).collect();
         assert!(ops.contains(&"helper_release".to_string()), "{ops:?}");
         assert!(ops.contains(&"upower_disconnect".to_string()), "{ops:?}");
+    }
+
+    #[test]
+    fn thermal_zones_are_read_only_without_a_cpu_hwmon() {
+        let t = setup(json!({
+            "hwmons": [{"name": "coretemp", "temps": [{"label": "Core 0", "celsius": 54.0}]}],
+            "thermal_zones": [["x86_pkg_temp", 60.0]]
+        }));
+        t.hub.attach(Family::Cpu);
+        t.hub
+            .watch(Family::Cpu, Client::Panel, needs(&[Need::Temperature]));
+        assert_eq!(t.hub.readings().cpu.temperature, Some(54.0));
+        let ops: Vec<String> = t.fake.take_calls().into_iter().map(|c| c.op).collect();
+        assert!(!ops.contains(&"thermal_zones".to_string()), "{ops:?}");
+
+        let t = setup(json!({"thermal_zones": [["acpitz", 40.0], ["x86_pkg_temp", 60.0]]}));
+        t.hub.attach(Family::Cpu);
+        t.hub
+            .watch(Family::Cpu, Client::Panel, needs(&[Need::Temperature]));
+        assert_eq!(t.hub.readings().cpu.temperature, Some(60.0));
     }
 
     #[test]

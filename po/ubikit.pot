@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 16:51+0300\n"
+"POT-Creation-Date: 2026-10-13 17:11+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1072,7 +1072,7 @@ msgstr ""
 msgid "Access was not granted."
 msgstr ""
 
-#: crates/ubikitd/src/metrics/hub.rs:1135
+#: crates/ubikitd/src/metrics/hub.rs:1139
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:31
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:57
 #: extension/ubikit@furkan.github.io/panel/indicator.js:31
@@ -1082,11 +1082,11 @@ msgstr ""
 msgid "System"
 msgstr ""
 
-#: crates/ubikitd/src/metrics/hub.rs:1135
+#: crates/ubikitd/src/metrics/hub.rs:1139
 msgid "Home"
 msgstr ""
 
-#: crates/ubikitd/src/metrics/hub.rs:1438
+#: crates/ubikitd/src/metrics/hub.rs:1442
 msgid "Kernel"
 msgstr ""
 

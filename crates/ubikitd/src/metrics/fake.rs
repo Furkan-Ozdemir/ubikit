@@ -357,6 +357,7 @@ impl SystemSource for FakeSystem {
         self.snap.borrow().hwmons.clone()
     }
     fn thermal_zones(&self) -> Vec<(String, f64)> {
+        self.call("thermal_zones", Value::Null);
         self.snap.borrow().thermal_zones.clone()
     }
     fn cpu_topology(&self) -> (Option<String>, Option<String>) {
