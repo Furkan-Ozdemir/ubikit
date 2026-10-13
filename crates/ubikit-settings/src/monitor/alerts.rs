@@ -177,6 +177,7 @@ pub fn group(ctx: &Rc<Ctx>) -> Option<adw::PreferencesGroup> {
         "monitor_disk",
         ALERT_LOW_SPACE,
         Some(Threshold {
+            // xgettext:no-c-format
             title: gettext("Below (% free)"),
             key: ALERT_FREE_PERCENT,
             min: 5,

@@ -160,7 +160,6 @@ pub fn bind_choice(
 
 /// Like `bind_choice` for a `u32` key (`interval-seconds` 1/2/5).
 // Used by the Task 18 "Readings" group.
-#[allow(dead_code)]
 pub fn bind_u32_choice(
     settings: &gio::Settings,
     key: &'static str,

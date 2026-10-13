@@ -54,7 +54,10 @@ fn unreachable_text() -> String {
     gettext("Cannot reach the disk service")
 }
 
-/// The `eject.last` message: UDisks' own error text, otherwise ours.
+/// The `eject.last` message. Every variant carries or maps to our own
+/// translated text: `Failed` is built by the UDisks source from its
+/// translated messages (never UDisks' raw error text, which can name
+/// the drive's serial number).
 fn eject_message(e: &SourceError) -> String {
     match e {
         SourceError::Failed(text) => text.clone(),
