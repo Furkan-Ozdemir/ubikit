@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 17:46+0300\n"
+"POT-Creation-Date: 2026-10-13 19:13+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -41,7 +41,7 @@ msgstr ""
 #: crates/ubikit-core/src/catalog.rs:50
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:54
 #: extension/ubikit@furkan.github.io/panel/indicator.js:33
-#: extension/ubikit@furkan.github.io/panel/system.js:863
+#: extension/ubikit@furkan.github.io/panel/system.js:865
 msgid "Tools"
 msgstr ""
 
@@ -619,7 +619,7 @@ msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1047
 #: crates/ubikitd/src/features/monitor_cpu.rs:34
-#: crates/ubikit-settings/src/search.rs:322
+#: crates/ubikit-settings/src/search.rs:329
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:70
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:332
 msgid "CPU"
@@ -630,7 +630,7 @@ msgid "Processor usage and temperature."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1060
-#: crates/ubikit-settings/src/search.rs:329
+#: crates/ubikit-settings/src/search.rs:336
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:71
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:336
 msgid "GPU"
@@ -641,12 +641,13 @@ msgid "Graphics usage and temperature."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1073
-#: crates/ubikit-settings/src/search.rs:336
+#: crates/ubikit-settings/src/search.rs:343
 #: crates/ubikit-settings/src/monitor/topbar.rs:28
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:43
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:340
 #: extension/ubikit@furkan.github.io/panel/system.js:518
-#: extension/ubikit@furkan.github.io/panel/system.js:1096
+#: extension/ubikit@furkan.github.io/panel/system.js:1098
+#: extension/ubikit@furkan.github.io/panel/readouts.js:35
 msgid "Memory"
 msgstr ""
 
@@ -655,7 +656,7 @@ msgid "Memory use and pressure."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1086
-#: crates/ubikit-settings/src/search.rs:343
+#: crates/ubikit-settings/src/search.rs:350
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:32
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:344
 #: extension/ubikit@furkan.github.io/panel/system.js:31
@@ -690,6 +691,7 @@ msgstr ""
 #: crates/ubikit-settings/src/monitor/topbar.rs:36
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:45
 #: extension/ubikit@furkan.github.io/panel/system.js:584
+#: extension/ubikit@furkan.github.io/panel/readouts.js:43
 msgid "Connected Devices"
 msgstr ""
 
@@ -724,14 +726,15 @@ msgid "App switcher, window layout and Dock tools."
 msgstr ""
 
 #: crates/ubikit-core/src/presets.rs:42
-#: crates/ubikit-settings/src/search.rs:364
+#: crates/ubikit-settings/src/search.rs:371
 #: crates/ubikit-settings/src/monitor/topbar.rs:29
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:55
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:356
-#: extension/ubikit@furkan.github.io/panel/system.js:913
-#: extension/ubikit@furkan.github.io/panel/system.js:940
-#: extension/ubikit@furkan.github.io/panel/system.js:1120
-#: extension/ubikit@furkan.github.io/panel/system.js:1127
+#: extension/ubikit@furkan.github.io/panel/system.js:915
+#: extension/ubikit@furkan.github.io/panel/system.js:942
+#: extension/ubikit@furkan.github.io/panel/system.js:1122
+#: extension/ubikit@furkan.github.io/panel/system.js:1129
+#: extension/ubikit@furkan.github.io/panel/readouts.js:36
 msgid "Battery"
 msgstr ""
 
@@ -954,39 +957,39 @@ msgstr ""
 
 #: crates/ubikitd/src/features/monitor_common.rs:219
 #: crates/ubikit-settings/src/mixer.rs:31
-#: crates/ubikit-settings/src/monitor/preview.rs:56
+#: crates/ubikit-settings/src/monitor/preview.rs:57
 #: extension/ubikit@furkan.github.io/panel/mixer.js:356
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:298
 #: extension/ubikit@furkan.github.io/panel/system.js:87
-#: extension/ubikit@furkan.github.io/panel/readouts.js:389
+#: extension/ubikit@furkan.github.io/panel/readouts.js:410
 msgid "{}%"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_common.rs:221
-#: crates/ubikit-settings/src/monitor/preview.rs:58
+#: crates/ubikit-settings/src/monitor/preview.rs:59
 #: extension/ubikit@furkan.github.io/panel/system.js:87
-#: extension/ubikit@furkan.github.io/panel/readouts.js:389
+#: extension/ubikit@furkan.github.io/panel/readouts.js:410
 msgid "{}d {}h"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_common.rs:223
-#: crates/ubikit-settings/src/monitor/preview.rs:60
+#: crates/ubikit-settings/src/monitor/preview.rs:61
 #: extension/ubikit@furkan.github.io/panel/system.js:87
-#: extension/ubikit@furkan.github.io/panel/readouts.js:389
+#: extension/ubikit@furkan.github.io/panel/readouts.js:410
 msgid "{}h {}min"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_common.rs:225
-#: crates/ubikit-settings/src/monitor/preview.rs:62
+#: crates/ubikit-settings/src/monitor/preview.rs:63
 #: extension/ubikit@furkan.github.io/panel/system.js:88
-#: extension/ubikit@furkan.github.io/panel/readouts.js:390
+#: extension/ubikit@furkan.github.io/panel/readouts.js:411
 msgid "{}min"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_common.rs:227
-#: crates/ubikit-settings/src/monitor/preview.rs:64
+#: crates/ubikit-settings/src/monitor/preview.rs:65
 #: extension/ubikit@furkan.github.io/panel/system.js:88
-#: extension/ubikit@furkan.github.io/panel/readouts.js:390
+#: extension/ubikit@furkan.github.io/panel/readouts.js:411
 msgid "{}h {}m"
 msgstr ""
 
@@ -999,7 +1002,7 @@ msgid "Efficiency"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_cpu.rs:102
-#: crates/ubikit-settings/src/search.rs:420
+#: crates/ubikit-settings/src/search.rs:434
 #: crates/ubikit-settings/src/monitor/alerts.rs:136
 msgid "High CPU"
 msgstr ""
@@ -1068,34 +1071,38 @@ msgstr ""
 msgid "The administrator helper is not responding"
 msgstr ""
 
-#: crates/ubikitd/src/features/monitor_access.rs:124
+#: crates/ubikitd/src/features/monitor_access.rs:128
 msgid "Access was not granted."
 msgstr ""
 
-#: crates/ubikitd/src/metrics/hub.rs:1139
+#: crates/ubikitd/src/metrics/hub.rs:1182
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:31
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:57
 #: extension/ubikit@furkan.github.io/panel/indicator.js:31
 #: extension/ubikit@furkan.github.io/panel/system.js:30
-#: extension/ubikit@furkan.github.io/panel/system.js:972
-#: extension/ubikit@furkan.github.io/panel/system.js:1127
+#: extension/ubikit@furkan.github.io/panel/system.js:974
+#: extension/ubikit@furkan.github.io/panel/system.js:1129
 msgid "System"
 msgstr ""
 
-#: crates/ubikitd/src/metrics/hub.rs:1139
+#: crates/ubikitd/src/metrics/hub.rs:1182
 msgid "Home"
 msgstr ""
 
-#: crates/ubikitd/src/metrics/hub.rs:1442
+#: crates/ubikitd/src/metrics/hub.rs:1485
 msgid "Kernel"
 msgstr ""
 
-#: crates/ubikitd/src/metrics/udisks.rs:223
+#: crates/ubikitd/src/metrics/udisks.rs:262
 msgid "The disk service reported an error"
 msgstr ""
 
-#: crates/ubikitd/src/metrics/udisks.rs:228
+#: crates/ubikitd/src/metrics/udisks.rs:267
 msgid "The disk is in use"
+msgstr ""
+
+#: crates/ubikitd/src/metrics/udisks.rs:273
+msgid "The disk service did not answer in time"
 msgstr ""
 
 #: crates/ubikit-settings/src/client.rs:78
@@ -1323,7 +1330,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/window.rs:102
 #: crates/ubikit-settings/src/window.rs:170
-#: crates/ubikit-settings/src/search.rs:469
+#: crates/ubikit-settings/src/search.rs:483
 #: crates/ubikit-settings/src/monitor/features.rs:36
 msgid "Features"
 msgstr ""
@@ -1884,186 +1891,249 @@ msgid "sections, blocks, order, hide"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:294
+#: crates/ubikit-settings/src/monitor/panel_layout.rs:101
+msgid "Reset"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:296
+msgid "default order, layout"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:301
 #: crates/ubikit-settings/src/monitor/topbar.rs:82
 msgid "Memory pressure dot"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:296
+#: crates/ubikit-settings/src/search.rs:303
 msgid "RAM"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:301
+#: crates/ubikit-settings/src/search.rs:308
 #: crates/ubikit-settings/src/monitor/topbar.rs:99
 msgid "Show upload first"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:303
+#: crates/ubikit-settings/src/search.rs:310
 msgid "network"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:308
+#: crates/ubikit-settings/src/search.rs:315
 #: crates/ubikit-settings/src/monitor/topbar.rs:106
 msgid "Disk display"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:310
+#: crates/ubikit-settings/src/search.rs:317
 msgid "free, used, space"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:315
+#: crates/ubikit-settings/src/search.rs:322
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:326
 msgid "Graphs"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:317
+#: crates/ubikit-settings/src/search.rs:324
 msgid "history, chart"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:324
 #: crates/ubikit-settings/src/search.rs:331
 #: crates/ubikit-settings/src/search.rs:338
 #: crates/ubikit-settings/src/search.rs:345
 #: crates/ubikit-settings/src/search.rs:352
 #: crates/ubikit-settings/src/search.rs:359
 #: crates/ubikit-settings/src/search.rs:366
+#: crates/ubikit-settings/src/search.rs:373
 msgid "graph"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:350
+#: crates/ubikit-settings/src/search.rs:357
 #: crates/ubikit-settings/src/monitor/topbar.rs:35
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:348
+#: extension/ubikit@furkan.github.io/panel/readouts.js:42
 msgid "Disk activity"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:357
+#: crates/ubikit-settings/src/search.rs:364
+#: crates/ubikit-settings/src/search.rs:490
 #: crates/ubikit-settings/src/monitor/topbar.rs:37
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:352
 #: crates/ubikit-settings/src/monitor/access.rs:37
+#: extension/ubikit@furkan.github.io/panel/readouts.js:44
 msgid "System power"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:371
+#: crates/ubikit-settings/src/search.rs:378
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:365
 msgid "Show Graph Scale"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:373
+#: crates/ubikit-settings/src/search.rs:380
 msgid "ceiling, axis"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:378
+#: crates/ubikit-settings/src/search.rs:385
 #: crates/ubikit-settings/src/monitor/readings.rs:19
 msgid "Readings"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:385
+#: crates/ubikit-settings/src/search.rs:392
 #: crates/ubikit-settings/src/monitor/readings.rs:24
 msgid "Update Interval"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:387
+#: crates/ubikit-settings/src/search.rs:394
 msgid "refresh, frequency, seconds"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:392
+#: crates/ubikit-settings/src/search.rs:399
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:41
 #: crates/ubikit-settings/src/monitor/readings.rs:36
 #: extension/ubikit@furkan.github.io/panel/system.js:405
-#: extension/ubikit@furkan.github.io/panel/system.js:1083
+#: extension/ubikit@furkan.github.io/panel/system.js:1085
 msgid "Temperatures"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:394
+#: crates/ubikit-settings/src/search.rs:401
 msgid "celsius, fahrenheit"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:399
+#: crates/ubikit-settings/src/search.rs:406
 #: crates/ubikit-settings/src/monitor/readings.rs:49
 msgid "Network Speed Unit"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:401
+#: crates/ubikit-settings/src/search.rs:408
 msgid "bits, bytes, Mbps"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:406
+#: crates/ubikit-settings/src/search.rs:413
 #: crates/ubikit-settings/src/monitor/readings.rs:57
 msgid "Measure Memory As"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:408
+#: crates/ubikit-settings/src/search.rs:415
 msgid "RAM, used, app"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:413
+#: crates/ubikit-settings/src/search.rs:420
 #: crates/ubikit-settings/src/monitor/alerts.rs:85
 msgid "Alerts"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:414
+#: crates/ubikit-settings/src/search.rs:421
 #: crates/ubikit-settings/src/monitor/alerts.rs:87
 msgid ""
 "Ubikit checks these while the feature runs and sends a GNOME notification. "
 "The same alert repeats only after the time below."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:415
+#: crates/ubikit-settings/src/search.rs:422
 msgid "notification, warning"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:422
+#: crates/ubikit-settings/src/search.rs:427
+#: crates/ubikit-settings/src/monitor/alerts.rs:403
+msgid "Open Notification Settings"
+msgstr ""
+
 #: crates/ubikit-settings/src/search.rs:429
+msgid "do not disturb, banners"
+msgstr ""
+
 #: crates/ubikit-settings/src/search.rs:436
 #: crates/ubikit-settings/src/search.rs:443
 #: crates/ubikit-settings/src/search.rs:450
 #: crates/ubikit-settings/src/search.rs:457
+#: crates/ubikit-settings/src/search.rs:464
+#: crates/ubikit-settings/src/search.rs:471
 msgid "alert"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:427
+#: crates/ubikit-settings/src/search.rs:441
 #: crates/ubikit-settings/src/monitor/alerts.rs:151
 msgid "High CPU Temperature"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:434
+#: crates/ubikit-settings/src/search.rs:448
 #: crates/ubikit-settings/src/monitor/alerts.rs:166
 msgid "Critical Memory Pressure"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:441
+#: crates/ubikit-settings/src/search.rs:455
 #: crates/ubikit-settings/src/monitor/alerts.rs:175
 msgid "Low Disk Space"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:448
+#: crates/ubikit-settings/src/search.rs:462
 #: crates/ubikit-settings/src/monitor/alerts.rs:191
 msgid "Low Battery"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:455
+#: crates/ubikit-settings/src/search.rs:469
 #: crates/ubikit-settings/src/monitor/alerts.rs:206
 msgid "High Battery Temperature"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:462
+#: crates/ubikit-settings/src/search.rs:476
 #: crates/ubikit-settings/src/monitor/alerts.rs:99
 msgid "Repeat the Same Alert After"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:464
+#: crates/ubikit-settings/src/search.rs:478
 msgid "cooldown"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:471
+#: crates/ubikit-settings/src/search.rs:485
 msgid "enable, access, permission"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:476
+#: crates/ubikit-settings/src/search.rs:492
+msgid "permission, RAPL, watts"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:497
+#: crates/ubikit-settings/src/monitor/access.rs:38
+msgid "Disk health (SMART details)"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:499
+msgid "permission, smartctl"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:504
+#: crates/ubikit-settings/src/monitor/topbar.rs:26
+#: crates/ubikit-settings/src/monitor/access.rs:39
+#: extension/ubikit@furkan.github.io/panel/readouts.js:33
+msgid "GPU usage"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:506
+msgid "nouveau"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:511
+#: crates/ubikit-settings/src/monitor/access.rs:40
+msgid "Network use per app"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:513
+msgid "eBPF"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:518
+#: crates/ubikit-settings/src/monitor/access.rs:41
+msgid "Energy use per app"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:520
+msgid "energy impact"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:525
 #: crates/ubikit-settings/src/monitor/features.rs:112
 msgid "Speed Test"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:477
+#: crates/ubikit-settings/src/search.rs:526
 #: crates/ubikit-settings/src/monitor/features.rs:114
 msgid ""
 "The speed test connects to speed.cloudflare.com only when you start it. "
@@ -2071,38 +2141,57 @@ msgid ""
 "results."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:478
+#: crates/ubikit-settings/src/search.rs:527
 msgid "cloudflare, privacy"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:483
+#: crates/ubikit-settings/src/search.rs:532
 #: crates/ubikit-settings/src/monitor/features.rs:159
 msgid "Excluded Drives"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:484
+#: crates/ubikit-settings/src/search.rs:533
 #: crates/ubikit-settings/src/monitor/features.rs:161
 msgid "Drives on this list are never ejected by Eject All."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:485
+#: crates/ubikit-settings/src/search.rs:534
 msgid "eject, disk"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:490
+#: crates/ubikit-settings/src/search.rs:539
 #: crates/ubikit-settings/src/monitor/helper_install.rs:130
 msgid "Administrator Helper"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:491
+#: crates/ubikit-settings/src/search.rs:540
 #: crates/ubikit-settings/src/monitor/helper_install.rs:132
 msgid ""
 "Some readings need administrator permission. Ubikit reads them only after "
 "you allow it, through a read-only helper."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:492
+#: crates/ubikit-settings/src/search.rs:541
 msgid "root, polkit, pkexec, permission"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:546
+#: crates/ubikit-settings/src/monitor/helper_install.rs:138
+#: extension/ubikit@furkan.github.io/panel/system.js:786
+msgid "Status"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:548
+msgid "installed, out of date"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:553
+#: crates/ubikit-settings/src/monitor/helper_install.rs:144
+msgid "Remove Administrator Helper"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:555
+msgid "uninstall"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/mod.rs:258
@@ -2112,48 +2201,51 @@ msgid ""
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:24
+#: extension/ubikit@furkan.github.io/panel/readouts.js:31
 msgid "CPU usage"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:25
+#: extension/ubikit@furkan.github.io/panel/readouts.js:32
 msgid "CPU temperature"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/topbar.rs:26
-#: crates/ubikit-settings/src/monitor/access.rs:39
-msgid "GPU usage"
-msgstr ""
-
 #: crates/ubikit-settings/src/monitor/topbar.rs:27
+#: extension/ubikit@furkan.github.io/panel/readouts.js:34
 msgid "GPU temperature"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:30
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:60
-#: extension/ubikit@furkan.github.io/panel/system.js:916
-#: extension/ubikit@furkan.github.io/panel/system.js:1128
+#: extension/ubikit@furkan.github.io/panel/system.js:918
+#: extension/ubikit@furkan.github.io/panel/system.js:1130
+#: extension/ubikit@furkan.github.io/panel/readouts.js:37
 msgid "Battery time remaining"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:31
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:56
-#: extension/ubikit@furkan.github.io/panel/system.js:906
-#: extension/ubikit@furkan.github.io/panel/system.js:1120
+#: extension/ubikit@furkan.github.io/panel/system.js:908
+#: extension/ubikit@furkan.github.io/panel/system.js:1122
+#: extension/ubikit@furkan.github.io/panel/readouts.js:38
 msgid "Battery temperature"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:32
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:62
-#: extension/ubikit@furkan.github.io/panel/system.js:992
+#: extension/ubikit@furkan.github.io/panel/system.js:994
+#: extension/ubikit@furkan.github.io/panel/readouts.js:39
 msgid "Peripheral battery"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:33
+#: extension/ubikit@furkan.github.io/panel/readouts.js:40
 msgid "Network speed"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:34
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:50
+#: extension/ubikit@furkan.github.io/panel/readouts.js:41
 msgid "Disk usage"
 msgstr ""
 
@@ -2192,7 +2284,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/monitor/topbar.rs:227
 #: extension/ubikit@furkan.github.io/panel/system.js:551
-#: extension/ubikit@furkan.github.io/panel/system.js:1093
+#: extension/ubikit@furkan.github.io/panel/system.js:1095
 msgid "Normal"
 msgstr ""
 
@@ -2212,11 +2304,11 @@ msgstr ""
 msgid "High starts at"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/preview.rs:78
+#: crates/ubikit-settings/src/monitor/preview.rs:79
 msgid "Preview"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/preview.rs:106
+#: crates/ubikit-settings/src/monitor/preview.rs:107
 msgid "No readouts on"
 msgstr ""
 
@@ -2226,7 +2318,7 @@ msgid "Hardware usage"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:44
-#: extension/ubikit@furkan.github.io/panel/system.js:1084
+#: extension/ubikit@furkan.github.io/panel/system.js:1086
 msgid "Uptime"
 msgstr ""
 
@@ -2235,25 +2327,25 @@ msgid "Speed"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:47
-#: extension/ubikit@furkan.github.io/panel/system.js:633
-#: extension/ubikit@furkan.github.io/panel/system.js:768
-#: extension/ubikit@furkan.github.io/panel/system.js:1105
+#: extension/ubikit@furkan.github.io/panel/system.js:634
+#: extension/ubikit@furkan.github.io/panel/system.js:770
+#: extension/ubikit@furkan.github.io/panel/system.js:1107
 msgid "This session"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:48
-#: extension/ubikit@furkan.github.io/panel/system.js:643
+#: extension/ubikit@furkan.github.io/panel/system.js:644
 msgid "Local IPv4"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:49
-#: extension/ubikit@furkan.github.io/panel/system.js:660
-#: extension/ubikit@furkan.github.io/panel/system.js:674
+#: extension/ubikit@furkan.github.io/panel/system.js:661
+#: extension/ubikit@furkan.github.io/panel/system.js:675
 msgid "Speed test"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:51
-#: extension/ubikit@furkan.github.io/panel/system.js:762
+#: extension/ubikit@furkan.github.io/panel/system.js:764
 msgid "Live activity"
 msgstr ""
 
@@ -2262,13 +2354,13 @@ msgid "SMART"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:53
-#: extension/ubikit@furkan.github.io/panel/system.js:828
+#: extension/ubikit@furkan.github.io/panel/system.js:830
 msgid "External protection"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:58
-#: extension/ubikit@furkan.github.io/panel/system.js:910
-#: extension/ubikit@furkan.github.io/panel/system.js:1127
+#: extension/ubikit@furkan.github.io/panel/system.js:912
+#: extension/ubikit@furkan.github.io/panel/system.js:1129
 msgid "Adapter"
 msgstr ""
 
@@ -2277,17 +2369,13 @@ msgid "Battery flow"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:61
-#: extension/ubikit@furkan.github.io/panel/system.js:920
-#: extension/ubikit@furkan.github.io/panel/system.js:1121
+#: extension/ubikit@furkan.github.io/panel/system.js:922
+#: extension/ubikit@furkan.github.io/panel/system.js:1123
 msgid "Battery health"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:72
 msgid "Per-core usage"
-msgstr ""
-
-#: crates/ubikit-settings/src/monitor/panel_layout.rs:101
-msgid "Reset"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/readings.rs:26
@@ -2300,6 +2388,16 @@ msgstr ""
 
 #: crates/ubikit-settings/src/monitor/readings.rs:28
 msgid "5 seconds"
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/readings.rs:50
+#: extension/ubikit@furkan.github.io/panel/system.js:607
+msgid "MB/s"
+msgstr ""
+
+#: crates/ubikit-settings/src/monitor/readings.rs:50
+#: extension/ubikit@furkan.github.io/panel/system.js:607
+msgid "Mbps"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/readings.rs:59
@@ -2352,10 +2450,6 @@ msgstr ""
 msgid "This computer has no battery"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/alerts.rs:403
-msgid "Open Notification Settings"
-msgstr ""
-
 #: crates/ubikit-settings/src/monitor/alerts.rs:470
 msgid ""
 "Ubikit notifications are off in GNOME Settings, so alerts cannot appear."
@@ -2382,21 +2476,9 @@ msgid "Drive or volume name"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/features.rs:254
-#: crates/ubikit-settings/src/monitor/helper_install.rs:147
-#: crates/ubikit-settings/src/monitor/helper_install.rs:357
+#: crates/ubikit-settings/src/monitor/helper_install.rs:148
+#: crates/ubikit-settings/src/monitor/helper_install.rs:358
 msgid "Remove"
-msgstr ""
-
-#: crates/ubikit-settings/src/monitor/access.rs:38
-msgid "Disk health (SMART details)"
-msgstr ""
-
-#: crates/ubikit-settings/src/monitor/access.rs:40
-msgid "Network use per app"
-msgstr ""
-
-#: crates/ubikit-settings/src/monitor/access.rs:41
-msgid "Energy use per app"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/access.rs:46
@@ -2434,7 +2516,7 @@ msgstr ""
 #: crates/ubikit-settings/src/monitor/access.rs:75
 msgid ""
 "Linux does not measure energy per app; the list adds up each app's CPU and "
-"GPU share (the same approach as Vorssaint)."
+"GPU share."
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/access.rs:78
@@ -2447,23 +2529,23 @@ msgstr ""
 msgid "Not available on this hardware."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:118
+#: crates/ubikit-settings/src/monitor/access.rs:131
 msgid "Permission was not granted."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:133
+#: crates/ubikit-settings/src/monitor/access.rs:146
 msgid "Grant Access"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:155
+#: crates/ubikit-settings/src/monitor/access.rs:168
 msgid "Revoke Access"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:207
+#: crates/ubikit-settings/src/monitor/access.rs:220
 msgid "Installation cancelled."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:209
+#: crates/ubikit-settings/src/monitor/access.rs:222
 msgid "Installation failed: {}"
 msgstr ""
 
@@ -2488,61 +2570,57 @@ msgstr ""
 msgid "Installed (/usr/local)"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:143
-msgid "Remove Administrator Helper"
-msgstr ""
-
-#: crates/ubikit-settings/src/monitor/helper_install.rs:286
+#: crates/ubikit-settings/src/monitor/helper_install.rs:287
 msgid ""
 "The helper comes with the ubikit package; update or reinstall the package."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:288
+#: crates/ubikit-settings/src/monitor/helper_install.rs:289
 msgid "The helper is not installed with this copy of Ubikit."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:297
+#: crates/ubikit-settings/src/monitor/helper_install.rs:298
 msgid "This copy of Ubikit has no newer helper than the installed one."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:306
+#: crates/ubikit-settings/src/monitor/helper_install.rs:307
 msgid "Update the Administrator Helper?"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:307
+#: crates/ubikit-settings/src/monitor/helper_install.rs:308
 msgid "Update and Grant Access"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:311
+#: crates/ubikit-settings/src/monitor/helper_install.rs:312
 msgid "Install the Administrator Helper?"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:312
+#: crates/ubikit-settings/src/monitor/helper_install.rs:313
 msgid "Install and Grant Access"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:318
+#: crates/ubikit-settings/src/monitor/helper_install.rs:319
 msgid ""
 "Ubikit only reads; raw energy counters and disk serial numbers never leave "
 "the helper. This step needs the same trust as sudo make install."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:330
-#: crates/ubikit-settings/src/monitor/helper_install.rs:356
+#: crates/ubikit-settings/src/monitor/helper_install.rs:331
+#: crates/ubikit-settings/src/monitor/helper_install.rs:357
 msgid "Cancel"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:351
+#: crates/ubikit-settings/src/monitor/helper_install.rs:352
 msgid "Remove the Administrator Helper?"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:353
+#: crates/ubikit-settings/src/monitor/helper_install.rs:354
 msgid ""
 "Readings that need administrator permission stop until you install the "
 "helper and grant access again."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:366
+#: crates/ubikit-settings/src/monitor/helper_install.rs:367
 msgid "Removal failed: {}"
 msgstr ""
 
@@ -2650,7 +2728,7 @@ msgid "Sensors unavailable on this computer"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:424
-#: extension/ubikit@furkan.github.io/panel/system.js:1089
+#: extension/ubikit@furkan.github.io/panel/system.js:1091
 msgid "Asleep"
 msgstr ""
 
@@ -2659,12 +2737,12 @@ msgid "Open System Monitor"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:447
-#: extension/ubikit@furkan.github.io/panel/system.js:1045
+#: extension/ubikit@furkan.github.io/panel/system.js:1047
 msgid "Apps using CPU"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:448
-#: extension/ubikit@furkan.github.io/panel/system.js:1045
+#: extension/ubikit@furkan.github.io/panel/system.js:1047
 msgid "Apps using GPU"
 msgstr ""
 
@@ -2680,18 +2758,18 @@ msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:483
 #: extension/ubikit@furkan.github.io/panel/system.js:542
-#: extension/ubikit@furkan.github.io/panel/system.js:1052
+#: extension/ubikit@furkan.github.io/panel/system.js:1054
 msgid "No significant use right now"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:483
 #: extension/ubikit@furkan.github.io/panel/system.js:542
-#: extension/ubikit@furkan.github.io/panel/system.js:625
-#: extension/ubikit@furkan.github.io/panel/system.js:772
-#: extension/ubikit@furkan.github.io/panel/system.js:952
-#: extension/ubikit@furkan.github.io/panel/system.js:1053
-#: extension/ubikit@furkan.github.io/panel/system.js:1102
-#: extension/ubikit@furkan.github.io/panel/system.js:1109
+#: extension/ubikit@furkan.github.io/panel/system.js:626
+#: extension/ubikit@furkan.github.io/panel/system.js:774
+#: extension/ubikit@furkan.github.io/panel/system.js:954
+#: extension/ubikit@furkan.github.io/panel/system.js:1055
+#: extension/ubikit@furkan.github.io/panel/system.js:1104
+#: extension/ubikit@furkan.github.io/panel/system.js:1111
 msgid "Measuring…"
 msgstr ""
 
@@ -2700,37 +2778,37 @@ msgid "This driver does not report GPU usage. Temperature is shown."
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:519
-#: extension/ubikit@furkan.github.io/panel/system.js:1096
+#: extension/ubikit@furkan.github.io/panel/system.js:1098
 msgid "Pressure"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:531
-#: extension/ubikit@furkan.github.io/panel/system.js:1097
+#: extension/ubikit@furkan.github.io/panel/system.js:1099
 msgid "Compressed"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:532
-#: extension/ubikit@furkan.github.io/panel/system.js:1097
+#: extension/ubikit@furkan.github.io/panel/system.js:1099
 msgid "Cached files"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:533
-#: extension/ubikit@furkan.github.io/panel/system.js:1097
+#: extension/ubikit@furkan.github.io/panel/system.js:1099
 msgid "Swap used"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:539
-#: extension/ubikit@furkan.github.io/panel/system.js:1045
+#: extension/ubikit@furkan.github.io/panel/system.js:1047
 msgid "Apps using memory"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:551
-#: extension/ubikit@furkan.github.io/panel/system.js:1093
+#: extension/ubikit@furkan.github.io/panel/system.js:1095
 msgid "Caution"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:551
-#: extension/ubikit@furkan.github.io/panel/system.js:1093
+#: extension/ubikit@furkan.github.io/panel/system.js:1095
 msgid "Critical"
 msgstr ""
 
@@ -2739,243 +2817,244 @@ msgstr ""
 msgid "Up for %s"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:618
-#: extension/ubikit@furkan.github.io/panel/system.js:1104
+#: extension/ubikit@furkan.github.io/panel/system.js:619
+#: extension/ubikit@furkan.github.io/panel/system.js:1106
 msgid "Download"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:619
-#: extension/ubikit@furkan.github.io/panel/system.js:1104
+#: extension/ubikit@furkan.github.io/panel/system.js:620
+#: extension/ubikit@furkan.github.io/panel/system.js:1106
 msgid "Upload"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:649
+#: extension/ubikit@furkan.github.io/panel/system.js:650
 msgid "Wi-Fi"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:649
+#: extension/ubikit@furkan.github.io/panel/system.js:650
 msgid "Ethernet"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:649
+#: extension/ubikit@furkan.github.io/panel/system.js:650
 msgid "Mobile broadband"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:669
+#: extension/ubikit@furkan.github.io/panel/system.js:670
 msgid "Connects to speed.cloudflare.com"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:674
+#: extension/ubikit@furkan.github.io/panel/system.js:675
 msgid "Testing…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:674
+#: extension/ubikit@furkan.github.io/panel/system.js:675
 msgid "Test again"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:678
+#: extension/ubikit@furkan.github.io/panel/system.js:676
+#, javascript-format
+msgid "%s Mbps"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/system.js:680
 msgid "Test failed"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:679
+#: extension/ubikit@furkan.github.io/panel/system.js:681
 #, javascript-format
 msgid "Latency: %d ms"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:700
+#: extension/ubikit@furkan.github.io/panel/system.js:702
 msgid "No mounted disks found."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:706
+#: extension/ubikit@furkan.github.io/panel/system.js:708
 msgid "Select disk"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:712
-#: extension/ubikit@furkan.github.io/panel/system.js:753
+#: extension/ubikit@furkan.github.io/panel/system.js:714
+#: extension/ubikit@furkan.github.io/panel/system.js:755
 #, javascript-format
 msgid "%s used"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:751
+#: extension/ubikit@furkan.github.io/panel/system.js:753
 msgid "Internal"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:751
+#: extension/ubikit@furkan.github.io/panel/system.js:753
 msgid "External"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:754
+#: extension/ubikit@furkan.github.io/panel/system.js:756
 #, javascript-format
 msgid "%s available"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:763
-#: extension/ubikit@furkan.github.io/panel/system.js:1112
+#: extension/ubikit@furkan.github.io/panel/system.js:765
+#: extension/ubikit@furkan.github.io/panel/system.js:1114
 msgid "Read"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:764
-#: extension/ubikit@furkan.github.io/panel/system.js:1112
+#: extension/ubikit@furkan.github.io/panel/system.js:766
+#: extension/ubikit@furkan.github.io/panel/system.js:1114
 msgid "Write"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:784
-msgid "Status"
-msgstr ""
-
-#: extension/ubikit@furkan.github.io/panel/system.js:785
+#: extension/ubikit@furkan.github.io/panel/system.js:787
 msgid "Total written"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:786
+#: extension/ubikit@furkan.github.io/panel/system.js:788
 msgid "Total read"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:787
+#: extension/ubikit@furkan.github.io/panel/system.js:789
 msgid "Temperature"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:788
+#: extension/ubikit@furkan.github.io/panel/system.js:790
 msgid "Health"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:789
+#: extension/ubikit@furkan.github.io/panel/system.js:791
 msgid "Power cycles"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:790
+#: extension/ubikit@furkan.github.io/panel/system.js:792
 msgid "Power on hours"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:794
+#: extension/ubikit@furkan.github.io/panel/system.js:796
 msgid "SMART unavailable for this disk"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:796
-#: extension/ubikit@furkan.github.io/panel/system.js:975
+#: extension/ubikit@furkan.github.io/panel/system.js:798
+#: extension/ubikit@furkan.github.io/panel/system.js:977
 msgid "Access needed · Settings…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:801
+#: extension/ubikit@furkan.github.io/panel/system.js:803
 msgid "Verified"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:801
+#: extension/ubikit@furkan.github.io/panel/system.js:803
 msgid "Failing"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:830
+#: extension/ubikit@furkan.github.io/panel/system.js:832
 msgid "Eject"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:831
+#: extension/ubikit@furkan.github.io/panel/system.js:833
 msgid "Eject all"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:850
+#: extension/ubikit@furkan.github.io/panel/system.js:852
 msgid "Ejecting…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:852
+#: extension/ubikit@furkan.github.io/panel/system.js:854
 msgid "Safe to remove"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:854
+#: extension/ubikit@furkan.github.io/panel/system.js:856
 #, javascript-format
 msgid "Could not eject: %s"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:856
+#: extension/ubikit@furkan.github.io/panel/system.js:858
 msgid "Eject before unplugging."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:856
+#: extension/ubikit@furkan.github.io/panel/system.js:858
 msgid "No external disk ready to eject."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:865
+#: extension/ubikit@furkan.github.io/panel/system.js:867
 msgid "Open"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:880
+#: extension/ubikit@furkan.github.io/panel/system.js:882
 msgid "Storage"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:899
+#: extension/ubikit@furkan.github.io/panel/system.js:901
 msgid "Power metrics unavailable on this computer"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:911
+#: extension/ubikit@furkan.github.io/panel/system.js:913
 msgid "Plugged in"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:911
+#: extension/ubikit@furkan.github.io/panel/system.js:913
 #, javascript-format
 msgid "%s max"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:914
+#: extension/ubikit@furkan.github.io/panel/system.js:916
 msgid "Charging"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:914
+#: extension/ubikit@furkan.github.io/panel/system.js:916
 msgid "On battery"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:918
+#: extension/ubikit@furkan.github.io/panel/system.js:920
 msgid "Calculating…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:918
+#: extension/ubikit@furkan.github.io/panel/system.js:920
 msgid "System estimate"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:921
+#: extension/ubikit@furkan.github.io/panel/system.js:923
 #, javascript-format
 msgid "%d cycle"
 msgid_plural "%d cycles"
 msgstr[0] ""
 msgstr[1] ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:949
-#: extension/ubikit@furkan.github.io/panel/system.js:1045
+#: extension/ubikit@furkan.github.io/panel/system.js:951
+#: extension/ubikit@furkan.github.io/panel/system.js:1047
 msgid "Apps using significant energy"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:952
-#: extension/ubikit@furkan.github.io/panel/system.js:1052
+#: extension/ubikit@furkan.github.io/panel/system.js:954
+#: extension/ubikit@furkan.github.io/panel/system.js:1054
 msgid "No significant energy use"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:984
-#: extension/ubikit@furkan.github.io/panel/system.js:1125
+#: extension/ubikit@furkan.github.io/panel/system.js:986
+#: extension/ubikit@furkan.github.io/panel/system.js:1127
 msgid "CPU package only"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1013
+#: extension/ubikit@furkan.github.io/panel/system.js:1015
 msgid "Back"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1083
+#: extension/ubikit@furkan.github.io/panel/system.js:1085
 msgid "Usage"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1111
+#: extension/ubikit@furkan.github.io/panel/system.js:1113
 msgid "Available"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1133
+#: extension/ubikit@furkan.github.io/panel/system.js:1135
 #, javascript-format
 msgid "%d device connected"
 msgid_plural "%d devices connected"
 msgstr[0] ""
 msgstr[1] ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1134
+#: extension/ubikit@furkan.github.io/panel/system.js:1136
 msgid "USB Device"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1135
+#: extension/ubikit@furkan.github.io/panel/system.js:1137
 msgid "No external devices connected"
 msgstr ""
 
