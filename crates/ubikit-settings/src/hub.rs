@@ -10,11 +10,13 @@ use gettextrs::gettext;
 
 use crate::client::{self, Catalog, FeatureInfo, UbikitProxy};
 use crate::labels;
+use crate::preset_offer::OfferRow;
 
 type Installed = Rc<RefCell<HashMap<String, bool>>>;
 
 pub struct Hub {
     page: adw::PreferencesPage,
+    offer: OfferRow,
     rows: HashMap<String, (adw::ActionRow, gtk::Switch)>,
     /// What the service last reported (or what we just asked for). Switch
     /// handlers ignore changes that only mirror it.
@@ -29,6 +31,8 @@ impl Hub {
         reload: Rc<dyn Fn()>,
     ) -> Hub {
         let page = adw::PreferencesPage::new();
+        let offer = OfferRow::new(proxy.clone(), toast);
+        page.add(&offer.widget());
         page.add(&presets_group(catalog, &proxy, toast));
         let installed: Installed = Rc::new(RefCell::new(HashMap::new()));
         let mut rows = HashMap::new();
@@ -63,6 +67,7 @@ impl Hub {
         }
         let hub = Hub {
             page,
+            offer,
             rows,
             installed,
         };
@@ -77,6 +82,7 @@ impl Hub {
     /// Mirrors installed states and start errors without rebuilding the page,
     /// so the scroll position survives.
     pub fn update(&self, catalog: &Catalog) {
+        self.offer.update(catalog);
         for feature in &catalog.features {
             let Some((row, switch)) = self.rows.get(&feature.id) else {
                 continue;

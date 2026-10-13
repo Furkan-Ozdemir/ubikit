@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 09:18+0300\n"
+"POT-Creation-Date: 2026-10-13 09:31+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -303,6 +303,7 @@ msgid "Per-app volume, pinning and custom order."
 msgstr "Uygulama başına ses, sabitleme ve özel sıralama."
 
 #: crates/ubikit-core/src/catalog.rs:559
+#: crates/ubikit-settings/src/output_switcher.rs:28
 msgid "Output Switcher"
 msgstr "Çıkış Değiştirici"
 
@@ -311,6 +312,7 @@ msgid "Cycle sound outputs with a shortcut."
 msgstr "Ses çıkışları arasında kısayolla geçin."
 
 #: crates/ubikit-core/src/catalog.rs:572
+#: crates/ubikit-settings/src/audio_priority.rs:116
 msgid "Audio Device Priority"
 msgstr "Ses Cihazı Önceliği"
 
@@ -319,6 +321,9 @@ msgid "Automatically use your preferred audio devices."
 msgstr "Tercih ettiğiniz ses cihazlarını otomatik kullanın."
 
 #: crates/ubikit-core/src/catalog.rs:585
+#: crates/ubikit-settings/src/mic_mute.rs:26
+#: crates/ubikit-settings/src/mic_mute.rs:35
+#: crates/ubikit-settings/src/mic_mute.rs:97
 #: extension/ubikit@furkan.github.io/panel/indicator.js:238
 msgid "Mute Microphone"
 msgstr "Mikrofonu Sessize Al"
@@ -921,15 +926,15 @@ msgstr "Bu cihaz listede değil"
 msgid "GNOME did not accept the request"
 msgstr "GNOME isteği kabul etmedi"
 
-#: crates/ubikit-settings/src/client.rs:74
+#: crates/ubikit-settings/src/client.rs:78
 msgid "Unexpected reply from the Ubikit service"
 msgstr "Ubikit hizmetinden beklenmeyen yanıt geldi"
 
-#: crates/ubikit-settings/src/client.rs:123
+#: crates/ubikit-settings/src/client.rs:130
 msgid "Cannot reach the Ubikit service"
 msgstr "Ubikit hizmetine ulaşılamıyor"
 
-#: crates/ubikit-settings/src/client.rs:131
+#: crates/ubikit-settings/src/client.rs:138
 msgid "The Ubikit service uses API version {}, but this app needs version {}."
 msgstr ""
 "Ubikit hizmeti {} API sürümünü kullanıyor, ancak bu uygulama {} sürümünü "
@@ -1009,15 +1014,15 @@ msgstr "Bu sürüm tanımadığı için atlananlar:"
 msgid "Settings imported"
 msgstr "Ayarlar içe aktarıldı"
 
-#: crates/ubikit-settings/src/hub.rs:47
+#: crates/ubikit-settings/src/hub.rs:51
 msgid "Not available on Ubuntu"
 msgstr "Ubuntu'da kullanılamıyor"
 
-#: crates/ubikit-settings/src/hub.rs:136
+#: crates/ubikit-settings/src/hub.rs:142
 msgid "Presets"
 msgstr "Ön ayarlar"
 
-#: crates/ubikit-settings/src/hub.rs:138
+#: crates/ubikit-settings/src/hub.rs:144
 msgid ""
 "A starting point. Applying one installs its features and uninstalls the "
 "rest; their settings are kept."
@@ -1025,19 +1030,21 @@ msgstr ""
 "Bir başlangıç noktası. Bir ön ayarı uygulamak onun özelliklerini kurar, "
 "diğer özellikleri kaldırır; ayarlar korunur."
 
-#: crates/ubikit-settings/src/hub.rs:148
+#: crates/ubikit-settings/src/hub.rs:154
 msgid "Apply"
 msgstr "Uygula"
 
-#: crates/ubikit-settings/src/hub.rs:156
+#: crates/ubikit-settings/src/hub.rs:162
 msgid "Preset applied"
 msgstr "Ön ayar uygulandı"
 
 #: crates/ubikit-settings/src/keep_awake.rs:14
+#: crates/ubikit-settings/src/live.rs:143
 msgid "Settings Are Missing"
 msgstr "Ayarlar eksik"
 
 #: crates/ubikit-settings/src/keep_awake.rs:15
+#: crates/ubikit-settings/src/live.rs:144
 msgid "Reinstall Ubikit to restore its settings."
 msgstr "Ayarlarını geri yüklemek için Ubikit'i yeniden kurun."
 
@@ -1046,6 +1053,9 @@ msgid "Turn it on from the Controls tab of the Ubikit menu in the top bar."
 msgstr "Üst çubuktaki Ubikit menüsünün Kontroller sekmesinden açın."
 
 #: crates/ubikit-settings/src/keep_awake.rs:27
+#: crates/ubikit-settings/src/audio_priority.rs:113
+#: crates/ubikit-settings/src/mic_mute.rs:23
+#: crates/ubikit-settings/src/output_switcher.rs:25
 msgid "Enabled"
 msgstr "Etkin"
 
@@ -1134,11 +1144,12 @@ msgstr "Özellikler"
 msgid "General"
 msgstr "Genel"
 
-#: crates/ubikit-settings/src/window.rs:282
+#: crates/ubikit-settings/src/window.rs:285
+#: crates/ubikit-settings/src/live.rs:104
 msgid "Try Again"
 msgstr "Yeniden dene"
 
-#: crates/ubikit-settings/src/window.rs:303
+#: crates/ubikit-settings/src/window.rs:306
 msgid "Ubikit Service Unavailable"
 msgstr "Ubikit hizmeti kullanılamıyor"
 
@@ -1218,6 +1229,167 @@ msgstr ""
 msgid "Finish"
 msgstr "Bitir"
 
+#: crates/ubikit-settings/src/audio_priority.rs:96
+#: extension/ubikit@furkan.github.io/panel/priority.js:34
+msgid "Unavailable"
+msgstr "Kullanılamıyor"
+
+#: crates/ubikit-settings/src/audio_priority.rs:118
+msgid ""
+"Devices are chosen in priority order. A device with a higher priority "
+"becomes active when it connects. When the active device disconnects, the "
+"next available device takes over."
+msgstr ""
+"Cihazlar öncelik sırasıyla seçilir. Daha yüksek öncelikli bir cihaz "
+"bağlandığında etkin olur. Etkin cihaz ayrıldığında sıradaki kullanılabilir "
+"cihaz devralır."
+
+#: crates/ubikit-settings/src/audio_priority.rs:131
+#: extension/ubikit@furkan.github.io/panel/priority.js:81
+msgid "Output priority"
+msgstr "Çıkış önceliği"
+
+#: crates/ubikit-settings/src/audio_priority.rs:132
+msgid "Automatically switch to the highest-priority output"
+msgstr "Otomatik olarak en yüksek öncelikli çıkışa geç"
+
+#: crates/ubikit-settings/src/audio_priority.rs:133
+#: crates/ubikit-settings/src/output_switcher.rs:103
+#: extension/ubikit@furkan.github.io/panel/mixer.js:179
+#: extension/ubikit@furkan.github.io/panel/priority.js:83
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:476
+#: extension/ubikit@furkan.github.io/panel/switcher.js:50
+msgid "No outputs found"
+msgstr "Çıkış bulunamadı"
+
+#: crates/ubikit-settings/src/audio_priority.rs:143
+#: extension/ubikit@furkan.github.io/panel/priority.js:87
+msgid "Microphone priority"
+msgstr "Mikrofon önceliği"
+
+#: crates/ubikit-settings/src/audio_priority.rs:144
+msgid "Automatically switch to the highest-priority microphone"
+msgstr "Otomatik olarak en yüksek öncelikli mikrofona geç"
+
+#: crates/ubikit-settings/src/audio_priority.rs:145
+#: extension/ubikit@furkan.github.io/panel/mixer.js:195
+#: extension/ubikit@furkan.github.io/panel/priority.js:89
+msgid "No microphones found"
+msgstr "Mikrofon bulunamadı"
+
+#: crates/ubikit-settings/src/device_list.rs:69
+#: extension/ubikit@furkan.github.io/panel/priority.js:38
+msgid "Current"
+msgstr "Geçerli"
+
+#: crates/ubikit-settings/src/device_list.rs:82
+#: extension/ubikit@furkan.github.io/panel/priority.js:41
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:505
+msgid "Move Up"
+msgstr "Yukarı Taşı"
+
+#: crates/ubikit-settings/src/device_list.rs:83
+#: extension/ubikit@furkan.github.io/panel/priority.js:43
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:508
+msgid "Move Down"
+msgstr "Aşağı Taşı"
+
+#: crates/ubikit-settings/src/live.rs:109
+#: extension/ubikit@furkan.github.io/panel/mixer.js:128
+#: extension/ubikit@furkan.github.io/panel/mixer.js:213
+msgid "Reconnecting to the sound server…"
+msgstr "Ses sunucusuna yeniden bağlanılıyor…"
+
+#: crates/ubikit-settings/src/mic_mute.rs:28
+msgid "Turns your microphone off in every app with one click or a shortcut."
+msgstr "Mikrofonunuzu tek tıkla veya kısayolla tüm uygulamalarda kapatır."
+
+#: crates/ubikit-settings/src/mic_mute.rs:41
+#: extension/ubikit@furkan.github.io/panel/indicator.js:252
+#: extension/ubikit@furkan.github.io/shortcuts.js:21
+msgid "Microphone muted"
+msgstr "Mikrofon sessizde"
+
+#: crates/ubikit-settings/src/mic_mute.rs:60
+msgid "Show in the top bar while muted"
+msgstr "Sessizdeyken üst barda göster"
+
+#: crates/ubikit-settings/src/mic_mute.rs:62
+msgid ""
+"While this feature mutes the microphone, a red, crossed-out microphone "
+"appears next to the Ubikit icon."
+msgstr ""
+"Bu özellik mikrofonu sessize aldığında Ubikit simgesinin yanında kırmızı, "
+"üstü çizili bir mikrofon görünür."
+
+#: crates/ubikit-settings/src/mic_mute.rs:69
+msgid "Global shortcut"
+msgstr "Genel kısayol"
+
+#: crates/ubikit-settings/src/mic_mute.rs:76
+#: crates/ubikit-settings/src/output_switcher.rs:53
+msgid "Shortcut"
+msgstr "Kısayol"
+
+#: crates/ubikit-settings/src/mic_mute.rs:95
+#: extension/ubikit@furkan.github.io/panel/indicator.js:238
+msgid "Unmute Microphone"
+msgstr "Mikrofonun Sesini Aç"
+
+#: crates/ubikit-settings/src/output_switcher.rs:33
+#: extension/ubikit@furkan.github.io/panel/switcher.js:23
+msgid "Switch outputs with shortcut"
+msgstr "Kısayolla çıkış değiştir"
+
+#: crates/ubikit-settings/src/output_switcher.rs:64
+#: extension/ubikit@furkan.github.io/panel/switcher.js:40
+msgid "Outputs in cycle"
+msgstr "Döngüdeki çıkışlar"
+
+#: crates/ubikit-settings/src/output_switcher.rs:66
+#: extension/ubikit@furkan.github.io/panel/switcher.js:26
+msgid "Choose outputs; the shortcut moves to the next available one."
+msgstr "Çıkışları seçin; kısayol sıradaki kullanılabilir çıkışa geçer."
+
+#: crates/ubikit-settings/src/output_switcher.rs:143
+#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:176
+#: extension/ubikit@furkan.github.io/panel/switcher.js:43
+#, c-format, javascript-format
+msgid "%s (current)"
+msgstr "%s (geçerli)"
+
+#: crates/ubikit-settings/src/preset_offer.rs:47
+msgid "Install"
+msgstr "Kur"
+
+#: crates/ubikit-settings/src/preset_offer.rs:52
+msgid "Not Now"
+msgstr "Şimdi Değil"
+
+#: crates/ubikit-settings/src/preset_offer.rs:122
+msgid "New features were added to your preset: {}"
+msgstr "Ön ayarınıza yeni özellikler eklendi: {}"
+
+#: crates/ubikit-settings/src/shortcut_row.rs:56
+msgid "Disabled"
+msgstr "Devre dışı"
+
+#: crates/ubikit-settings/src/shortcut_row.rs:79
+msgid "Press a new shortcut"
+msgstr "Yeni kısayola basın"
+
+#: crates/ubikit-settings/src/shortcut_row.rs:80
+msgid "Press Escape to cancel."
+msgstr "İptal etmek için Esc'e basın."
+
+#: crates/ubikit-settings/src/shortcut_row.rs:87
+msgid "Set Shortcut"
+msgstr "Kısayol Ayarla"
+
+#: crates/ubikit-settings/src/shortcut_row.rs:121
+msgid "Use Ctrl, Alt or Super with a letter or number."
+msgstr "Bir harf veya rakamla Ctrl, Alt ya da Super kullanın."
+
 #: extension/ubikit@furkan.github.io/panel/indicator.js:22
 msgid "Mixer"
 msgstr "Mikser"
@@ -1288,39 +1460,13 @@ msgstr "Yeniden dene"
 msgid "until %s"
 msgstr "%s saatine kadar"
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:238
-msgid "Unmute Microphone"
-msgstr "Mikrofonun Sesini Aç"
-
-#: extension/ubikit@furkan.github.io/panel/indicator.js:252
-#: extension/ubikit@furkan.github.io/shortcuts.js:21
-msgid "Microphone muted"
-msgstr "Mikrofon sessizde"
-
-#: extension/ubikit@furkan.github.io/panel/mixer.js:128
-#: extension/ubikit@furkan.github.io/panel/mixer.js:213
-msgid "Reconnecting to the sound server…"
-msgstr "Ses sunucusuna yeniden bağlanılıyor…"
-
 #: extension/ubikit@furkan.github.io/panel/mixer.js:178
 msgid "Output"
 msgstr "Çıkış"
 
-#: extension/ubikit@furkan.github.io/panel/mixer.js:179
-#: extension/ubikit@furkan.github.io/panel/priority.js:83
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:476
-#: extension/ubikit@furkan.github.io/panel/switcher.js:50
-msgid "No outputs found"
-msgstr "Çıkış bulunamadı"
-
 #: extension/ubikit@furkan.github.io/panel/mixer.js:194
 msgid "Microphone"
 msgstr "Mikrofon"
-
-#: extension/ubikit@furkan.github.io/panel/mixer.js:195
-#: extension/ubikit@furkan.github.io/panel/priority.js:89
-msgid "No microphones found"
-msgstr "Mikrofon bulunamadı"
 
 #: extension/ubikit@furkan.github.io/panel/mixer.js:200
 msgid "Using default until this microphone returns."
@@ -1373,42 +1519,19 @@ msgstr "Tümü"
 msgid "Hidden: %d"
 msgstr "Gizli: %d"
 
-#: extension/ubikit@furkan.github.io/panel/priority.js:34
-msgid "Unavailable"
-msgstr "Kullanılamıyor"
-
-#: extension/ubikit@furkan.github.io/panel/priority.js:38
-msgid "Current"
-msgstr "Geçerli"
-
-#: extension/ubikit@furkan.github.io/panel/priority.js:41
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:505
-msgid "Move Up"
-msgstr "Yukarı Taşı"
-
-#: extension/ubikit@furkan.github.io/panel/priority.js:43
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:508
-msgid "Move Down"
-msgstr "Aşağı Taşı"
-
 #: extension/ubikit@furkan.github.io/panel/priority.js:78
 msgid ""
 "Devices are chosen in priority order. A higher-priority device takes over "
 "when it connects. When the active device disconnects, the next available one "
 "takes over."
-msgstr "Cihazlar öncelik sırasıyla seçilir. Daha yüksek öncelikli bir cihaz bağlandığında etkin olur. Etkin cihaz ayrıldığında sıradaki kullanılabilir cihaz devralır."
-
-#: extension/ubikit@furkan.github.io/panel/priority.js:81
-msgid "Output priority"
-msgstr "Çıkış önceliği"
+msgstr ""
+"Cihazlar öncelik sırasıyla seçilir. Daha yüksek öncelikli bir cihaz "
+"bağlandığında etkin olur. Etkin cihaz ayrıldığında sıradaki kullanılabilir "
+"cihaz devralır."
 
 #: extension/ubikit@furkan.github.io/panel/priority.js:82
 msgid "Switch to the highest-priority output automatically"
 msgstr "Otomatik olarak en yüksek öncelikli çıkışa geç"
-
-#: extension/ubikit@furkan.github.io/panel/priority.js:87
-msgid "Microphone priority"
-msgstr "Mikrofon önceliği"
 
 #: extension/ubikit@furkan.github.io/panel/priority.js:88
 msgid "Switch to the highest-priority microphone automatically"
@@ -1417,12 +1540,6 @@ msgstr "Otomatik olarak en yüksek öncelikli mikrofona geç"
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:157
 msgid "Default"
 msgstr "Varsayılan"
-
-#: extension/ubikit@furkan.github.io/panel/sound-widgets.js:176
-#: extension/ubikit@furkan.github.io/panel/switcher.js:43
-#, javascript-format
-msgid "%s (current)"
-msgstr "%s (geçerli)"
 
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:279
 msgid "Invalid percent"
@@ -1448,21 +1565,9 @@ msgstr "Üste Sabitle"
 msgid "Hide from the List"
 msgstr "Listeden Gizle"
 
-#: extension/ubikit@furkan.github.io/panel/switcher.js:23
-msgid "Switch outputs with shortcut"
-msgstr "Kısayolla çıkış değiştir"
-
-#: extension/ubikit@furkan.github.io/panel/switcher.js:26
-msgid "Choose outputs; the shortcut moves to the next available one."
-msgstr "Çıkışları seçin; kısayol sıradaki kullanılabilir çıkışa geçer."
-
 #: extension/ubikit@furkan.github.io/panel/switcher.js:30
 msgid "Settings…"
 msgstr "Ayarlar…"
-
-#: extension/ubikit@furkan.github.io/panel/switcher.js:40
-msgid "Outputs in cycle"
-msgstr "Döngüdeki çıkışlar"
 
 #: extension/ubikit@furkan.github.io/shortcuts.js:24
 msgid "Microphone on"
