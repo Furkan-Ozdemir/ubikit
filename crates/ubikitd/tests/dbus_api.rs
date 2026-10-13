@@ -656,3 +656,69 @@ fn a_lost_sound_server_shows_reconnecting() {
     apply(&t, json!([{"op": "reconnect"}]));
     wait_until("connected", || state(&p, "mixer")["server"] == "connected");
 }
+
+/// Forwards every FeatureStateChanged signal to a channel so a test can
+/// wait for one with a deadline (the blocking iterator has no timeout).
+fn signal_channel(p: &UbikitProxyBlocking<'static>) -> std::sync::mpsc::Receiver<(String, Value)> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let signals = p.receive_feature_state_changed().unwrap();
+    std::thread::spawn(move || {
+        for signal in signals {
+            let args = signal.args().unwrap();
+            let sent = tx.send((args.feature().to_string(), parse(args.state().clone())));
+            if sent.is_err() {
+                break;
+            }
+        }
+    });
+    rx
+}
+
+/// Collects signals until each of `features` has reported `server == want`
+/// (in any order) or `within` runs out; returns the features still missing.
+fn missing_server_signals(
+    rx: &std::sync::mpsc::Receiver<(String, Value)>,
+    features: &[&str],
+    want: &str,
+    within: Duration,
+) -> Vec<String> {
+    let mut missing: Vec<String> = features.iter().map(|f| f.to_string()).collect();
+    let deadline = Instant::now() + within;
+    while !missing.is_empty() {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            break;
+        };
+        match rx.recv_timeout(left) {
+            Ok((f, state)) if state["server"] == want => missing.retain(|m| *m != f),
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    missing
+}
+
+#[test]
+fn a_connection_change_is_signalled_to_clients() {
+    guard!();
+    let (_daemon, conn) = start();
+    let p = proxy(&conn);
+    let t = testing(&conn);
+    install(&p, "mixer");
+    install(&p, "mic_mute");
+    let rx = signal_channel(&p);
+    let features = ["mixer", "mic_mute"];
+
+    apply(&t, json!([{"op": "disconnect"}]));
+    let missing = missing_server_signals(&rx, &features, "reconnecting", Duration::from_secs(2));
+    assert!(
+        missing.is_empty(),
+        "no server=reconnecting signal for {missing:?}"
+    );
+
+    apply(&t, json!([{"op": "reconnect"}]));
+    let missing = missing_server_signals(&rx, &features, "connected", Duration::from_secs(2));
+    assert!(
+        missing.is_empty(),
+        "no server=connected signal for {missing:?}"
+    );
+}

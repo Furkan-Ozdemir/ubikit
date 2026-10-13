@@ -75,6 +75,11 @@ pub struct Runtime<B: SettingsBackend + 'static> {
     backend: B,
     slots: BTreeMap<&'static str, Slot>,
     fingerprint: Fingerprint,
+    /// The state clients were last told about, per feature. A feature whose
+    /// `state()` reads shared state (the sound hub) can change between calls;
+    /// comparing against this, not only against the state before one call,
+    /// keeps such a change from going unsignalled.
+    published: BTreeMap<&'static str, Value>,
 }
 
 impl<B: SettingsBackend + 'static> Runtime<B> {
@@ -96,8 +101,10 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
             backend,
             slots,
             fingerprint: (Vec::new(), Vec::new()),
+            published: BTreeMap::new(),
         };
         rt.fingerprint = rt.fingerprint();
+        rt.published = rt.snapshot();
         rt
     }
 
@@ -150,17 +157,22 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
             .collect()
     }
 
-    fn diff(&self, before: BTreeMap<&'static str, Value>) -> Vec<Event> {
-        self.slots
+    /// Events for every feature whose state differs from `before` or from
+    /// what clients were last told (see `published`).
+    fn diff(&mut self, before: BTreeMap<&'static str, Value>) -> Vec<Event> {
+        let now = self.snapshot();
+        let events = now
             .iter()
-            .filter_map(|(id, slot)| {
-                let now = Self::state_of(slot);
-                (before.get(id) != Some(&now)).then(|| Event::StateChanged {
-                    feature: (*id).to_string(),
-                    state: now,
-                })
+            .filter(|(id, state)| {
+                before.get(*id) != Some(*state) || self.published.get(*id) != Some(*state)
             })
-            .collect()
+            .map(|(id, state)| Event::StateChanged {
+                feature: (*id).to_string(),
+                state: state.clone(),
+            })
+            .collect();
+        self.published = now;
+        events
     }
 
     /// Applies the writes a feature staged during one call, in order. A failed
@@ -427,6 +439,8 @@ mod tests {
     struct Probe {
         log: RefCell<Vec<String>>,
         fail_start: Cell<bool>,
+        /// State a feature reads from outside itself (like the sound hub).
+        outside: Cell<u32>,
     }
 
     struct Fake {
@@ -474,6 +488,7 @@ mod tests {
                     self.count += 1;
                     Ok(json!({ "count": self.count }))
                 }
+                "touch" => Ok(Value::Null),
                 "fail" => Err(InvokeError::Failed("nope".into())),
                 other => Err(InvokeError::UnknownAction(other.into())),
             }
@@ -487,6 +502,9 @@ mod tests {
         fn state(&self) -> Map<String, Value> {
             let mut m = Map::new();
             m.insert("count".into(), json!(self.count));
+            if self.probe.outside.get() != 0 {
+                m.insert("outside".into(), json!(self.probe.outside.get()));
+            }
             m
         }
     }
@@ -550,6 +568,25 @@ mod tests {
         assert_eq!(events.last(), Some(&Event::CatalogChanged));
         assert_eq!(status(&rt, "keep_awake"), "stopped");
         assert_eq!(*probe.log.borrow(), vec!["start", "stop"]);
+    }
+
+    #[test]
+    fn a_change_made_outside_a_call_is_signalled_by_the_next_call() {
+        let (mut rt, probe) = runtime();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        // The feature's state moves before the call that reports it begins.
+        probe.outside.set(7);
+        let (_, events) = block_on(rt.invoke("keep_awake", "touch", json!({}))).unwrap();
+        assert_eq!(
+            events,
+            vec![Event::StateChanged {
+                feature: "keep_awake".into(),
+                state: json!({"status": "running", "count": 0, "outside": 7})
+            }]
+        );
+        // Told once; a second call with nothing new is quiet.
+        let (_, events) = block_on(rt.invoke("keep_awake", "touch", json!({}))).unwrap();
+        assert!(events.is_empty());
     }
 
     #[test]
