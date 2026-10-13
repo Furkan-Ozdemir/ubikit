@@ -94,13 +94,13 @@ export function shouldReport(last, text, now) {
 
 /**
  * Shows an OSD on every monitor through whichever API the running Shell has:
- * GNOME 46 `show(monitor, icon, label)` (-1 = all), newer Shells `showAll(icon, label)`.
+ * `show(monitor, icon, label)` (-1 = all; GNOME 46-48), else `showAll(icon, label)`.
  */
 export function showOnAllMonitors(manager, icon, label) {
-    if (typeof manager.showAll === 'function')
-        manager.showAll(icon, label);
-    else
+    if (typeof manager.show === 'function')
         manager.show(-1, icon, label);
+    else
+        manager.showAll(icon, label);
 }
 
 // Features whose state the Mixer tab shows, whatever their own `panel_tab` says.

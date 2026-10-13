@@ -259,11 +259,13 @@ test('errors repeat only after 5 s', () => {
     eq(shouldReport({text: 'a', time: 0}, 'b', 1), true);
 });
 
-test('OSD uses showAll on newer Shells and show(-1, ...) on GNOME 46', () => {
+test('OSD prefers show(-1, ...) and falls back to showAll', () => {
     const calls = [];
     showOnAllMonitors({showAll: (...a) => calls.push(['showAll', ...a])}, 'icon', 'label');
     showOnAllMonitors({show: (...a) => calls.push(['show', ...a])}, 'icon', 'label');
-    eq(calls, [['showAll', 'icon', 'label'], ['show', -1, 'icon', 'label']]);
+    showOnAllMonitors({show: (...a) => calls.push(['show', ...a]), showAll: () => calls.push(['wrong'])},
+        'icon', 'label');
+    eq(calls, [['showAll', 'icon', 'label'], ['show', -1, 'icon', 'label'], ['show', -1, 'icon', 'label']]);
 });
 
 test('only states shown on the active tab need a re-render', () => {
