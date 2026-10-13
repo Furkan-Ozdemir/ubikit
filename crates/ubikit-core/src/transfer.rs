@@ -172,7 +172,7 @@ mod tests {
         let out = export(&b);
         assert_eq!(out["format"], "ubikit-settings");
         assert_eq!(out["version"], 1);
-        assert_eq!(out["keys"].as_object().unwrap().len(), 31);
+        assert_eq!(out["keys"].as_object().unwrap().len(), 84);
         assert_eq!(
             out["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
             30
@@ -209,7 +209,7 @@ mod tests {
             KEEP_AWAKE_DURATION.to_string(),
             SettingValue::U32(45)
         )));
-        assert_eq!(plan.values.len(), 30);
+        assert_eq!(plan.values.len(), 83);
     }
 
     #[test]
@@ -280,6 +280,22 @@ mod tests {
         assert_eq!(
             err.to_string(),
             "io.github.furkan.Ubikit.keep-awake/default-duration-minutes: value out of range"
+        );
+    }
+
+    #[test]
+    fn a_choice_outside_the_list_rejects_the_import() {
+        let b = MemoryBackend::with_defaults();
+        let text = json!({
+            "format": FORMAT, "version": VERSION,
+            "keys": {"io.github.furkan.Ubikit.monitor/temperature-unit": "kelvin"}
+        })
+        .to_string();
+        assert_eq!(
+            plan_import(&b, &text, &yes),
+            Err(ImportError::OutOfRange(
+                "io.github.furkan.Ubikit.monitor/temperature-unit".into()
+            ))
         );
     }
 

@@ -23,6 +23,10 @@ lint: node_modules
 
 test-extension:
 	gjs -m tests/extension/run.js
+	for f in tests/extension/*.test.js; do \
+		[ -e "$$f" ] || continue; \
+		gjs -m "$$f" || exit 1; \
+	done
 
 check: lint test test-extension check-po
 

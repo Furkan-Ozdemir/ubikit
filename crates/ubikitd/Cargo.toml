@@ -17,6 +17,7 @@ gettext-rs.workspace = true
 gio.workspace = true
 glib.workspace = true
 glib-unix.workspace = true
+libc.workspace = true
 libpulse-binding.workspace = true
 libpulse-glib-binding.workspace = true
 serde.workspace = true

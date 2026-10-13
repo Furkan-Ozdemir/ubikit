@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 11:17+0300\n"
+"POT-Creation-Date: 2026-10-13 12:30+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -618,62 +618,62 @@ msgid "CPU"
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1048
-msgid "Processor usage, temperature and per-core history."
-msgstr ""
-
-#: crates/ubikit-core/src/catalog.rs:1059
-msgid "GPU"
+msgid "Processor usage and temperature."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:1060
-msgid "Graphics usage and temperature for NVIDIA, AMD and Intel."
+msgid "GPU"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1071
+#: crates/ubikit-core/src/catalog.rs:1061
+msgid "Graphics usage and temperature."
+msgstr ""
+
+#: crates/ubikit-core/src/catalog.rs:1073
 msgid "Memory"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1072
-msgid "Memory and swap usage with pressure history."
+#: crates/ubikit-core/src/catalog.rs:1074
+msgid "Memory use and pressure."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1083
+#: crates/ubikit-core/src/catalog.rs:1086
 msgid "Network"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1084
-msgid "Live traffic, session totals, local IP and speed test."
+#: crates/ubikit-core/src/catalog.rs:1087
+msgid "Network speed and usage."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1095
-msgid "Disk"
+#: crates/ubikit-core/src/catalog.rs:1099
+msgid "Disks"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1096
-msgid "Disk space and read and write activity."
+#: crates/ubikit-core/src/catalog.rs:1100
+msgid "Disk space and activity."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1107
-msgid "Battery and Power"
+#: crates/ubikit-core/src/catalog.rs:1112
+msgid "Power"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1108
-msgid "Battery health, charge time and power draw."
+#: crates/ubikit-core/src/catalog.rs:1113
+msgid "Battery, power and charging."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1119
+#: crates/ubikit-core/src/catalog.rs:1125
 msgid "Connected Devices"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1120
-msgid "Battery levels of Bluetooth mice, keyboards and headphones."
+#: crates/ubikit-core/src/catalog.rs:1126
+msgid "Count connected external USB peripherals."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1131
+#: crates/ubikit-core/src/catalog.rs:1138
 msgid "Fan Control"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1132
+#: crates/ubikit-core/src/catalog.rs:1139
 msgid "Set fan speeds or temperature curves (experimental)."
 msgstr ""
 

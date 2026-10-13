@@ -32,3 +32,4 @@ anyhow = "1"
 roxmltree = "0.21"
 libpulse-binding = { version = "2.30", default-features = false, features = ["pa_v14"] }
 libpulse-glib-binding = "2.29"
+libc = "0.2"

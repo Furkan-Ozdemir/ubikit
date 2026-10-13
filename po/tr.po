@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 11:17+0300\n"
+"POT-Creation-Date: 2026-10-13 12:29+0300\n"
 "PO-Revision-Date: 2026-10-12 23:31+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -655,62 +655,62 @@ msgid "CPU"
 msgstr "CPU"
 
 #: crates/ubikit-core/src/catalog.rs:1048
-msgid "Processor usage, temperature and per-core history."
-msgstr "İşlemci kullanımı, sıcaklığı ve çekirdek başına geçmiş."
+msgid "Processor usage and temperature."
+msgstr "İşlemci kullanımı ve sıcaklığı."
 
-#: crates/ubikit-core/src/catalog.rs:1059
+#: crates/ubikit-core/src/catalog.rs:1060
 msgid "GPU"
 msgstr "GPU"
 
-#: crates/ubikit-core/src/catalog.rs:1060
-msgid "Graphics usage and temperature for NVIDIA, AMD and Intel."
-msgstr "NVIDIA, AMD ve Intel için grafik kullanımı ve sıcaklığı."
+#: crates/ubikit-core/src/catalog.rs:1061
+msgid "Graphics usage and temperature."
+msgstr "Grafik kullanımı ve sıcaklığı."
 
-#: crates/ubikit-core/src/catalog.rs:1071
+#: crates/ubikit-core/src/catalog.rs:1073
 msgid "Memory"
 msgstr "Bellek"
 
-#: crates/ubikit-core/src/catalog.rs:1072
-msgid "Memory and swap usage with pressure history."
-msgstr "Bellek ve takas alanı kullanımı ile baskı geçmişi."
+#: crates/ubikit-core/src/catalog.rs:1074
+msgid "Memory use and pressure."
+msgstr "Bellek kullanımı ve baskısı."
 
-#: crates/ubikit-core/src/catalog.rs:1083
+#: crates/ubikit-core/src/catalog.rs:1086
 msgid "Network"
 msgstr "Ağ"
 
-#: crates/ubikit-core/src/catalog.rs:1084
-msgid "Live traffic, session totals, local IP and speed test."
-msgstr "Canlı trafik, oturum toplamları, yerel IP ve hız testi."
+#: crates/ubikit-core/src/catalog.rs:1087
+msgid "Network speed and usage."
+msgstr "Ağ hızı ve kullanımı."
 
-#: crates/ubikit-core/src/catalog.rs:1095
-msgid "Disk"
-msgstr "Disk"
+#: crates/ubikit-core/src/catalog.rs:1099
+msgid "Disks"
+msgstr "Diskler"
 
-#: crates/ubikit-core/src/catalog.rs:1096
-msgid "Disk space and read and write activity."
-msgstr "Disk alanı ile okuma ve yazma etkinliği."
+#: crates/ubikit-core/src/catalog.rs:1100
+msgid "Disk space and activity."
+msgstr "Disk alanı ve etkinliği."
 
-#: crates/ubikit-core/src/catalog.rs:1107
-msgid "Battery and Power"
-msgstr "Pil ve Güç"
+#: crates/ubikit-core/src/catalog.rs:1112
+msgid "Power"
+msgstr "Güç"
 
-#: crates/ubikit-core/src/catalog.rs:1108
-msgid "Battery health, charge time and power draw."
-msgstr "Pil sağlığı, şarj süresi ve güç tüketimi."
+#: crates/ubikit-core/src/catalog.rs:1113
+msgid "Battery, power and charging."
+msgstr "Pil, güç ve şarj."
 
-#: crates/ubikit-core/src/catalog.rs:1119
+#: crates/ubikit-core/src/catalog.rs:1125
 msgid "Connected Devices"
 msgstr "Bağlı Cihazlar"
 
-#: crates/ubikit-core/src/catalog.rs:1120
-msgid "Battery levels of Bluetooth mice, keyboards and headphones."
-msgstr "Bluetooth fare, klavye ve kulaklıkların pil düzeyleri."
+#: crates/ubikit-core/src/catalog.rs:1126
+msgid "Count connected external USB peripherals."
+msgstr "Bağlı harici USB çevre birimlerini sayın."
 
-#: crates/ubikit-core/src/catalog.rs:1131
+#: crates/ubikit-core/src/catalog.rs:1138
 msgid "Fan Control"
 msgstr "Fan Denetimi"
 
-#: crates/ubikit-core/src/catalog.rs:1132
+#: crates/ubikit-core/src/catalog.rs:1139
 msgid "Set fan speeds or temperature curves (experimental)."
 msgstr "Fan hızlarını ya da sıcaklık eğrilerini ayarlayın (deneysel)."
 
@@ -1786,6 +1786,18 @@ msgstr "Ubikit özelliklerini kurun ve yapılandırın"
 #: data/io.github.furkan.Ubikit.desktop.in:10
 msgid "utilities;mixer;monitor;keep awake;"
 msgstr "araçlar;yardımcı programlar;mikser;izleyici;uyanık tut;"
+
+#~ msgid "Live traffic, session totals, local IP and speed test."
+#~ msgstr "Canlı trafik, oturum toplamları, yerel IP ve hız testi."
+
+#~ msgid "Battery and Power"
+#~ msgstr "Pil ve Güç"
+
+#~ msgid "Battery health, charge time and power draw."
+#~ msgstr "Pil sağlığı, şarj süresi ve güç tüketimi."
+
+#~ msgid "Battery levels of Bluetooth mice, keyboards and headphones."
+#~ msgstr "Bluetooth fare, klavye ve kulaklıkların pil düzeyleri."
 
 #~ msgid "Set volume per app and boost quiet audio past 100%."
 #~ msgstr ""

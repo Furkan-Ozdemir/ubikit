@@ -35,6 +35,58 @@ pub const MIC_SHORTCUT_ENABLED: &str = "shortcut-enabled";
 pub const MIC_SHORTCUT: &str = "ubikit-mic-mute-shortcut";
 pub const MIC_SHOW_INDICATOR: &str = "show-indicator";
 
+/// Display, panel, readout and alert-repeat preferences shared by every
+/// monitor feature (§5.1). Not a feature schema: it has no `enabled` key.
+pub const MONITOR_SCHEMA: &str = "io.github.furkan.Ubikit.monitor";
+pub const MON_INTERVAL: &str = "interval-seconds";
+pub const MON_TEMPERATURE_UNIT: &str = "temperature-unit";
+pub const MON_SPEED_UNIT: &str = "network-speed-unit";
+pub const MON_MEMORY_METRIC: &str = "memory-metric";
+pub const MON_GRAPH_SCALE: &str = "graph-scale";
+pub const MON_GRAPH_KEYS: [&str; 7] = [
+    "graph-cpu",
+    "graph-gpu",
+    "graph-memory",
+    "graph-network",
+    "graph-disk",
+    "graph-power",
+    "graph-battery",
+];
+pub const MON_SECTION_ORDER: &str = "panel-section-order";
+pub const MON_SYSTEM_ORDER: &str = "panel-system-order";
+pub const MON_NETWORK_ORDER: &str = "panel-network-order";
+pub const MON_DISK_ORDER: &str = "panel-disk-order";
+pub const MON_POWER_ORDER: &str = "panel-power-order";
+pub const MON_HIDDEN: &str = "panel-hidden";
+pub const MON_READOUT_ORDER: &str = "readout-order";
+pub const MON_READOUTS: &str = "readouts";
+pub const MON_APPEARANCE: &str = "readout-appearance";
+pub const MON_BAR_NORMAL: &str = "readout-bar-normal-color";
+pub const MON_BAR_ELEVATED: &str = "readout-bar-elevated-color";
+pub const MON_BAR_CRITICAL: &str = "readout-bar-critical-color";
+pub const MON_BAR_MEDIUM: &str = "readout-bar-medium-threshold";
+pub const MON_BAR_HIGH: &str = "readout-bar-high-threshold";
+pub const MON_COMBINE_TEMPS: &str = "readout-combine-temperatures";
+pub const MON_SEPARATE: &str = "readout-separate";
+pub const MON_SPACING: &str = "readout-spacing";
+pub const MON_HIDE_ICON: &str = "readout-hide-icon";
+pub const MON_MEMORY_STYLE: &str = "readout-memory-style";
+pub const MON_DISK_STYLE: &str = "readout-disk-style";
+pub const MON_UPLOAD_FIRST: &str = "readout-network-upload-first";
+pub const MON_COOLDOWN: &str = "alert-cooldown-minutes";
+pub const ALERT_USAGE: &str = "alert-usage";
+pub const ALERT_USAGE_THRESHOLD: &str = "alert-usage-threshold";
+pub const ALERT_TEMPERATURE: &str = "alert-temperature";
+pub const ALERT_TEMPERATURE_THRESHOLD: &str = "alert-temperature-threshold";
+pub const ALERT_CRITICAL_PRESSURE: &str = "alert-critical-pressure";
+pub const ALERT_LOW_SPACE: &str = "alert-low-space";
+pub const ALERT_FREE_PERCENT: &str = "alert-free-percent";
+pub const DISK_EJECT_EXCLUDED: &str = "eject-excluded";
+pub const ALERT_LOW_BATTERY: &str = "alert-low-battery";
+pub const ALERT_BATTERY_PERCENT: &str = "alert-battery-percent";
+pub const ALERT_BATTERY_TEMPERATURE: &str = "alert-battery-temperature";
+pub const ALERT_BATTERY_TEMPERATURE_THRESHOLD: &str = "alert-battery-temperature-threshold";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingValue {
     Bool(bool),
@@ -203,11 +255,167 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
                 (MIC_SHOW_INDICATOR, SettingValue::Bool(true)),
             ],
         ),
+        (
+            MONITOR_SCHEMA.to_string(),
+            vec![
+                (MON_INTERVAL, SettingValue::U32(2)),
+                (MON_TEMPERATURE_UNIT, s("celsius")),
+                (MON_SPEED_UNIT, s("bytes")),
+                (MON_MEMORY_METRIC, s("used")),
+                (MON_GRAPH_SCALE, SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[0], SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[1], SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[2], SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[3], SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[4], SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[5], SettingValue::Bool(true)),
+                (MON_GRAPH_KEYS[6], SettingValue::Bool(true)),
+                (
+                    MON_SECTION_ORDER,
+                    list(&["system", "network", "disk", "power"]),
+                ),
+                (
+                    MON_SYSTEM_ORDER,
+                    list(&["temps", "usage", "memory", "uptime", "connected-devices"]),
+                ),
+                (
+                    MON_NETWORK_ORDER,
+                    list(&["speed", "totals", "addresses", "test"]),
+                ),
+                (
+                    MON_DISK_ORDER,
+                    list(&["usage", "activity", "smart", "protection", "tools"]),
+                ),
+                (
+                    MON_POWER_ORDER,
+                    list(&[
+                        "charge",
+                        "temperature",
+                        "system",
+                        "adapter",
+                        "battery",
+                        "remaining",
+                        "health",
+                        "peripherals",
+                    ]),
+                ),
+                (MON_HIDDEN, list(&[])),
+                (
+                    MON_READOUT_ORDER,
+                    list(&[
+                        "cpu",
+                        "cpu-temperature",
+                        "gpu",
+                        "gpu-temperature",
+                        "memory",
+                        "battery",
+                        "battery-time",
+                        "battery-temperature",
+                        "peripheral-battery",
+                        "network",
+                        "disk-usage",
+                        "disk-activity",
+                        "connected-devices",
+                        "power",
+                    ]),
+                ),
+                (MON_READOUTS, list(&[])),
+                (MON_APPEARANCE, s("values")),
+                (MON_BAR_NORMAL, s("#64D2FF")),
+                (MON_BAR_ELEVATED, s("#FFD60A")),
+                (MON_BAR_CRITICAL, s("#FF453A")),
+                (MON_BAR_MEDIUM, SettingValue::U32(70)),
+                (MON_BAR_HIGH, SettingValue::U32(90)),
+                (MON_COMBINE_TEMPS, SettingValue::Bool(true)),
+                (MON_SEPARATE, SettingValue::Bool(false)),
+                (MON_SPACING, s("compact")),
+                (MON_HIDE_ICON, SettingValue::Bool(false)),
+                (MON_MEMORY_STYLE, s("percent")),
+                (MON_DISK_STYLE, s("percent")),
+                (MON_UPLOAD_FIRST, SettingValue::Bool(false)),
+                (MON_COOLDOWN, SettingValue::U32(15)),
+            ],
+        ),
+        (
+            catalog::schema_id("monitor_cpu"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (ALERT_USAGE, SettingValue::Bool(false)),
+                (ALERT_USAGE_THRESHOLD, SettingValue::U32(90)),
+                (ALERT_TEMPERATURE, SettingValue::Bool(false)),
+                (ALERT_TEMPERATURE_THRESHOLD, SettingValue::U32(90)),
+            ],
+        ),
+        (
+            catalog::schema_id("monitor_gpu"),
+            vec![(KEY_ENABLED, SettingValue::Bool(true))],
+        ),
+        (
+            catalog::schema_id("monitor_memory"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (ALERT_CRITICAL_PRESSURE, SettingValue::Bool(false)),
+            ],
+        ),
+        (
+            catalog::schema_id("monitor_network"),
+            vec![(KEY_ENABLED, SettingValue::Bool(true))],
+        ),
+        (
+            catalog::schema_id("monitor_disk"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (ALERT_LOW_SPACE, SettingValue::Bool(false)),
+                (ALERT_FREE_PERCENT, SettingValue::U32(10)),
+                (DISK_EJECT_EXCLUDED, list(&[])),
+            ],
+        ),
+        (
+            catalog::schema_id("monitor_power"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (ALERT_LOW_BATTERY, SettingValue::Bool(false)),
+                (ALERT_BATTERY_PERCENT, SettingValue::U32(15)),
+                (ALERT_BATTERY_TEMPERATURE, SettingValue::Bool(false)),
+                (ALERT_BATTERY_TEMPERATURE_THRESHOLD, SettingValue::U32(40)),
+            ],
+        ),
+        (
+            catalog::schema_id("connected_devices"),
+            vec![(KEY_ENABLED, SettingValue::Bool(true))],
+        ),
     ]
 }
 
 /// The `<range>` of an unsigned key, if the schema declares one.
 pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
+    if schema == MONITOR_SCHEMA {
+        return match key {
+            MON_INTERVAL => Some((1, 5)),
+            MON_COOLDOWN => Some((2, 60)),
+            MON_BAR_MEDIUM => Some((1, 99)),
+            MON_BAR_HIGH => Some((2, 100)),
+            _ => None,
+        };
+    }
+    let feature = |id: &str| schema == catalog::schema_id(id);
+    if feature("monitor_cpu") {
+        match key {
+            ALERT_USAGE_THRESHOLD => return Some((50, 100)),
+            ALERT_TEMPERATURE_THRESHOLD => return Some((70, 105)),
+            _ => {}
+        }
+    }
+    if feature("monitor_disk") && key == ALERT_FREE_PERCENT {
+        return Some((5, 30));
+    }
+    if feature("monitor_power") {
+        match key {
+            ALERT_BATTERY_PERCENT => return Some((5, 50)),
+            ALERT_BATTERY_TEMPERATURE_THRESHOLD => return Some((30, 50)),
+            _ => {}
+        }
+    }
     if schema == catalog::schema_id("keep_awake") && key == KEEP_AWAKE_DURATION {
         return Some((0, 1440));
     }
@@ -215,6 +423,23 @@ pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
         return Some((10, 100));
     }
     None
+}
+
+/// The `<choices>` of a string key, if the schema declares them (§5.3).
+pub fn str_choices(schema: &str, key: &str) -> Option<&'static [&'static str]> {
+    if schema != MONITOR_SCHEMA {
+        return None;
+    }
+    Some(match key {
+        MON_TEMPERATURE_UNIT => &["celsius", "fahrenheit"],
+        MON_SPEED_UNIT => &["bytes", "bits"],
+        MON_MEMORY_METRIC => &["used", "app"],
+        MON_APPEARANCE => &["values", "bars"],
+        MON_SPACING => &["compact", "standard"],
+        MON_MEMORY_STYLE => &["percent", "dot", "both"],
+        MON_DISK_STYLE => &["percent", "free", "used"],
+        _ => return None,
+    })
 }
 
 /// What a string key holding JSON must parse to. Checked on import.
@@ -336,8 +561,9 @@ impl SettingsBackend for MemoryBackend {
     }
 
     fn range_check(&self, schema: &str, key: &str, value: &SettingValue) -> bool {
-        match (u32_range(schema, key), value) {
-            (Some((min, max)), SettingValue::U32(n)) => (min..=max).contains(n),
+        match (u32_range(schema, key), str_choices(schema, key), value) {
+            (Some((min, max)), _, SettingValue::U32(n)) => (min..=max).contains(n),
+            (_, Some(choices), SettingValue::Str(s)) => choices.contains(&s.as_str()),
             _ => true,
         }
     }
@@ -371,6 +597,14 @@ mod tests {
                 catalog::schema_id("sound_output_switcher"),
                 catalog::schema_id("audio_priority"),
                 catalog::schema_id("mic_mute"),
+                MONITOR_SCHEMA.to_string(),
+                catalog::schema_id("monitor_cpu"),
+                catalog::schema_id("monitor_gpu"),
+                catalog::schema_id("monitor_memory"),
+                catalog::schema_id("monitor_network"),
+                catalog::schema_id("monitor_disk"),
+                catalog::schema_id("monitor_power"),
+                catalog::schema_id("connected_devices"),
             ]
         );
         assert_eq!(
@@ -383,7 +617,91 @@ mod tests {
             ]
         );
         let total: usize = b.schemas().iter().map(|s| b.keys(s).len()).sum();
-        assert_eq!(total, 31);
+        assert_eq!(total, 84);
+        assert_eq!(b.keys(MONITOR_SCHEMA).len(), 34);
+    }
+
+    #[test]
+    fn monitor_defaults_match_the_spec() {
+        let b = MemoryBackend::with_defaults();
+        let m = MONITOR_SCHEMA;
+        assert_eq!(get_u32(&b, m, MON_INTERVAL), Some(2));
+        assert_eq!(
+            get_str(&b, m, MON_TEMPERATURE_UNIT).as_deref(),
+            Some("celsius")
+        );
+        assert_eq!(get_str(&b, m, MON_SPEED_UNIT).as_deref(), Some("bytes"));
+        assert_eq!(get_str(&b, m, MON_MEMORY_METRIC).as_deref(), Some("used"));
+        for key in MON_GRAPH_KEYS {
+            assert_eq!(get_bool(&b, m, key), Some(true), "{key}");
+        }
+        assert_eq!(
+            get_str_list(&b, m, MON_SECTION_ORDER),
+            Some(vec![
+                "system".into(),
+                "network".into(),
+                "disk".into(),
+                "power".into()
+            ])
+        );
+        assert_eq!(get_str_list(&b, m, MON_READOUTS), Some(vec![]));
+        assert_eq!(get_str_list(&b, m, MON_READOUT_ORDER).unwrap().len(), 14);
+        assert_eq!(get_str(&b, m, MON_BAR_NORMAL).as_deref(), Some("#64D2FF"));
+        assert_eq!(get_u32(&b, m, MON_BAR_MEDIUM), Some(70));
+        assert_eq!(get_u32(&b, m, MON_BAR_HIGH), Some(90));
+        assert_eq!(get_bool(&b, m, MON_COMBINE_TEMPS), Some(true));
+        assert_eq!(get_str(&b, m, MON_SPACING).as_deref(), Some("compact"));
+        assert_eq!(get_u32(&b, m, MON_COOLDOWN), Some(15));
+        let cpu = catalog::schema_id("monitor_cpu");
+        assert_eq!(get_bool(&b, &cpu, ALERT_USAGE), Some(false));
+        assert_eq!(get_u32(&b, &cpu, ALERT_USAGE_THRESHOLD), Some(90));
+        assert_eq!(get_u32(&b, &cpu, ALERT_TEMPERATURE_THRESHOLD), Some(90));
+        let disk = catalog::schema_id("monitor_disk");
+        assert_eq!(get_u32(&b, &disk, ALERT_FREE_PERCENT), Some(10));
+        assert_eq!(get_str_list(&b, &disk, DISK_EJECT_EXCLUDED), Some(vec![]));
+        let power = catalog::schema_id("monitor_power");
+        assert_eq!(get_u32(&b, &power, ALERT_BATTERY_PERCENT), Some(15));
+        assert_eq!(
+            get_u32(&b, &power, ALERT_BATTERY_TEMPERATURE_THRESHOLD),
+            Some(40)
+        );
+        assert_eq!(
+            b.keys(&catalog::schema_id("connected_devices")),
+            vec!["enabled"]
+        );
+    }
+
+    #[test]
+    fn monitor_ranges_and_choices_are_checked() {
+        let b = MemoryBackend::with_defaults();
+        let m = MONITOR_SCHEMA;
+        assert_eq!(u32_range(m, MON_INTERVAL), Some((1, 5)));
+        assert_eq!(u32_range(m, MON_COOLDOWN), Some((2, 60)));
+        assert_eq!(u32_range(m, MON_BAR_MEDIUM), Some((1, 99)));
+        assert_eq!(u32_range(m, MON_BAR_HIGH), Some((2, 100)));
+        let cpu = catalog::schema_id("monitor_cpu");
+        assert_eq!(
+            u32_range(&cpu, ALERT_TEMPERATURE_THRESHOLD),
+            Some((70, 105))
+        );
+        assert_eq!(
+            u32_range(&catalog::schema_id("monitor_power"), ALERT_BATTERY_PERCENT),
+            Some((5, 50))
+        );
+        assert!(!b.range_check(m, MON_INTERVAL, &SettingValue::U32(6)));
+        // In range but not one of 1/2/5: allowed by the schema, cleaned on read (§5.3).
+        assert!(b.range_check(m, MON_INTERVAL, &SettingValue::U32(3)));
+        assert_eq!(
+            str_choices(m, MON_DISK_STYLE),
+            Some(&["percent", "free", "used"][..])
+        );
+        assert_eq!(str_choices(m, MON_BAR_NORMAL), None);
+        assert!(!b.range_check(m, MON_TEMPERATURE_UNIT, &SettingValue::Str("kelvin".into())));
+        assert!(b.range_check(
+            m,
+            MON_TEMPERATURE_UNIT,
+            &SettingValue::Str("fahrenheit".into())
+        ));
     }
 
     #[test]
