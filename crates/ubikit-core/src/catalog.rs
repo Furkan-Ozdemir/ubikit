@@ -1045,8 +1045,9 @@ pub static CATALOG: &[Entry] = &[
         2,
         T_SYSTEM,
         n_("CPU"),
-        n_("Processor usage, temperature and per-core history."),
-    ),
+        n_("Processor usage and temperature."),
+    )
+    .done(),
     f(
         "monitor_gpu",
         MO,
@@ -1057,8 +1058,9 @@ pub static CATALOG: &[Entry] = &[
         2,
         T_SYSTEM,
         n_("GPU"),
-        n_("Graphics usage and temperature for NVIDIA, AMD and Intel."),
-    ),
+        n_("Graphics usage and temperature."),
+    )
+    .done(),
     f(
         "monitor_memory",
         MO,
@@ -1069,20 +1071,22 @@ pub static CATALOG: &[Entry] = &[
         2,
         T_SYSTEM,
         n_("Memory"),
-        n_("Memory and swap usage with pressure history."),
-    ),
+        n_("Memory use and pressure."),
+    )
+    .done(),
     f(
         "monitor_network",
         MO,
         DAEMON,
         POLLING,
         NO_PERM,
-        FULL,
+        PARTIAL,
         2,
         T_SYSTEM,
         n_("Network"),
-        n_("Live traffic, session totals, local IP and speed test."),
-    ),
+        n_("Network speed and usage."),
+    )
+    .done(),
     f(
         "monitor_disk",
         MO,
@@ -1092,21 +1096,23 @@ pub static CATALOG: &[Entry] = &[
         FULL,
         2,
         T_SYSTEM,
-        n_("Disk"),
-        n_("Disk space and read and write activity."),
-    ),
+        n_("Disks"),
+        n_("Disk space and activity."),
+    )
+    .done(),
     f(
         "monitor_power",
         MO,
         DAEMON,
         POLLING,
         NO_PERM,
-        FULL,
+        PARTIAL,
         2,
         T_SYSTEM,
-        n_("Battery and Power"),
-        n_("Battery health, charge time and power draw."),
-    ),
+        n_("Power"),
+        n_("Battery, power and charging."),
+    )
+    .done(),
     f(
         "connected_devices",
         MO,
@@ -1117,8 +1123,9 @@ pub static CATALOG: &[Entry] = &[
         2,
         T_SYSTEM,
         n_("Connected Devices"),
-        n_("Battery levels of Bluetooth mice, keyboards and headphones."),
-    ),
+        n_("Count connected external USB peripherals."),
+    )
+    .done(),
     f(
         "fan_control",
         MO,
@@ -1206,7 +1213,7 @@ mod tests {
     }
 
     #[test]
-    fn implemented_set_matches_phase_one() {
+    fn implemented_set_matches_phase_two() {
         let implemented: Vec<_> = CATALOG
             .iter()
             .filter(|e| e.implemented)
@@ -1219,12 +1226,80 @@ mod tests {
                 "sound_output_switcher",
                 "audio_priority",
                 "mic_mute",
-                "keep_awake"
+                "keep_awake",
+                "monitor_cpu",
+                "monitor_gpu",
+                "monitor_memory",
+                "monitor_network",
+                "monitor_disk",
+                "monitor_power",
+                "connected_devices",
             ]
         );
         let ka = find("keep_awake").unwrap();
         assert_eq!(ka.phase, 0);
         assert_eq!(ka.panel_tab, Some(PanelTab::Controls));
+    }
+
+    #[test]
+    fn monitor_entries_match_phase_two() {
+        let expected = [
+            (
+                "monitor_cpu",
+                Support::Full,
+                "CPU",
+                "Processor usage and temperature.",
+            ),
+            (
+                "monitor_gpu",
+                Support::Partial,
+                "GPU",
+                "Graphics usage and temperature.",
+            ),
+            (
+                "monitor_memory",
+                Support::Full,
+                "Memory",
+                "Memory use and pressure.",
+            ),
+            (
+                "monitor_network",
+                Support::Partial,
+                "Network",
+                "Network speed and usage.",
+            ),
+            (
+                "monitor_disk",
+                Support::Full,
+                "Disks",
+                "Disk space and activity.",
+            ),
+            (
+                "monitor_power",
+                Support::Partial,
+                "Power",
+                "Battery, power and charging.",
+            ),
+            (
+                "connected_devices",
+                Support::Full,
+                "Connected Devices",
+                "Count connected external USB peripherals.",
+            ),
+        ];
+        for (id, support, name, description) in expected {
+            let e = find(id).unwrap();
+            assert_eq!(e.support, support, "{id}");
+            assert_eq!((e.name, e.description), (name, description), "{id}");
+            assert_eq!(e.side, Side::Daemon, "{id}");
+            assert_eq!(e.energy, Energy::Polling, "{id}");
+            assert_eq!(e.panel_tab, Some(PanelTab::System), "{id}");
+            assert!(e.permissions.is_empty(), "{id}");
+            assert_eq!(e.phase, 2, "{id}");
+        }
+        let fan = find("fan_control").unwrap();
+        assert!(!fan.implemented);
+        assert_eq!(fan.phase, 9);
     }
 
     #[test]

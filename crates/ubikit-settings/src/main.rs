@@ -13,6 +13,7 @@ mod landing;
 mod live;
 mod mic_mute;
 mod mixer;
+mod monitor;
 mod output_switcher;
 mod preset_offer;
 mod request;
@@ -51,16 +52,17 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
-/// Styles shared by the sound pages (amber for volumes above 100%) and the
-/// settings search highlight.
+/// Styles shared by the sound pages (amber for volumes above 100%), the
+/// settings search highlight and the System Monitor's top bar preview.
 fn load_css() {
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&format!(
-        ".ubikit-boost {{ color: #e5a50a; }} scale.ubikit-boost trough highlight {{ background: #e5a50a; }}{}",
-        landing::CSS
+        ".ubikit-boost {{ color: #e5a50a; }} scale.ubikit-boost trough highlight {{ background: #e5a50a; }}{}{}",
+        landing::CSS,
+        monitor::CSS
     ));
     gtk::style_context_add_provider_for_display(
         &display,

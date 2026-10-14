@@ -13,6 +13,10 @@ Audio Device Priority and Mute Microphone work today, next to Keep Awake.
 The roadmap lives in `docs/superpowers/specs/2026-10-12-ubikit-asama0-design.md`; the sound design is in
 `docs/superpowers/specs/2026-10-13-ubikit-asama1-ses-design.md`.
 
+**Phase 2 (System):** CPU, GPU, Memory, Network, Disks, Power and Connected Devices monitors — System tab
+with graphs, top bar readouts, alerts, optional read-only administrator helper. The system design is in
+`docs/superpowers/specs/2026-10-13-ubikit-asama2-sistem-design.md`.
+
 The Dynamic Island features were moved to the last phase (Phase 10) by decision, so the phases in between
 ship without them.
 
@@ -23,6 +27,19 @@ ship without them.
   idle (some browsers) are not listed until they play; their saved settings and order are kept.
 - Switching a jack (port) on the same sound card lowers the volume when headphones are unplugged, but does
   not restore the speaker level when they are plugged back in.
+- There is no network use per app: Linux would need counting rules or an eBPF program in the kernel, which the
+  read-only helper does not add.
+- Energy impact is not measured per app; the list adds up each app's share of CPU and GPU time (the macOS app
+  does the same).
+- GPU usage is not available with the `nouveau` driver (temperature is shown). On Intel only your own
+  processes' GPU work is counted; the NVIDIA driver gives no per-app GPU use.
+- System power while plugged in needs the administrator helper (RAPL); without it only the CPU package is
+  shown. The adapter rating appears only when USB-C PD reports it.
+- Battery health is the raw full/design capacity, not macOS's smoothed "Maximum Capacity".
+- Memory has no wired/purgeable breakdown; compressed memory appears only with zram/zswap, and pressure is
+  derived from PSI.
+- The extra SMART fields (power cycles, totals, health) need smartmontools and administrator permission.
+- Performance/efficiency core classes appear only on Intel hybrid CPUs.
 
 ## Build
 
@@ -63,11 +80,39 @@ gnome-extensions enable ubikit@furkan.github.io
 
 Do not mix both installs: run `make uninstall` before installing the package.
 
+## Administrator helper (optional)
+
+Two readings need root: system power (Intel RAPL) and extended disk health (SMART). Ubikit never runs as
+root itself. Instead an optional, read-only helper (`ubikit-privileged-helper`) is started on the system
+bus by D-Bus activation, only after you grant access for one of those readings.
+
+- **What it reads:** average watts from RAPL over at least one second (rounded to 0.1 W), and a summary of
+  `smartctl` output (status, temperature, power cycles, power-on hours, totals read and written, health).
+- **What it never returns:** raw energy counters, disk serial numbers or models. It accepts no file paths and
+  writes nothing except its own grants file (`/var/lib/ubikit-helper/grants.json`). It exits after 60 s idle.
+- **Install:** press "Grant Access" in Settings → System Monitor (a `pkexec` dialog asks for your password
+  once and installs the helper under `/usr/local`), or run `make install-helper`; the .deb ships it under
+  `/usr`. `ubikit-privileged-helper --self-install --dry-run` lists the files it writes.
+- **Remove:** "Remove Administrator Helper" in Settings, `make uninstall-helper`, or
+  `packaging/uninstall.sh` (which removes it when present). "Revoke Access" keeps the helper but drops the
+  grant.
+- **Polkit actions:** `io.github.furkan.Ubikit.grant-power-readings` and
+  `io.github.furkan.Ubikit.grant-disk-health`, defined in `data/helper/io.github.furkan.Ubikit.policy`.
+
+SMART details also need `smartmontools` (`sudo apt install smartmontools`).
+
+## Privacy
+
+Ubikit makes one network connection, and only when you start it: the network speed test connects to
+`speed.cloudflare.com:443`. Cloudflare sees your IP address; Ubikit sends nothing else and keeps no
+results. There is no telemetry.
+
 ## How it fits together
 
 - `crates/ubikit-core` — feature catalog, presets, settings model, runtime, settings backup. No UI, no D-Bus.
 - `crates/ubikitd` — session service on `io.github.furkan.Ubikit1`, started by D-Bus activation through systemd.
 - `crates/ubikit-settings` — GTK 4 / libadwaita app: Features hub, feature pages, first-run wizard.
+- `crates/ubikit-helper` — optional read-only administrator helper on the system bus (power and disk health).
 - `extension/ubikit@furkan.github.io` — GNOME Shell extension: the top bar menu.
 
 Logs: `journalctl --user -u ubikitd`.

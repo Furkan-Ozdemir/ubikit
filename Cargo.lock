@@ -1498,6 +1498,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubikit-helper"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "ubikit-settings"
 version = "0.1.0"
 dependencies = [
@@ -1507,6 +1516,7 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
+ "libc",
  "serde",
  "serde_json",
  "ubikit-core",
@@ -1527,6 +1537,7 @@ dependencies = [
  "gio",
  "glib",
  "glib-unix",
+ "libc",
  "libpulse-binding",
  "libpulse-glib-binding",
  "serde",
@@ -1562,6 +1573,7 @@ version = "1.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7cc1186384beb7dd8eedea376413fd654937285ea6c9cfbb928dc3043ea4b606"
 dependencies = [
+ "getrandom",
  "js-sys",
  "serde_core",
  "wasm-bindgen",

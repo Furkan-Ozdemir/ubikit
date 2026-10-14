@@ -160,8 +160,12 @@ export class UbikitClient {
         this.refresh();
     }
 
-    /** Parsed result, or null after reporting the error. */
-    async invoke(feature, action, args = {}) {
+    /**
+     * Parsed result, or null after reporting the error. `quiet` calls (lease
+     * renewals, history fetches) only log: a feature that just stopped must
+     * not raise an error banner.
+     */
+    async invoke(feature, action, args = {}, {quiet = false} = {}) {
         if (!this._proxy || this._versionMismatch())
             return null;
         let json;
@@ -170,6 +174,10 @@ export class UbikitClient {
         } catch (e) {
             if (this._destroyed)
                 return null;
+            if (quiet) {
+                console.debug(`Ubikit: ${feature}.${action}: ${messageOf(e)}`);
+                return null;
+            }
             this._report(messageOf(e));
             this._refreshAfterFailure();
             return null;

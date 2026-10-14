@@ -34,6 +34,14 @@ print([e for e in ast.literal_eval(text) if e != '$UUID'])
     fi
 fi
 
+HELPER=/usr/local/libexec/ubikit/ubikit-privileged-helper
+if [[ -x "$HELPER" ]]; then
+    echo "Removing Ubikit's administrator helper from /usr/local (this asks for your password)…"
+    pkexec "$HELPER" --self-uninstall \
+        || echo "The administrator helper was not removed; run 'make uninstall-helper' later." >&2
+fi
+rm -rf "$PREFIX/libexec/ubikit"
+
 # Remove the activation files first so nothing restarts the service while
 # it is being stopped.
 rm -f "$DATADIR/dbus-1/services/io.github.furkan.Ubikit1.service" \

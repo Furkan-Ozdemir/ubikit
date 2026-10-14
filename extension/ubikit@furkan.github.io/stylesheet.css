@@ -38,3 +38,96 @@
 .ubikit-icon-button:hover { background-color: rgba(255, 255, 255, 0.1); }
 .ubikit-picker-button { padding: 2px 8px; }
 .ubikit-picker-content { spacing: 4px; }
+
+/* System tab (Phase 2, spec §8.2–§8.6). Series and bar colors are custom
+   properties read by cairo (`-ubikit-graph-primary`/`-secondary`,
+   `-ubikit-bar-fill`); a series without one uses the accent. */
+.ubikit-system-item { padding: 0; }
+.ubikit-system { min-width: 24em; spacing: 6px; padding: 4px 12px; }
+.ubikit-section-bar { spacing: 4px; padding-bottom: 4px; }
+.ubikit-section { padding: 4px 8px; border-radius: 999px; }
+.ubikit-section-active { background-color: rgba(255, 255, 255, 0.16); }
+.ubikit-section-icon { icon-size: 16px; }
+.ubikit-block { spacing: 4px; }
+.ubikit-block-title-row { spacing: 6px; }
+.ubikit-block-title { font-weight: bold; }
+.ubikit-block-icon { icon-size: 16px; }
+.ubikit-divider { height: 1px; background-color: rgba(255, 255, 255, 0.1); margin: 4px 0; }
+.ubikit-small { font-size: 0.8em; }
+.ubikit-link { padding: 6px 0; text-decoration: underline; }
+.ubikit-row-button { padding: 2px 0; border-radius: 6px; }
+.ubikit-row-button:hover { background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-chevron { icon-size: 12px; margin-right: 4px; }
+.ubikit-list-title { font-size: 0.9em; padding-top: 4px; }
+
+.ubikit-tiles { spacing: 8px; }
+.ubikit-tile { spacing: 2px; padding: 8px; border-radius: 8px; background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-tile-icon { icon-size: 16px; }
+.ubikit-tile-label { font-size: 10pt; color: rgba(255, 255, 255, 0.6); }
+.ubikit-tile-value { font-size: 15pt; font-weight: 600; font-feature-settings: "tnum"; }
+
+.ubikit-usage-row { spacing: 6px; }
+.ubikit-usage-label { min-width: 4em; }
+.ubikit-usage-value { min-width: 3em; text-align: right; font-feature-settings: "tnum"; }
+.ubikit-capsule { min-width: 60px; }
+.ubikit-bar-good { -ubikit-bar-fill: #2ec27e; }
+.ubikit-bar-warning { -ubikit-bar-fill: #f6d32d; }
+.ubikit-bar-critical { -ubikit-bar-fill: #e01b24; }
+
+.ubikit-pill { font-size: 0.85em; font-weight: bold; padding: 0 8px; border-radius: 999px; }
+.ubikit-pill-good { background-color: rgba(46, 194, 126, 0.25); color: #8ff0a4; }
+.ubikit-pill-warning { background-color: rgba(246, 211, 45, 0.25); color: #f9f06b; }
+.ubikit-pill-critical { background-color: rgba(224, 27, 36, 0.3); color: #ff7b63; }
+.ubikit-pill-unknown { background-color: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.6); }
+
+.ubikit-kv { spacing: 6px; }
+.ubikit-kv-label { min-width: 8em; }
+.ubikit-kv-value { text-align: right; font-feature-settings: "tnum"; }
+.ubikit-kv-subtitle { font-size: 0.85em; }
+
+.ubikit-speed { spacing: 12px; }
+.ubikit-speed-value { font-size: 13.5pt; font-weight: 600; font-feature-settings: "tnum"; }
+.ubikit-unit-button { font-size: 0.8em; padding: 0 6px; border-radius: 999px; }
+.ubikit-disk-read { color: #62a0ea; }
+.ubikit-disk-write { color: #f5a3c7; }
+
+.ubikit-volume { padding: 4px 8px; border-radius: 8px; spacing: 4px; }
+.ubikit-volume-active { background-color: rgba(255, 255, 255, 0.16); }
+
+.ubikit-app-list { spacing: 2px; padding-left: 16px; }
+.ubikit-app-row { spacing: 6px; padding: 2px 4px; border-radius: 6px; }
+.ubikit-app-row:hover { background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-app-name { min-width: 10em; }
+.ubikit-app-value { text-align: right; font-feature-settings: "tnum"; }
+.ubikit-access-note { font-size: 0.85em; color: #99c1f1; padding: 2px 0; }
+
+.ubikit-detail-card { spacing: 4px; padding: 8px; border-radius: 8px; background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-detail-icon { icon-size: 24px; }
+.ubikit-detail-primary { font-size: 28pt; font-weight: 600; font-feature-settings: "tnum"; }
+.ubikit-detail-secondary { font-size: 10.5pt; color: rgba(255, 255, 255, 0.6); }
+
+.ubikit-graph-box { margin-top: 2px; }
+.ubikit-graph { color: rgba(255, 255, 255, 0.8); }
+.ubikit-graph-scale { font-size: 8pt; color: rgba(255, 255, 255, 0.6); padding: 1px 3px; }
+.ubikit-graph-gpu { -ubikit-graph-primary: #33c7de; }
+.ubikit-graph-memory { -ubikit-graph-primary: #5be0b3; }
+.ubikit-graph-net { -ubikit-graph-secondary: #2ec27e; }
+.ubikit-graph-disk { -ubikit-graph-secondary: #f5a3c7; }
+.ubikit-graph-power { -ubikit-graph-primary: #ffa348; }
+.ubikit-graph-battery { -ubikit-graph-primary: #2ec27e; }
+.ubikit-core-matrix { color: rgba(255, 255, 255, 0.8); margin: 4px 0; }
+
+/* Top bar readouts (spec §8.7). */
+.ubikit-readouts { spacing: 8px; margin-right: 6px; }
+.ubikit-readout { spacing: 3px; }
+.ubikit-readout-column { spacing: 0; }
+.ubikit-readout-label { font-size: 7pt; letter-spacing: 0.05em; color: rgba(255, 255, 255, 0.7); }
+.ubikit-readout-value { font-size: 10pt; font-weight: bold; font-feature-settings: "tnum"; }
+.ubikit-readout-line { font-size: 8pt; font-weight: bold; font-feature-settings: "tnum"; }
+.ubikit-readout-letters { font-size: 6pt; font-weight: bold; color: rgba(255, 255, 255, 0.7); }
+.ubikit-readout-icon { icon-size: 16px; }
+.ubikit-readout-dot { width: 6px; height: 6px; border-radius: 3px; margin: 0 2px; }
+.ubikit-readout-dot-normal { background-color: #2ec27e; }
+.ubikit-readout-dot-caution { background-color: #f6d32d; }
+.ubikit-readout-dot-critical { background-color: #e01b24; }
+.ubikit-readout-dot-unknown { background-color: rgba(255, 255, 255, 0.4); }

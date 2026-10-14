@@ -149,4 +149,141 @@
       <summary>Show in the top bar while muted</summary>
     </key>
   </schema>
+  <schema id="io.github.furkan.Ubikit.monitor" path="/io/github/furkan/Ubikit/monitor/">
+    <key name="interval-seconds" type="u">
+      <range min="1" max="5"/>
+      <default>2</default>
+      <summary>Seconds between updates (1, 2 or 5)</summary>
+    </key>
+    <key name="temperature-unit" type="s">
+      <choices><choice value="celsius"/><choice value="fahrenheit"/></choices>
+      <default>'celsius'</default>
+      <summary>Temperature unit</summary>
+    </key>
+    <key name="network-speed-unit" type="s">
+      <choices><choice value="bytes"/><choice value="bits"/></choices>
+      <default>'bytes'</default>
+      <summary>Network speed unit</summary>
+    </key>
+    <key name="memory-metric" type="s">
+      <choices><choice value="used"/><choice value="app"/></choices>
+      <default>'used'</default>
+      <summary>Measure memory as used memory or app memory</summary>
+    </key>
+    <key name="graph-scale" type="b"><default>true</default><summary>Show the graph scale</summary></key>
+    <key name="graph-cpu" type="b"><default>true</default><summary>CPU graph</summary></key>
+    <key name="graph-gpu" type="b"><default>true</default><summary>GPU graph</summary></key>
+    <key name="graph-memory" type="b"><default>true</default><summary>Memory graph</summary></key>
+    <key name="graph-network" type="b"><default>true</default><summary>Network graph</summary></key>
+    <key name="graph-disk" type="b"><default>true</default><summary>Disk graph</summary></key>
+    <key name="graph-power" type="b"><default>true</default><summary>System power graph</summary></key>
+    <key name="graph-battery" type="b"><default>true</default><summary>Battery graph</summary></key>
+    <key name="panel-section-order" type="as">
+      <default>['system', 'network', 'disk', 'power']</default>
+      <summary>Order of the System tab sections</summary>
+    </key>
+    <key name="panel-system-order" type="as">
+      <default>['temps', 'usage', 'memory', 'uptime', 'connected-devices']</default>
+      <summary>Order of the System section blocks</summary>
+    </key>
+    <key name="panel-network-order" type="as">
+      <default>['speed', 'totals', 'addresses', 'test']</default>
+      <summary>Order of the Network section blocks</summary>
+    </key>
+    <key name="panel-disk-order" type="as">
+      <default>['usage', 'activity', 'smart', 'protection', 'tools']</default>
+      <summary>Order of the Disks section blocks</summary>
+    </key>
+    <key name="panel-power-order" type="as">
+      <default>['charge', 'temperature', 'system', 'adapter', 'battery', 'remaining', 'health', 'peripherals']</default>
+      <summary>Order of the Power section blocks</summary>
+    </key>
+    <key name="panel-hidden" type="as">
+      <default>[]</default>
+      <summary>Hidden sections (section:ID) and blocks (SECTION:BLOCK)</summary>
+    </key>
+    <key name="readout-order" type="as">
+      <default>['cpu', 'cpu-temperature', 'gpu', 'gpu-temperature', 'memory', 'battery', 'battery-time', 'battery-temperature', 'peripheral-battery', 'network', 'disk-usage', 'disk-activity', 'connected-devices', 'power']</default>
+      <summary>Order of the top bar readouts</summary>
+    </key>
+    <key name="readouts" type="as">
+      <default>[]</default>
+      <summary>Readouts shown in the top bar</summary>
+    </key>
+    <key name="readout-appearance" type="s">
+      <choices><choice value="values"/><choice value="bars"/></choices>
+      <default>'values'</default>
+      <summary>Usage display: values or bars</summary>
+    </key>
+    <key name="readout-bar-normal-color" type="s"><default>'#64D2FF'</default><summary>Bar color below the medium limit</summary></key>
+    <key name="readout-bar-elevated-color" type="s"><default>'#FFD60A'</default><summary>Bar color from the medium limit</summary></key>
+    <key name="readout-bar-critical-color" type="s"><default>'#FF453A'</default><summary>Bar color from the high limit</summary></key>
+    <key name="readout-bar-medium-threshold" type="u">
+      <range min="1" max="99"/>
+      <default>70</default>
+      <summary>Medium limit, percent</summary>
+    </key>
+    <key name="readout-bar-high-threshold" type="u">
+      <range min="2" max="100"/>
+      <default>90</default>
+      <summary>High limit, percent</summary>
+    </key>
+    <key name="readout-combine-temperatures" type="b"><default>true</default><summary>Combine usage and temperature</summary></key>
+    <key name="readout-separate" type="b"><default>false</default><summary>Separate readouts into their own top bar items</summary></key>
+    <key name="readout-spacing" type="s">
+      <choices><choice value="compact"/><choice value="standard"/></choices>
+      <default>'compact'</default>
+      <summary>Top bar spacing</summary>
+    </key>
+    <key name="readout-hide-icon" type="b"><default>false</default><summary>Hide the Ubikit icon while readouts are shown</summary></key>
+    <key name="readout-memory-style" type="s">
+      <choices><choice value="percent"/><choice value="dot"/><choice value="both"/></choices>
+      <default>'percent'</default>
+      <summary>Memory readout style</summary>
+    </key>
+    <key name="readout-disk-style" type="s">
+      <choices><choice value="percent"/><choice value="free"/><choice value="used"/></choices>
+      <default>'percent'</default>
+      <summary>Disk readout style</summary>
+    </key>
+    <key name="readout-network-upload-first" type="b"><default>false</default><summary>Show upload above download</summary></key>
+    <key name="alert-cooldown-minutes" type="u">
+      <range min="2" max="60"/>
+      <default>15</default>
+      <summary>Repeat the same alert after (2, 5, 15, 30 or 60 minutes)</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.monitor-cpu" path="/io/github/furkan/Ubikit/features/monitor-cpu/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="alert-usage" type="b"><default>false</default><summary>High CPU alert</summary></key>
+    <key name="alert-usage-threshold" type="u"><range min="50" max="100"/><default>90</default><summary>High CPU limit, percent</summary></key>
+    <key name="alert-temperature" type="b"><default>false</default><summary>High CPU temperature alert</summary></key>
+    <key name="alert-temperature-threshold" type="u"><range min="70" max="105"/><default>90</default><summary>CPU temperature limit, °C</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.monitor-gpu" path="/io/github/furkan/Ubikit/features/monitor-gpu/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.monitor-memory" path="/io/github/furkan/Ubikit/features/monitor-memory/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="alert-critical-pressure" type="b"><default>false</default><summary>Critical memory pressure alert</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.monitor-network" path="/io/github/furkan/Ubikit/features/monitor-network/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.monitor-disk" path="/io/github/furkan/Ubikit/features/monitor-disk/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="alert-low-space" type="b"><default>false</default><summary>Low disk space alert</summary></key>
+    <key name="alert-free-percent" type="u"><range min="5" max="30"/><default>10</default><summary>Low disk space limit, percent free</summary></key>
+    <key name="eject-excluded" type="as"><default>[]</default><summary>Drives Eject All never ejects (name, UUID or mount path)</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.monitor-power" path="/io/github/furkan/Ubikit/features/monitor-power/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="alert-low-battery" type="b"><default>false</default><summary>Low battery alert</summary></key>
+    <key name="alert-battery-percent" type="u"><range min="5" max="50"/><default>15</default><summary>Low battery limit, percent</summary></key>
+    <key name="alert-battery-temperature" type="b"><default>false</default><summary>High battery temperature alert</summary></key>
+    <key name="alert-battery-temperature-threshold" type="u"><range min="30" max="50"/><default>40</default><summary>Battery temperature limit, °C</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.connected-devices" path="/io/github/furkan/Ubikit/features/connected-devices/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+  </schema>
 </schemalist>

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall deb nested-shell smoke-audio
+.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall install-helper uninstall-helper deb nested-shell smoke-audio
 
 build:
 	cargo build --release
@@ -10,7 +10,8 @@ schemas:
 
 test: schemas
 	cargo test --workspace
-	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api -- --test-threads=1'
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api --test dbus_monitor -- --test-threads=1'
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikit-helper --test helper_bus -- --test-threads=1'
 
 node_modules: package.json
 	npm install
@@ -23,6 +24,10 @@ lint: node_modules
 
 test-extension:
 	gjs -m tests/extension/run.js
+	for f in tests/extension/*.test.js; do \
+		[ -e "$$f" ] || continue; \
+		gjs -m "$$f" || exit 1; \
+	done
 
 check: lint test test-extension check-po
 
@@ -40,16 +45,26 @@ LINGUAS := $(shell cat po/LINGUAS)
 # or char literal ("unterminated character constant"). Only that benign
 # warning is filtered; xgettext's exit status is kept, and
 # po/check-extraction.sh guards against silently dropped msgids.
+# A template that differs only in its POT-Creation-Date is not written, so
+# `make check` leaves the tree clean.
 pot:
 	err="$$(mktemp)"; \
 	xgettext --from-code=UTF-8 --package-name=ubikit --language=C \
-		--keyword=gettext --keyword=n_ -o po/ubikit.pot $(RUST_I18N) 2>"$$err"; \
+		--keyword=gettext --keyword=n_ -o po/ubikit.pot.new $(RUST_I18N) 2>"$$err"; \
 	status=$$?; \
 	grep -v 'warning: unterminated character constant' "$$err" >&2 || true; \
 	rm -f "$$err"; \
+	if [ $$status -ne 0 ]; then rm -f po/ubikit.pot.new; fi; \
 	exit $$status
-	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot $(JS_I18N)
-	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot $(DESKTOP_I18N)
+	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot.new $(JS_I18N) \
+		|| { rm -f po/ubikit.pot.new; exit 1; }
+	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot.new $(DESKTOP_I18N) \
+		|| { rm -f po/ubikit.pot.new; exit 1; }
+	if [ -f po/ubikit.pot ] && diff -q -I '^"POT-Creation-Date: ' po/ubikit.pot po/ubikit.pot.new >/dev/null; then \
+		rm po/ubikit.pot.new; \
+	else \
+		mv po/ubikit.pot.new po/ubikit.pot; \
+	fi
 
 locale:
 	for lang in $(LINGUAS); do \
@@ -73,6 +88,13 @@ install: build locale
 
 uninstall:
 	./packaging/uninstall.sh
+
+# Installs the administrator helper system-wide (/usr/local) without a grant.
+install-helper: build
+	sudo ./target/release/ubikit-privileged-helper --self-install
+
+uninstall-helper:
+	sudo /usr/local/libexec/ubikit/ubikit-privileged-helper --self-uninstall
 
 deb: build locale
 	./packaging/deb-assets.sh

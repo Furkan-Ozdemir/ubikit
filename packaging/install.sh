@@ -15,7 +15,7 @@ APP_ID="io.github.furkan.Ubikit"
 
 render() { sed "s|@BINDIR@|$BINDIR|g" "$1" > "$2"; }
 
-for bin in ubikitd ubikit-settings; do
+for bin in ubikitd ubikit-settings ubikit-privileged-helper; do
     if [[ ! -x "$ROOT/target/release/$bin" ]]; then
         echo "Missing target/release/$bin. Run 'make build' first." >&2
         exit 1
@@ -24,6 +24,9 @@ done
 for bin in ubikitd ubikit-settings; do
     install -Dm755 "$ROOT/target/release/$bin" "$BINDIR/$bin"
 done
+# The administrator helper is copied, not installed: the settings app installs
+# it system-wide with pkexec on the first "Grant access" (spec §9.6).
+install -Dm755 "$ROOT/target/release/ubikit-privileged-helper" "$PREFIX/libexec/ubikit/ubikit-privileged-helper"
 
 install -Dm644 "$ROOT/data/$APP_ID.gschema.xml" "$DATADIR/glib-2.0/schemas/$APP_ID.gschema.xml"
 glib-compile-schemas "$DATADIR/glib-2.0/schemas"

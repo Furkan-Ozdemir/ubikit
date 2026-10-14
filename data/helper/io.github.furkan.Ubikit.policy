@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Ubikit</vendor>
+  <vendor_url>https://github.com/furkan/ubikit</vendor_url>
+  <icon_name>io.github.furkan.Ubikit</icon_name>
+
+  <action id="io.github.furkan.Ubikit.grant-power-readings">
+    <description>Let Ubikit read system power consumption</description>
+    <description xml:lang="tr">Ubikit'in sistem güç tüketimini okumasına izin ver</description>
+    <message>Authentication is required to let Ubikit read the system's power consumption</message>
+    <message xml:lang="tr">Ubikit'in sistem güç tüketimini okumasına izin vermek için kimlik doğrulaması gerekiyor</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="io.github.furkan.Ubikit.grant-disk-health">
+    <description>Let Ubikit read disk health data</description>
+    <description xml:lang="tr">Ubikit'in disk sağlık verilerini okumasına izin ver</description>
+    <message>Authentication is required to let Ubikit read disk health data</message>
+    <message xml:lang="tr">Ubikit'in disk sağlık verilerini okumasına izin vermek için kimlik doğrulaması gerekiyor</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

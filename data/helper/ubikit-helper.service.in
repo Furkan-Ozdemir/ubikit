@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Ubikit's read-only administrator helper. D-Bus activated, exits after 60 s
+# idle. `systemd-analyze security` scores it 1.3.
+[Unit]
+Description=Ubikit privileged helper (read-only measurements)
+
+[Service]
+Type=dbus
+BusName=io.github.furkan.UbikitHelper1
+ExecStart=@LIBEXECDIR@/ubikit-privileged-helper
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_SYS_ADMIN
+ProtectSystem=strict
+StateDirectory=ubikit-helper
+StateDirectoryMode=0700
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+DevicePolicy=closed
+DeviceAllow=block-sd r
+DeviceAllow=block-blkext r
+DeviceAllow=char-nvme r
+DeviceAllow=block-virtblk r

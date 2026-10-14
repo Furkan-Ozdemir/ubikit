@@ -116,12 +116,38 @@ impl FeatureInfo {
     }
 }
 
-/// Features with a page in this app.
+/// The seven System Monitor features share one settings page (spec §10.1).
+pub const MONITOR_IDS: [&str; 7] = [
+    "monitor_cpu",
+    "monitor_gpu",
+    "monitor_memory",
+    "monitor_network",
+    "monitor_disk",
+    "monitor_power",
+    "connected_devices",
+];
+pub const MONITOR_PAGE: &str = "monitor";
+
+pub fn is_monitor(id: &str) -> bool {
+    MONITOR_IDS.contains(&id)
+}
+
+/// The sidebar page that holds feature `id`'s settings.
+pub fn page_of(id: &str) -> &str {
+    if is_monitor(id) {
+        MONITOR_PAGE
+    } else {
+        id
+    }
+}
+
+/// Features with a page in this app (the monitors through the shared one).
 pub fn has_page(id: &str) -> bool {
     matches!(
         id,
         "keep_awake" | "mixer" | "sound_output_switcher" | "audio_priority" | "mic_mute"
-    )
+    ) || id == MONITOR_PAGE
+        || is_monitor(id)
 }
 
 /// Connects to ubikitd (D-Bus activating it) and checks the API version.
@@ -211,6 +237,25 @@ mod tests {
             assert!(has_page(id), "{id}");
         }
         assert!(!has_page("music_block"));
+    }
+
+    #[test]
+    fn the_seven_monitors_share_one_page() {
+        for id in MONITOR_IDS {
+            assert!(has_page(id), "{id}");
+            assert_eq!(page_of(id), "monitor");
+        }
+        assert!(has_page("monitor"));
+        assert_eq!(page_of("keep_awake"), "keep_awake");
+        assert!(!is_monitor("monitor"));
+        let c = edit("monitor_cpu", |f| {
+            f["installed"] = json!(true);
+            f["implemented"] = json!(true);
+        });
+        assert_eq!(
+            c.pages().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+            ["monitor_cpu"]
+        );
     }
 
     #[test]

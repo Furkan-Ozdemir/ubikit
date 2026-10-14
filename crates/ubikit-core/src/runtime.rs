@@ -807,7 +807,7 @@ mod tests {
         block_on(rt.set_installed("keep_awake", false)).unwrap();
 
         let (report, events) = block_on(rt.import(&exported)).unwrap();
-        assert_eq!(report.applied, 31);
+        assert_eq!(report.applied, 84);
         assert!(report.skipped.is_empty());
         assert_eq!(events.last(), Some(&Event::CatalogChanged));
         assert_eq!(status(&rt, "keep_awake"), "running");

@@ -3,6 +3,7 @@
 
 pub mod catalog;
 pub mod feature;
+pub mod monitor;
 pub mod paths;
 pub mod presets;
 pub mod runtime;

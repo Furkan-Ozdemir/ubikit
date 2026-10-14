@@ -17,6 +17,7 @@ gettext-rs.workspace = true
 gio.workspace = true
 glib.workspace = true
 glib-unix.workspace = true
+libc.workspace = true
 libpulse-binding.workspace = true
 libpulse-glib-binding.workspace = true
 serde.workspace = true
@@ -29,6 +30,8 @@ zbus.workspace = true
 
 [dev-dependencies]
 futures-executor.workspace = true
+# Tests talk to an in-process peer that never answers (metrics::sysbus).
+zbus = { workspace = true, features = ["p2p"] }
 
 [package.metadata.deb]
 name = "ubikit"
@@ -38,8 +41,11 @@ license-file = ["../../LICENSE", "0"]
 extended-description = """\
 Ubikit puts the utilities you choose behind one GNOME top bar menu. \
 It ships the Features hub, Keep Awake, a per-app volume mixer, an output \
-switcher, audio device priority and a microphone mute."""
-depends = "$auto, gnome-shell (>= 46), pipewire-bin"
+switcher, audio device priority, a microphone mute and the system monitor."""
+depends = "$auto, gnome-shell (>= 46), pipewire-bin, glib-networking"
+recommends = "upower, udisks2, polkitd | policykit-1"
+suggests = "smartmontools"
+maintainer-scripts = "../../packaging/debian/"
 section = "utils"
 priority = "optional"
 assets = [
@@ -53,4 +59,9 @@ assets = [
     ["../../data/icons/ubikit-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/io.github.furkan.Ubikit-symbolic.svg", "644"],
     ["../../target/deb/extension/**/*", "usr/share/gnome-shell/extensions/ubikit@furkan.github.io/", "644"],
     ["../../target/deb/locale/**/*", "usr/share/locale/", "644"],
+    ["target/release/ubikit-privileged-helper", "usr/libexec/ubikit/", "755"],
+    ["../../target/deb/helper/io.github.furkan.UbikitHelper1.service", "usr/share/dbus-1/system-services/", "644"],
+    ["../../data/helper/io.github.furkan.UbikitHelper1.conf", "usr/share/dbus-1/system.d/", "644"],
+    ["../../target/deb/helper/ubikit-helper.service", "usr/lib/systemd/system/", "644"],
+    ["../../data/helper/io.github.furkan.Ubikit.policy", "usr/share/polkit-1/actions/", "644"],
 ]

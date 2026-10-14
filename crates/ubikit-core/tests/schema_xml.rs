@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use ubikit_core::settings::{schema_defaults, u32_range, SettingValue};
+use ubikit_core::settings::{schema_defaults, str_choices, u32_range, SettingValue};
 
 type Key = (String, String);
-type Spec = (String, String, Option<(u32, u32)>);
+type Spec = (String, String, Option<(u32, u32)>, Option<Vec<String>>);
 
 fn gvariant_text(v: &SettingValue) -> (String, String) {
     match v {
@@ -38,6 +38,8 @@ fn schema_xml_matches_defaults() {
         let id = schema.attribute("id").unwrap().to_string();
         let expected_path = if id == "io.github.furkan.Ubikit" {
             "/io/github/furkan/Ubikit/".to_string()
+        } else if id == "io.github.furkan.Ubikit.monitor" {
+            "/io/github/furkan/Ubikit/monitor/".to_string()
         } else {
             format!(
                 "/io/github/furkan/Ubikit/features/{}/",
@@ -65,7 +67,13 @@ fn schema_xml_matches_defaults() {
                     r.attribute("max").unwrap().parse().unwrap(),
                 )
             });
-            xml.insert((id.clone(), name), (ty, default, range));
+            let choices = key.children().find(|n| n.has_tag_name("choices")).map(|c| {
+                c.children()
+                    .filter(|n| n.has_tag_name("choice"))
+                    .map(|n| n.attribute("value").unwrap().to_string())
+                    .collect::<Vec<_>>()
+            });
+            xml.insert((id.clone(), name), (ty, default, range, choices));
         }
     }
 
@@ -75,7 +83,12 @@ fn schema_xml_matches_defaults() {
             let (ty, default) = gvariant_text(&value);
             expected.insert(
                 (schema.clone(), key.to_string()),
-                (ty, default, u32_range(&schema, key)),
+                (
+                    ty,
+                    default,
+                    u32_range(&schema, key),
+                    str_choices(&schema, key).map(|c| c.iter().map(|s| s.to_string()).collect()),
+                ),
             );
         }
     }

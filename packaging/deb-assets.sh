@@ -27,3 +27,7 @@ for mo in "$ROOT"/target/locale/*/LC_MESSAGES/ubikit.mo; do
     install -Dm644 "$mo" "$OUT/extension/locale/$lang/LC_MESSAGES/ubikit.mo"
     install -Dm644 "$mo" "$OUT/locale/$lang/LC_MESSAGES/ubikit.mo"
 done
+mkdir -p "$OUT/helper"
+for f in io.github.furkan.UbikitHelper1.service ubikit-helper.service; do
+    sed "s|@LIBEXECDIR@|/usr/libexec/ubikit|g" "$ROOT/data/helper/$f.in" > "$OUT/helper/$f"
+done

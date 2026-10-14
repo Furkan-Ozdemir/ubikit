@@ -9,6 +9,8 @@ mod gio_backend;
 mod i18n;
 mod launcher;
 mod logging;
+mod metrics;
+mod testing;
 
 use std::cell::Cell;
 use std::process::ExitCode;

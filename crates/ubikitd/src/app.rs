@@ -53,7 +53,8 @@ pub enum TestingCall {
 
 pub enum Msg {
     Call(Call),
-    /// Drives the fake audio backend (only with UBIKIT_AUDIO_BACKEND=fake).
+    /// Drives the fake audio backend and/or the fake system sources (only
+    /// with UBIKIT_AUDIO_BACKEND=fake or UBIKIT_SYSTEM_SOURCE=fake).
     Testing(TestingCall),
     SettingsChanged,
     /// Sent by a feature's own timers back to itself.
@@ -92,11 +93,13 @@ async fn serve() -> anyhow::Result<()> {
 
     let built = features::all(&conn, &tx);
     let fake = built.fake.clone();
-    if fake.is_some() {
+    let system_fake = built.system_fake.clone();
+    let monitor = built.monitor.clone();
+    if fake.is_some() || system_fake.is_some() {
         conn.object_server()
             .at(
-                crate::audio::testing::PATH,
-                crate::audio::testing::Testing::new(tx.clone()),
+                crate::testing::PATH,
+                crate::testing::Testing::new(tx.clone()),
             )
             .await?;
     }
@@ -114,7 +117,9 @@ async fn serve() -> anyhow::Result<()> {
     while let Ok(msg) = rx.recv().await {
         match msg {
             Msg::Call(call) => handle_call(&mut runtime, &conn, call).await,
-            Msg::Testing(call) => handle_testing(fake.as_deref(), call),
+            Msg::Testing(call) => {
+                handle_testing(fake.as_deref(), system_fake.as_deref(), &monitor, call)
+            }
             Msg::SettingsChanged => {
                 let events = runtime.settings_changed().await;
                 emit(&conn, events).await;
@@ -139,18 +144,64 @@ async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
-fn handle_testing(fake: Option<&crate::audio::fake::FakeBackend>, call: TestingCall) {
-    let Some(fake) = fake else { return };
+/// Applies Testing ops in order: audio ops to the fake sound server,
+/// `sys_*`/`speed_script`/`notify_fail`/`helper` to the fake system, and
+/// `sys_tick` to the hub. The reply is the system snapshot when any system
+/// op was present, otherwise the audio snapshot.
+fn handle_testing(
+    fake: Option<&crate::audio::fake::FakeBackend>,
+    system: Option<&crate::metrics::fake::FakeSystem>,
+    monitor: &crate::metrics::hub::MetricsHub,
+    call: TestingCall,
+) {
+    use crate::metrics::fake::SYSTEM_OPS;
     match call {
         TestingCall::Apply { ops, reply } => {
-            let result = serde_json::from_str::<Value>(&ops)
-                .map_err(|e| e.to_string())
-                .and_then(|ops| fake.apply_ops(&ops))
-                .map(|()| fake.snapshot_json().to_string());
-            let _ = reply.send(result);
+            let run = || -> Result<Value, String> {
+                let ops: Value = serde_json::from_str(&ops).map_err(|e| e.to_string())?;
+                let list = ops.as_array().ok_or("ops must be a JSON array")?;
+                let mut touched_system = false;
+                for op in list {
+                    let name = op["op"].as_str().unwrap_or_default();
+                    if name == "sys_tick" || SYSTEM_OPS.contains(&name) {
+                        let system = system.ok_or("the fake system sources are not enabled")?;
+                        touched_system = true;
+                        if name == "sys_tick" {
+                            monitor.tick_now();
+                        } else {
+                            system.apply_op(op)?;
+                        }
+                    } else {
+                        let fake = fake.ok_or("the fake audio backend is not enabled")?;
+                        fake.apply_ops(&Value::Array(vec![op.clone()]))?;
+                    }
+                }
+                Ok(match (touched_system, system, fake) {
+                    (true, Some(s), _) => s.snapshot_json(),
+                    (_, _, Some(a)) => a.snapshot_json(),
+                    (_, Some(s), None) => s.snapshot_json(),
+                    (_, None, None) => Value::Null,
+                })
+            };
+            let _ = reply.send(run().map(|v| v.to_string()));
         }
         TestingCall::Calls(reply) => {
-            let _ = reply.send(serde_json::to_string(&fake.take_calls()).expect("calls serialize"));
+            let mut calls: Vec<Value> = fake
+                .map(|f| {
+                    f.take_calls()
+                        .into_iter()
+                        .map(|c| serde_json::to_value(c).expect("call serializes"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(s) = system {
+                calls.extend(
+                    s.take_calls()
+                        .into_iter()
+                        .map(|c| serde_json::to_value(c).expect("call serializes")),
+                );
+            }
+            let _ = reply.send(Value::Array(calls).to_string());
         }
     }
 }

@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+if [ "$1" = configure ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    dbus-send --system --type=method_call --dest=org.freedesktop.DBus / \
+        org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+    # An upgraded helper must not keep serving from the old binary.
+    systemctl try-restart ubikit-helper.service >/dev/null 2>&1 || true
+fi
+#DEBHELPER#

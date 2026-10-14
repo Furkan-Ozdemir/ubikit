@@ -286,7 +286,8 @@ fn configured_keys_are_read_or_refused() {
 
 #[test]
 fn state_files_are_restored_exactly() {
-    let dir = std::env::temp_dir().join(format!("ubikit-state-test-{}", std::process::id()));
+    // Not state_file.rs's directory: both tests run at once and remove theirs.
+    let dir = std::env::temp_dir().join(format!("ubikit-smoke-state-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("default-nodes");
     std::fs::write(&file, "new").unwrap();
