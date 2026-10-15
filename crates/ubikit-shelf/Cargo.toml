@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "ubikit-shelf"
+description = "Ubikit Shelf: a holding area for files, images, links and notes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+adw.workspace = true
+futures-util.workspace = true
+gettext-rs.workspace = true
+gio.workspace = true
+glib.workspace = true
+gtk.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+ubikit-core.workspace = true
+zbus.workspace = true

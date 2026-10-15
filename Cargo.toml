@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ubikit-core", "crates/ubikitd", "crates/ubikit-settings", "crates/ubikit-helper"]
+members = ["crates/ubikit-core", "crates/ubikitd", "crates/ubikit-settings", "crates/ubikit-helper", "crates/ubikit-shelf"]
 
 [workspace.package]
 version = "0.1.0"
