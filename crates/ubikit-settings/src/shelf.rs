@@ -200,6 +200,10 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .visible(dnd)
         .build();
     bind_choice(&settings, SH_DROP_ZONE_PLACEMENT, &placement, PLACEMENTS);
+    drop_zone
+        .bind_property("active", &placement, "sensitive")
+        .sync_create()
+        .build();
     opening.add(&placement);
     let note = adw::ActionRow::builder()
         .name("shelf-dnd-note")
