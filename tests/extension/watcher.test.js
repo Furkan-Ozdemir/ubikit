@@ -343,6 +343,23 @@ runTests([
         eq(b.client.calls, [record({kind: 'text', text: 'plain', app_id: 'org.gnome.texteditor'})]);
         finish(b);
     }],
+    ['a higher clear_seq clears; the first sight clears only a pending clear (§7.7)', () => {
+        const h = (seq, pending = false) => ({status: 'running', clear_seq: seq, clear_pending: pending});
+        // Enable or unlock with nothing pending: nothing happens.
+        eq(W.followClearSeq(null, h(0)), {seq: 0, clear: false});
+        eq(W.followClearSeq(null, h(3)), {seq: 3, clear: false});
+        // The lock clear came while the extension was disabled.
+        eq(W.followClearSeq(null, h(4, true)), {seq: 4, clear: true});
+        // While enabled: every higher seq clears once.
+        eq(W.followClearSeq(4, h(4, true)), {seq: 4, clear: false});
+        eq(W.followClearSeq(4, h(5, true)), {seq: 5, clear: true});
+        // A restarted service counts from zero again.
+        eq(W.followClearSeq(5, h(0)), {seq: 0, clear: false});
+        eq(W.followClearSeq(5, h(1, true)), {seq: 1, clear: true});
+        // Not running, or no seq: remember nothing new.
+        eq(W.followClearSeq(2, {status: 'stopped', clear_seq: 9, clear_pending: true}), {seq: 2, clear: false});
+        eq(W.followClearSeq(null, undefined), {seq: null, clear: false});
+    }],
     ['window-backed apps fall back to the WM class', () => {
         const display = {focus_window: {get_wm_class: () => 'KeePassXC'}};
         eq(W.focusAppId({focus_app: {get_id: () => 'window:12'}}, display), 'keepassxc');

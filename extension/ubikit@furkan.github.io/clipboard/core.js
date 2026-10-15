@@ -17,7 +17,7 @@ import {setClipboardCore, suspendShortcut} from '../shortcuts.js';
 import {Paster} from './paster.js';
 import {clearSelections, currentOwner, MULTI_MIME, releaseSelection, useSelection, writeClipboard}
     from './source.js';
-import {ClipboardWatcher, focusAppId, readMime} from './watcher.js';
+import {ClipboardWatcher, focusAppId, followClearSeq, readMime} from './watcher.js';
 
 // The real `seat`, `clock` and `shell` of a Paster (see paster.js).
 function shellSeat() {
@@ -180,19 +180,13 @@ export class ClipboardCore {
         this._quickWindow?.onState(this._states.get('clipboard_history'));
     }
 
-    // §7.7: the daemon decides, the Shell clears CLIPBOARD and PRIMARY.
+    // §7.7: the daemon decides, the Shell clears CLIPBOARD and PRIMARY and
+    // acknowledges, which also ends a clear_pending.
     _followClearSeq(history) {
-        if (history?.status !== 'running' || !Number.isInteger(history.clear_seq))
-            return;
-        const seq = history.clear_seq;
-        // First sight, or a restarted service counting from zero again.
-        if (this._clearSeq === null || seq < this._clearSeq) {
-            this._clearSeq = seq;
-            return;
-        }
-        if (seq === this._clearSeq)
-            return;
+        const {seq, clear} = followClearSeq(this._clearSeq, history);
         this._clearSeq = seq;
+        if (!clear)
+            return;
         clearSelections();
         this._client.invoke('clipboard_history', 'cleared', {seq}, {quiet: true});
     }

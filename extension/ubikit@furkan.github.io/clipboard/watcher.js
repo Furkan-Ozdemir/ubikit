@@ -52,6 +52,23 @@ export function focusAppId(tracker = null, display = global.display) {
  * sits in `inflight` (a Set), so its owner can abandon it on disable();
  * an abandoned run also settles as {timeout: true}.
  */
+/**
+ * core.js's auto-clear rule (spec §7.7): the clear_seq to remember and
+ * whether to empty CLIPBOARD and PRIMARY now. While enabled, every higher
+ * seq clears once. On first sight (enable, unlock, a restarted service)
+ * only a clear the daemon still reports as `clear_pending` does: GNOME
+ * disables the extension before the lock screen shows, so lock and sleep
+ * clears are requested while no Shell side listens.
+ */
+export function followClearSeq(lastSeq, history) {
+    if (history?.status !== 'running' || !Number.isInteger(history.clear_seq))
+        return {seq: lastSeq, clear: false};
+    const seq = history.clear_seq;
+    if (lastSeq === null || seq < lastSeq)
+        return {seq, clear: history.clear_pending === true};
+    return {seq, clear: seq > lastSeq};
+}
+
 function withTimeout(timeoutMs, run, {inflight = null, onLate = null} = {}) {
     const cancellable = new Gio.Cancellable();
     return new Promise((resolve, reject) => {

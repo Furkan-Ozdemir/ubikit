@@ -160,6 +160,7 @@ fn six_features_install_with_their_state_fields() {
             "shortcut_error",
             "takeover",
             "clear_seq",
+            "clear_pending",
             "auto_clear",
         ],
     );
@@ -349,6 +350,19 @@ fn auto_clear_counts_session_events_and_the_delay() {
     );
     apply(&t, json!([{"op": "desk_session", "event": "lock"}]));
     wait_until("clear after lock", || seq(&p) == start + 1);
+    let pending = |p: &UbikitProxyBlocking| state(p, "clipboard_history")["clear_pending"].clone();
+    assert_eq!(
+        pending(&p),
+        json!(true),
+        "no Shell has emptied the clipboard yet"
+    );
+    invoke(
+        &p,
+        "clipboard_history",
+        "cleared",
+        json!({"seq": start + 1}),
+    );
+    assert_eq!(pending(&p), json!(false));
     apply(
         &t,
         json!([{"op": "desk_session", "event": "unlock"}, {"op": "desk_session", "event": "lock"}]),

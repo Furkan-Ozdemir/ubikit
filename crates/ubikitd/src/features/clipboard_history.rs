@@ -137,6 +137,10 @@ pub struct ClipboardHistory {
     latest: Option<Content>,
     autoclear: AutoClear,
     clear_seq: u64,
+    /// The highest `clear_seq` a Shell reported as done (`cleared`). The
+    /// extension is disabled while the screen is locked, so a lock clear
+    /// is usually requested while no Shell side is listening (§7.7).
+    cleared_seq: u64,
     delay_timer: Option<TickHandle>,
     delay_token: u64,
     session: Option<(SessionWants, WatchHandle)>,
@@ -174,6 +178,7 @@ impl ClipboardHistory {
             latest: None,
             autoclear: AutoClear::new(now),
             clear_seq: 0,
+            cleared_seq: 0,
             delay_timer: None,
             delay_token: 0,
             session: None,
@@ -871,6 +876,7 @@ impl Feature for ClipboardHistory {
                 if seq >= self.clear_seq {
                     self.latest = None;
                 }
+                self.cleared_seq = self.cleared_seq.max(seq.min(self.clear_seq));
             }
             "shortcut_status" => {
                 let ok = bool_arg(&args, "ok")?;
@@ -966,6 +972,10 @@ impl Feature for ClipboardHistory {
         );
         m.insert("takeover".into(), json!(takeover));
         m.insert("clear_seq".into(), json!(self.clear_seq));
+        m.insert(
+            "clear_pending".into(),
+            json!(self.clear_seq > self.cleared_seq),
+        );
         m.insert(
             "auto_clear".into(),
             json!({"delay": a.delay, "seconds": a.seconds, "sleep": a.sleep,
@@ -1592,6 +1602,38 @@ mod tests {
         b.ok("cleared", json!({"seq": 1}));
         b.ok("cleared", json!({"seq": 2}));
         assert_eq!(b.state()["latest"], Value::Null);
+    }
+
+    #[test]
+    fn a_clear_stays_pending_until_the_shell_acknowledges_it() {
+        let mut b = Bench::new("pending");
+        assert_eq!(b.state()["clear_pending"], false, "nothing to clear yet");
+        b.set(CH_AUTO_CLEAR_ON_LOCK, SettingValue::Bool(true));
+        b.text("hello there");
+        let lock = json!({"op": "desk_session", "event": "lock"});
+        b.fake.apply(&lock).unwrap();
+        b.pump();
+        assert_eq!(b.state()["clear_seq"], 1);
+        assert_eq!(
+            b.state()["clear_pending"],
+            true,
+            "the Shell may be locked and away"
+        );
+        b.ok("cleared", json!({"seq": 0}));
+        assert_eq!(
+            b.state()["clear_pending"],
+            true,
+            "an older clear does not count"
+        );
+        b.ok("cleared", json!({"seq": 1}));
+        assert_eq!(b.state()["clear_pending"], false);
+        b.text("again");
+        b.fake.apply(&lock).unwrap();
+        b.pump();
+        assert_eq!(b.state()["clear_seq"], 2);
+        assert_eq!(b.state()["clear_pending"], true);
+        b.ok("cleared", json!({"seq": 7}));
+        assert_eq!(b.state()["clear_pending"], false);
     }
 
     #[test]
