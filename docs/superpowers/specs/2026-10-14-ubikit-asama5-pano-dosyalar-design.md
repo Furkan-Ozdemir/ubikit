@@ -631,6 +631,10 @@ gerekçesi: tercih değil çalışma durumu, dışa aktarılmaz):
 2. Dosya varsa (çökme sonrası yeniden başlatma): yeniden anlık görüntü alınmaz; geçerli değer `applied`'a eşitse bir
    şey yapılmaz; kullanıcı değeri o arada değiştirdiyse ve hâlâ kesişim varsa yalnızca kesişen hızlandırıcılar
    çıkarılır, `applied` güncellenir (`original` korunur).
+   Yalnızca **geçerli** geçmiş kısayoluyla çakışan hızlandırıcılar çıkarılmış kalır: kısayol değişince önceden
+   çıkarılıp artık çakışmayanlar `original`'deki yerlerine geri verilir; `removed` o an çıkarılanları tutar.
+   Örn. kısayol `<Super>m` kaydedilirse liste `['<Super>v']` olur (asla `[]`); `<Super>v`'ye dönülünce yine
+   `['<Super>m']`. Kaldırmada `applied` hâlâ geçerliyse `original` aynen yazılır.
 3. İlk kez uygulandığında bir kez bildirim: "Super+V artık pano geçmişini açar" / "GNOME bildirim listesi için
    Super+M'yi kullanın. Ubikit pano geçmişi kaldırılınca Super+V geri verilir."
 

@@ -118,7 +118,34 @@ fn same(a: &[String], b: &[String]) -> bool {
             .all(|(x, y)| normalize_accel(x) == normalize_accel(y))
 }
 
+fn has(list: &[String], accel: &str) -> bool {
+    let accel = normalize_accel(accel);
+    list.iter().any(|a| normalize_accel(a) == accel)
+}
+
+/// `out` plus the `items` it lacks, each at its place in `original`.
+fn put_back(mut out: Vec<String>, items: &[String], original: &[String]) -> Vec<String> {
+    for r in items {
+        if has(&out, r) {
+            continue;
+        }
+        let at = original
+            .iter()
+            .position(|o| o == r)
+            .unwrap_or(out.len())
+            .min(out.len());
+        out.insert(at, r.clone());
+    }
+    out
+}
+
 /// §7.8 "Apply": take the history shortcut out of toggle-message-tray.
+///
+/// Only accelerators that conflict with the current history shortcut stay
+/// removed: one removed earlier that no longer conflicts goes back to its
+/// original place (recording Super+M gives `['<Super>v']`, never `[]`).
+/// `original` is never replaced, so giving back restores it exactly;
+/// `removed` holds what is taken out now and `applied` what was written.
 pub fn plan_apply(current: &[String], wanted: &[String], existing: Option<&Snapshot>) -> Plan {
     let hits = conflicts(current, wanted);
     match existing {
@@ -141,23 +168,33 @@ pub fn plan_apply(current: &[String], wanted: &[String], existing: Option<&Snaps
                 }),
             }
         }
-        // `current == applied` alone is not enough: the history shortcut
-        // may have moved onto an accelerator GNOME still holds.
-        Some(_) if hits.is_empty() => Plan::Nothing,
         Some(s) => {
-            let value: Vec<String> = current
+            // Removed earlier and still in the way, plus new conflicts.
+            let mut removed: Vec<String> = s
+                .removed
+                .iter()
+                .filter(|r| !conflicts(std::slice::from_ref(*r), wanted).is_empty())
+                .cloned()
+                .collect();
+            for h in &hits {
+                if !has(&removed, h) {
+                    removed.push(h.clone());
+                }
+            }
+            let free: Vec<String> = s
+                .removed
+                .iter()
+                .filter(|r| !has(&removed, r))
+                .cloned()
+                .collect();
+            let kept: Vec<String> = current
                 .iter()
                 .filter(|a| !hits.contains(a))
                 .cloned()
                 .collect();
-            let mut removed = s.removed.clone();
-            for h in hits {
-                if !removed
-                    .iter()
-                    .any(|r| normalize_accel(r) == normalize_accel(&h))
-                {
-                    removed.push(h);
-                }
+            let value = put_back(kept, &free, &s.original);
+            if value == current && removed == s.removed {
+                return Plan::Nothing;
             }
             Plan::Write {
                 value: value.clone(),
@@ -177,20 +214,7 @@ pub fn plan_restore(current: &[String], snapshot: &Snapshot) -> Vec<String> {
     if same(current, &snapshot.applied) {
         return snapshot.original.clone();
     }
-    let mut out = current.to_vec();
-    for r in &snapshot.removed {
-        if out.iter().any(|a| normalize_accel(a) == normalize_accel(r)) {
-            continue;
-        }
-        let at = snapshot
-            .original
-            .iter()
-            .position(|o| o == r)
-            .unwrap_or(out.len())
-            .min(out.len());
-        out.insert(at, r.clone());
-    }
-    out
+    put_back(current.to_vec(), &snapshot.removed, &snapshot.original)
 }
 
 /// Giving back without a readable snapshot (§20): Super+V returns first.
@@ -462,21 +486,65 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
-    #[test]
-    fn a_new_conflict_with_the_remaining_list_is_still_taken() {
-        // The takeover is active and the history shortcut moves to Super+M,
-        // which GNOME still holds: the conflict check must run.
-        let s = snap();
-        let Plan::Write { value, snapshot } =
-            plan_apply(&v(&["<Super>m"]), &v(&["<Super>m"]), Some(&s))
-        else {
+    fn write(plan: Plan) -> (Vec<String>, Snapshot) {
+        let Plan::Write { value, snapshot } = plan else {
             panic!("expected a write")
         };
-        assert!(value.is_empty());
-        let s2 = snapshot.unwrap();
+        (value, snapshot.expect("a takeover keeps its snapshot"))
+    }
+
+    #[test]
+    fn only_current_conflicts_stay_removed_across_v_m_v() {
+        let original = v(&["<Super>v", "<Super>m"]);
+        // v: Super+V is taken.
+        let (value, s1) = write(plan_apply(&original, &v(&["<Super>v"]), None));
+        assert_eq!(value, v(&["<Super>m"]));
+        // v -> m: Super+M is taken, Super+V no longer conflicts and comes back.
+        let (value, s2) = write(plan_apply(&value, &v(&["<Super>m"]), Some(&s1)));
+        assert_eq!(value, v(&["<Super>v"]), "never an empty list");
+        assert_eq!(s2.original, original);
+        assert_eq!(s2.applied, v(&["<Super>v"]));
+        assert_eq!(s2.removed, v(&["<Super>m"]));
+        assert_eq!(
+            plan_apply(&value, &v(&["<Super>m"]), Some(&s2)),
+            Plan::Nothing
+        );
+        // m -> v: Super+M comes back at its original place.
+        let (value, s3) = write(plan_apply(&value, &v(&["<Super>v"]), Some(&s2)));
+        assert_eq!(value, v(&["<Super>m"]));
+        assert_eq!(s3.original, original);
+        assert_eq!(s3.applied, v(&["<Super>m"]));
+        assert_eq!(s3.removed, v(&["<Super>v"]));
+        // Uninstall still gives back the exact original.
+        assert_eq!(plan_restore(&value, &s3), original);
+        assert_eq!(plan_restore(&v(&["<Super>v"]), &s2), original);
+    }
+
+    #[test]
+    fn a_shortcut_with_both_accelerators_takes_both_and_gives_back_one() {
+        let original = v(&["<Super>v", "<Super>m"]);
+        let both = v(&["<Super>v", "<Super>m"]);
+        let (value, s1) = write(plan_apply(&original, &both, None));
+        assert!(value.is_empty(), "both conflict");
+        assert_eq!(s1.removed, original);
+        let (value, s2) = write(plan_apply(&value, &v(&["<Super>m"]), Some(&s1)));
+        assert_eq!(value, v(&["<Super>v"]));
+        assert_eq!(s2.removed, v(&["<Super>m"]));
+        assert_eq!(plan_restore(&value, &s2), original);
+    }
+
+    #[test]
+    fn given_back_accelerators_keep_the_users_other_changes() {
+        let s = snap();
+        // Meanwhile the user added Super+N; the shortcut moves to Super+M.
+        let (value, s2) = write(plan_apply(
+            &v(&["<Super>m", "<Super>n"]),
+            &v(&["<Super>m"]),
+            Some(&s),
+        ));
+        assert_eq!(value, v(&["<Super>v", "<Super>n"]));
+        assert_eq!(s2.removed, v(&["<Super>m"]));
         assert_eq!(s2.original, s.original);
-        assert!(s2.applied.is_empty());
-        assert_eq!(s2.removed, v(&["<Super>v", "<Super>m"]));
     }
 
     #[test]
