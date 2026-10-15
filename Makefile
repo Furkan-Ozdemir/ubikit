@@ -22,6 +22,9 @@ lint: node_modules
 	cargo clippy --workspace --all-targets -- -D warnings
 	npx --no-install eslint extension tests/extension
 
+# Local VFS only: gjs loads files through GIO, which would otherwise start
+# gvfs (and its FUSE mount) on whatever session bus the tests run under.
+test-extension: export GIO_USE_VFS = local
 test-extension:
 	gjs -m tests/extension/run.js
 	for f in tests/extension/*.test.js; do \
