@@ -41,7 +41,7 @@ const TAB_LABELS = {
 };
 
 // Tools tab cards, created while the tab is shown (spec §16.3–16.5).
-// factory({client, extensionPath, getStates}) → {actor, update(), onMenuOpen(), onMenuClose(), destroy()}
+// factory({client, extensionPath, getStates, closeMenu}) → {actor, update(), onMenuOpen(), onMenuClose(), destroy()}
 const TOOL_FACTORIES = new Map();
 
 export function registerToolCard(id, factory) {
@@ -52,8 +52,8 @@ registerToolCard('clipboard', ({client, extensionPath, getStates}) =>
     new ClipboardCard({client, extensionPath, getState: () => getStates().get('clipboard_history') ?? null}));
 registerToolCard('url', ({client, extensionPath, getStates}) =>
     new UrlCard({client, extensionPath, getState: () => getStates().get('url_cleaner') ?? null}));
-registerToolCard('shelf', ({client, extensionPath, getStates}) =>
-    new ShelfCard({client, extensionPath, getState: () => getStates().get('shelf') ?? null}));
+registerToolCard('shelf', ({client, extensionPath, getStates, closeMenu}) =>
+    new ShelfCard({client, extensionPath, closeMenu, getState: () => getStates().get('shelf') ?? null}));
 
 const DURATIONS = [
     [15, () => _('For 15 minutes')],
@@ -193,9 +193,10 @@ class UbikitIndicator extends PanelMenu.Button {
         return this._client;
     }
 
-    /** Bottom-left corner of the Ubikit button, where panel-opened windows go. */
+    /** Below the left edge of the Ubikit icon, where panel-opened windows go. */
     anchorPoint() {
-        const [x, y] = this.get_transformed_position();
+        const [x] = this._icon.get_transformed_position();
+        const [, y] = this.get_transformed_position();
         return {x: Math.round(x), y: Math.round(y + this.height)};
     }
 
@@ -392,7 +393,7 @@ class UbikitIndicator extends PanelMenu.Button {
             this._toolOrder = order;
             for (const id of ids) {
                 const card = TOOL_FACTORIES.get(id)({client: this._client, extensionPath: this._extensionPath,
-                    getStates: () => this._states});
+                    getStates: () => this._states, closeMenu: () => this.menu.close()});
                 const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
                     style_class: 'ubikit-tool-item'});
                 item.add_child(card.actor);

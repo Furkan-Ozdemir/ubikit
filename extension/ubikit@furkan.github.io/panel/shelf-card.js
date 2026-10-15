@@ -14,9 +14,10 @@ export function shelfIcon(extensionPath) {
 }
 
 export class ShelfCard {
-    constructor({client, extensionPath, getState}) {
+    constructor({client, extensionPath, getState, closeMenu = null}) {
         this._client = client;
         this._getState = getState;
+        this._closeMenu = closeMenu;
         this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'ubikit-shelf-card'});
 
         const header = new St.BoxLayout({style_class: 'ubikit-tool-header', x_expand: true});
@@ -31,6 +32,8 @@ export class ShelfCard {
         const buttons = new St.BoxLayout({style_class: 'ubikit-shelf-card-buttons', x_expand: true});
         this._open = new St.Button({label: _('Open shelf'), style_class: 'button', can_focus: true, x_expand: true});
         this._open.connect('clicked', () => {
+            // The shelf opens below the icon, where the menu is.
+            this._closeMenu?.();
             const shell = activeShelfShell();
             if (shell)
                 shell.open('panel');
@@ -72,5 +75,6 @@ export class ShelfCard {
         this.actor?.destroy();
         this.actor = null;
         this._client = null;
+        this._closeMenu = null;
     }
 }
