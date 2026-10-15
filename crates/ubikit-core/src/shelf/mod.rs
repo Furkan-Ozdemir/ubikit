@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 /// G2 (spec §4.2, §26): can a GTK4 window mapped during a drag receive the
 /// drop on GNOME 46? Measured once; the state publishes it as `dnd`.
-pub const DND_SUPPORTED: bool = false;
+pub const DND_SUPPORTED: bool = true;
 
 #[cfg(test)]
 mod g2_gate {
