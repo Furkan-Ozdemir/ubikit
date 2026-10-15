@@ -105,6 +105,11 @@ pub enum PanelTab {
     Tools,
 }
 
+/// Roadmap phases the user decided not to build (Phase 5 spec §2). Their
+/// entries stay in the catalog (IDs are permanent) and the hub shows them
+/// as "Not planned".
+pub const DROPPED_PHASES: &[u8] = &[4];
+
 #[derive(Clone, Copy, Debug)]
 pub struct Entry {
     pub id: &'static str,
@@ -126,6 +131,11 @@ impl Entry {
             implemented: true,
             ..self
         }
+    }
+
+    /// Whether the feature is still on the roadmap (its phase was not dropped).
+    pub fn planned(&self) -> bool {
+        !DROPPED_PHASES.contains(&self.phase)
     }
 }
 
@@ -459,19 +469,19 @@ pub static CATALOG: &[Entry] = &[
         5,
         T_TOOLS,
         n_("Clipboard History"),
-        n_("Search text, image and file history, pin favorites and paste again."),
+        n_("Keep a local history of what you copy."),
     ),
     f(
         "paste_plain",
         CF,
-        SHELL,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
         5,
         T_NONE,
         n_("Paste as Plain Text"),
-        n_("Paste without formatting while keeping the original clipboard."),
+        n_("Paste text without formatting."),
     ),
     f(
         "nautilus_cut_paste",
@@ -507,19 +517,19 @@ pub static CATALOG: &[Entry] = &[
         5,
         T_TOOLS,
         n_("Shelf"),
-        n_("Park files, text and links near the pointer while dragging."),
+        n_("Drop files on the top bar to hold them."),
     ),
     f(
         "url_cleaner",
         CF,
-        DAEMON,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
         5,
-        T_NONE,
+        T_TOOLS,
         n_("Clean URL"),
-        n_("Remove tracking parameters from copied links."),
+        n_("Copied links lose their tracking junk."),
     ),
     f(
         "package_installer",
@@ -1349,5 +1359,124 @@ mod tests {
             "portal_screencast"
         );
         assert_eq!(serde_json::to_value(Support::None).unwrap(), "none");
+    }
+
+    const PHASE_FOUR: [&str; 13] = [
+        "scroll_inverter",
+        "scroll_horizontal",
+        "focus_follows_mouse",
+        "smooth_scroll",
+        "linear_scroll",
+        "mouse_acceleration",
+        "mouse_navigation",
+        "mouse_button_shortcuts",
+        "middle_click",
+        "mouse_click_debounce",
+        "keyboard_debounce",
+        "text_snippets",
+        "super_key",
+    ];
+
+    #[test]
+    fn phase_four_is_not_planned() {
+        assert_eq!(DROPPED_PHASES, &[4]);
+        let unplanned: Vec<_> = CATALOG
+            .iter()
+            .filter(|e| !e.planned())
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(unplanned, PHASE_FOUR);
+        for id in PHASE_FOUR {
+            let e = find(id).unwrap();
+            assert_eq!(e.phase, 4, "{id}");
+            assert!(!e.implemented, "{id}");
+        }
+        assert!(find("quit_window_protection").unwrap().planned());
+        for preset in crate::presets::PRESETS {
+            for id in preset.features {
+                assert!(find(id).unwrap().planned(), "{} lists {id}", preset.id);
+            }
+        }
+    }
+
+    #[test]
+    fn clipboard_entries_match_phase_five() {
+        let expected = [
+            (
+                "clipboard_history",
+                Side::Both,
+                Energy::Idle,
+                Support::Full,
+                Some(PanelTab::Tools),
+                &[][..],
+                "Clipboard History",
+                "Keep a local history of what you copy.",
+            ),
+            (
+                "paste_plain",
+                Side::Both,
+                Energy::Idle,
+                Support::Full,
+                None,
+                &[][..],
+                "Paste as Plain Text",
+                "Paste text without formatting.",
+            ),
+            (
+                "url_cleaner",
+                Side::Both,
+                Energy::Idle,
+                Support::Full,
+                Some(PanelTab::Tools),
+                &[][..],
+                "Clean URL",
+                "Copied links lose their tracking junk.",
+            ),
+            (
+                "shelf",
+                Side::Both,
+                Energy::Pointer,
+                Support::Full,
+                Some(PanelTab::Tools),
+                &[][..],
+                "Shelf",
+                "Drop files on the top bar to hold them.",
+            ),
+            (
+                "nautilus_cut_paste",
+                Side::Daemon,
+                Energy::Idle,
+                Support::Partial,
+                None,
+                &[][..],
+                "Files Shortcuts",
+                "Paste copied images as PNG files in Files.",
+            ),
+            (
+                "package_installer",
+                Side::Daemon,
+                Energy::Idle,
+                Support::Partial,
+                None,
+                &[Permission::Polkit][..],
+                "Package Installer",
+                "Install downloaded .deb and AppImage files with one click.",
+            ),
+        ];
+        for (id, side, energy, support, tab, permissions, name, description) in expected {
+            let e = find(id).unwrap();
+            assert_eq!(e.group, Group::ClipboardFiles, "{id}");
+            assert_eq!(e.side, side, "{id}");
+            assert_eq!(e.energy, energy, "{id}");
+            assert_eq!(e.support, support, "{id}");
+            assert_eq!(e.panel_tab, tab, "{id}");
+            assert_eq!(e.permissions, permissions, "{id}");
+            assert_eq!((e.name, e.description), (name, description), "{id}");
+            assert_eq!(e.phase, 5, "{id}");
+            assert!(e.planned(), "{id}");
+        }
+        let rename = find("nautilus_rename").unwrap();
+        assert_eq!(rename.support, Support::None);
+        assert!(!rename.implemented);
     }
 }

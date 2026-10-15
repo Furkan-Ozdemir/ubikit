@@ -47,19 +47,27 @@ impl Hub {
                     .title(feature.name.as_str())
                     .subtitle(feature.description.as_str())
                     .build();
-                if feature.support == "none" {
-                    row.set_sensitive(false);
-                    row.add_suffix(&badge(&gettext("Not available on Ubuntu"), "dim-label"));
-                } else {
-                    row.add_suffix(&badges(feature));
-                    if feature.implemented {
+                match availability(feature) {
+                    Availability::Unsupported => {
+                        row.set_sensitive(false);
+                        row.add_suffix(&badge(&gettext("Not available on Ubuntu"), "dim-label"));
+                    }
+                    Availability::Installable => {
+                        row.add_suffix(&badges(feature));
                         let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
                         connect_install(&switch, &feature.id, &proxy, toast, &installed, &reload);
                         row.add_suffix(&switch);
                         row.set_activatable_widget(Some(&switch));
                         rows.insert(feature.id.clone(), (row.clone(), switch));
-                    } else {
-                        row.add_suffix(&badge(&labels::phase(feature.phase), "accent"));
+                    }
+                    // Sensitive, so the description stays readable; no switch.
+                    Availability::NotPlanned => {
+                        row.add_suffix(&badges(feature));
+                        row.add_suffix(&badge(&labels::unplanned(), "dim-label"));
+                    }
+                    Availability::ComingSoon(phase) => {
+                        row.add_suffix(&badges(feature));
+                        row.add_suffix(&badge(&labels::phase(phase), "accent"));
                     }
                 }
                 section.add(&row);
@@ -97,6 +105,27 @@ impl Hub {
                 None => row.set_subtitle(&feature.description),
             }
         }
+    }
+}
+
+/// What a hub row offers for a catalog entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Availability {
+    Unsupported,
+    Installable,
+    NotPlanned,
+    ComingSoon(u8),
+}
+
+fn availability(feature: &FeatureInfo) -> Availability {
+    if feature.support == "none" {
+        Availability::Unsupported
+    } else if feature.implemented {
+        Availability::Installable
+    } else if !feature.planned {
+        Availability::NotPlanned
+    } else {
+        Availability::ComingSoon(feature.phase)
     }
 }
 
@@ -189,4 +218,52 @@ fn badges(feature: &FeatureInfo) -> gtk::Box {
         row.append(&badge(&labels::permission(permission), "warning"));
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn feature(support: &str, implemented: bool, planned: bool, phase: u8) -> FeatureInfo {
+        FeatureInfo {
+            id: "x".into(),
+            group: "mouse_keyboard".into(),
+            energy: "idle".into(),
+            permissions: Vec::new(),
+            support: support.into(),
+            phase,
+            implemented,
+            planned,
+            name: "X".into(),
+            description: "x".into(),
+            installed: false,
+            state: json!({"status": "stopped"}),
+        }
+    }
+
+    #[test]
+    fn rows_show_install_coming_soon_not_planned_or_unsupported() {
+        assert_eq!(
+            availability(&feature("none", false, true, 5)),
+            Availability::Unsupported
+        );
+        assert_eq!(
+            availability(&feature("full", true, true, 5)),
+            Availability::Installable
+        );
+        assert_eq!(
+            availability(&feature("partial", false, false, 4)),
+            Availability::NotPlanned
+        );
+        assert_eq!(
+            availability(&feature("partial", false, true, 3)),
+            Availability::ComingSoon(3)
+        );
+        // Unsupported wins even for a dropped phase.
+        assert_eq!(
+            availability(&feature("none", false, false, 4)),
+            Availability::Unsupported
+        );
+    }
 }

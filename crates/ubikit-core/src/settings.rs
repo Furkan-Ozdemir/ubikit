@@ -87,6 +87,43 @@ pub const ALERT_BATTERY_PERCENT: &str = "alert-battery-percent";
 pub const ALERT_BATTERY_TEMPERATURE: &str = "alert-battery-temperature";
 pub const ALERT_BATTERY_TEMPERATURE_THRESHOLD: &str = "alert-battery-temperature-threshold";
 
+// Clipboard and Files (Phase 5 spec §13). Feature schemas also have `enabled`.
+pub const CH_SAVE_HISTORY: &str = "save-history";
+pub const CH_LIMIT: &str = "limit";
+pub const CH_SKIP_SENSITIVE: &str = "skip-sensitive";
+pub const CH_INCLUDE_IMAGES_FILES: &str = "include-images-files";
+pub const CH_IGNORED_APPS: &str = "ignored-apps";
+pub const CH_SHORTCUT_ENABLED: &str = "shortcut-enabled";
+pub const CH_SHORTCUT: &str = "ubikit-clipboard-history-shortcut";
+pub const CH_QUICK_PREVIEW: &str = "quick-preview";
+pub const CH_WINDOW_WIDTH: &str = "window-width";
+pub const CH_WINDOW_HEIGHT: &str = "window-height";
+pub const CH_TOPBAR_PREVIEW: &str = "topbar-preview";
+pub const CH_TOPBAR_PREVIEW_LENGTH: &str = "topbar-preview-length";
+pub const CH_SHOW_IN_PANEL: &str = "show-in-panel";
+pub const CH_AUTO_CLEAR_DELAY: &str = "auto-clear-delay";
+pub const CH_AUTO_CLEAR_DELAY_SECONDS: &str = "auto-clear-delay-seconds";
+pub const CH_AUTO_CLEAR_ON_SLEEP: &str = "auto-clear-on-sleep";
+pub const CH_AUTO_CLEAR_ON_SCREEN_OFF: &str = "auto-clear-on-screen-off";
+pub const CH_AUTO_CLEAR_ON_LOCK: &str = "auto-clear-on-lock";
+pub const PP_SHORTCUT: &str = "ubikit-paste-plain-shortcut";
+pub const PP_APP_RULES: &str = "app-rules";
+pub const UC_SHOW_IN_PANEL: &str = "show-in-panel";
+pub const UC_CUSTOM_PARAMETERS: &str = "custom-parameters";
+pub const UC_SITE_PARAMETERS: &str = "site-parameters";
+pub const UC_DISABLED_PARAMETERS: &str = "disabled-parameters";
+pub const SH_SHORTCUT_ENABLED: &str = "shortcut-enabled";
+pub const SH_SHORTCUT: &str = "ubikit-shelf-shortcut";
+pub const SH_SHAKE_TO_OPEN: &str = "shake-to-open";
+pub const SH_DROP_ZONE: &str = "drop-zone";
+pub const SH_DROP_ZONE_PLACEMENT: &str = "drop-zone-placement";
+pub const SH_EXCLUDED_APPS: &str = "excluded-apps";
+pub const SH_REMOVE_AFTER_DROP: &str = "remove-after-drop";
+pub const SH_CLOSE_AFTER_DROP: &str = "close-after-drop";
+pub const SH_CLEAR_ON_CLOSE: &str = "clear-on-close";
+pub const PI_WATCH_DOWNLOADS: &str = "watch-downloads";
+pub const PI_TRASH_AFTER_INSTALL: &str = "trash-after-install";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingValue {
     Bool(bool),
@@ -384,6 +421,75 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
             catalog::schema_id("connected_devices"),
             vec![(KEY_ENABLED, SettingValue::Bool(true))],
         ),
+        (
+            catalog::schema_id("clipboard_history"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (CH_SAVE_HISTORY, SettingValue::Bool(true)),
+                (CH_LIMIT, SettingValue::U32(50)),
+                (CH_SKIP_SENSITIVE, SettingValue::Bool(true)),
+                (CH_INCLUDE_IMAGES_FILES, SettingValue::Bool(true)),
+                (CH_IGNORED_APPS, list(&[])),
+                (CH_SHORTCUT_ENABLED, SettingValue::Bool(true)),
+                (CH_SHORTCUT, list(&["<Super>v"])),
+                (CH_QUICK_PREVIEW, SettingValue::Bool(false)),
+                (CH_WINDOW_WIDTH, SettingValue::U32(0)),
+                (CH_WINDOW_HEIGHT, SettingValue::U32(0)),
+                (CH_TOPBAR_PREVIEW, SettingValue::Bool(false)),
+                (CH_TOPBAR_PREVIEW_LENGTH, SettingValue::U32(20)),
+                (CH_SHOW_IN_PANEL, SettingValue::Bool(true)),
+                (CH_AUTO_CLEAR_DELAY, SettingValue::Bool(false)),
+                (CH_AUTO_CLEAR_DELAY_SECONDS, SettingValue::U32(20)),
+                (CH_AUTO_CLEAR_ON_SLEEP, SettingValue::Bool(false)),
+                (CH_AUTO_CLEAR_ON_SCREEN_OFF, SettingValue::Bool(false)),
+                (CH_AUTO_CLEAR_ON_LOCK, SettingValue::Bool(false)),
+            ],
+        ),
+        (
+            catalog::schema_id("paste_plain"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (PP_SHORTCUT, list(&["<Control><Shift>v"])),
+                (PP_APP_RULES, s("{}")),
+            ],
+        ),
+        (
+            catalog::schema_id("url_cleaner"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (UC_SHOW_IN_PANEL, SettingValue::Bool(true)),
+                (UC_CUSTOM_PARAMETERS, list(&[])),
+                (UC_SITE_PARAMETERS, list(&[])),
+                (UC_DISABLED_PARAMETERS, list(&[])),
+            ],
+        ),
+        (
+            catalog::schema_id("shelf"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (SH_SHORTCUT_ENABLED, SettingValue::Bool(true)),
+                (SH_SHORTCUT, list(&["<Control><Alt><Super>d"])),
+                (SH_SHAKE_TO_OPEN, SettingValue::Bool(true)),
+                (SH_DROP_ZONE, SettingValue::Bool(true)),
+                (SH_DROP_ZONE_PLACEMENT, s("indicator")),
+                (SH_EXCLUDED_APPS, list(&[])),
+                (SH_REMOVE_AFTER_DROP, SettingValue::Bool(true)),
+                (SH_CLOSE_AFTER_DROP, SettingValue::Bool(false)),
+                (SH_CLEAR_ON_CLOSE, SettingValue::Bool(false)),
+            ],
+        ),
+        (
+            catalog::schema_id("nautilus_cut_paste"),
+            vec![(KEY_ENABLED, SettingValue::Bool(true))],
+        ),
+        (
+            catalog::schema_id("package_installer"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (PI_WATCH_DOWNLOADS, SettingValue::Bool(true)),
+                (PI_TRASH_AFTER_INSTALL, SettingValue::Bool(true)),
+            ],
+        ),
     ]
 }
 
@@ -422,11 +528,23 @@ pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
     if schema == catalog::schema_id("mixer") && key == MIXER_DISCONNECT_PERCENT {
         return Some((10, 100));
     }
+    if schema == catalog::schema_id("clipboard_history") {
+        match key {
+            CH_LIMIT => return Some((0, 10000)),
+            CH_WINDOW_WIDTH | CH_WINDOW_HEIGHT => return Some((0, 4096)),
+            CH_TOPBAR_PREVIEW_LENGTH => return Some((5, 50)),
+            CH_AUTO_CLEAR_DELAY_SECONDS => return Some((5, 3600)),
+            _ => {}
+        }
+    }
     None
 }
 
 /// The `<choices>` of a string key, if the schema declares them (§5.3).
 pub fn str_choices(schema: &str, key: &str) -> Option<&'static [&'static str]> {
+    if schema == catalog::schema_id("shelf") && key == SH_DROP_ZONE_PLACEMENT {
+        return Some(&["indicator", "top-center"]);
+    }
     if schema != MONITOR_SCHEMA {
         return None;
     }
@@ -456,7 +574,8 @@ pub fn json_shape(schema: &str, key: &str) -> Option<JsonShape> {
         );
     let priority_object =
         schema == catalog::schema_id("audio_priority") && key == PRIORITY_DEVICE_NAMES;
-    (mixer_object || priority_object).then_some(JsonShape::Object)
+    let paste_rules = schema == catalog::schema_id("paste_plain") && key == PP_APP_RULES;
+    (mixer_object || priority_object || paste_rules).then_some(JsonShape::Object)
 }
 
 pub fn get_str(b: &dyn SettingsBackend, schema: &str, key: &str) -> Option<String> {
@@ -605,6 +724,12 @@ mod tests {
                 catalog::schema_id("monitor_disk"),
                 catalog::schema_id("monitor_power"),
                 catalog::schema_id("connected_devices"),
+                catalog::schema_id("clipboard_history"),
+                catalog::schema_id("paste_plain"),
+                catalog::schema_id("url_cleaner"),
+                catalog::schema_id("shelf"),
+                catalog::schema_id("nautilus_cut_paste"),
+                catalog::schema_id("package_installer"),
             ]
         );
         assert_eq!(
@@ -617,7 +742,7 @@ mod tests {
             ]
         );
         let total: usize = b.schemas().iter().map(|s| b.keys(s).len()).sum();
-        assert_eq!(total, 84);
+        assert_eq!(total, 125);
         assert_eq!(b.keys(MONITOR_SCHEMA).len(), 34);
     }
 
@@ -828,5 +953,110 @@ mod tests {
         assert_eq!(KeyType::from_gvariant("s"), Some(KeyType::Str));
         assert_eq!(KeyType::from_gvariant("as"), Some(KeyType::StrList));
         assert_eq!(KeyType::from_gvariant("i"), None);
+    }
+
+    #[test]
+    fn clipboard_files_defaults_match_the_spec() {
+        let b = MemoryBackend::with_defaults();
+        let ch = catalog::schema_id("clipboard_history");
+        assert_eq!(b.keys(&ch).len(), 19);
+        assert_eq!(get_bool(&b, &ch, KEY_ENABLED), Some(true));
+        assert_eq!(get_bool(&b, &ch, CH_SAVE_HISTORY), Some(true));
+        assert_eq!(get_u32(&b, &ch, CH_LIMIT), Some(50));
+        assert_eq!(get_bool(&b, &ch, CH_SKIP_SENSITIVE), Some(true));
+        assert_eq!(get_bool(&b, &ch, CH_INCLUDE_IMAGES_FILES), Some(true));
+        assert_eq!(get_str_list(&b, &ch, CH_IGNORED_APPS), Some(vec![]));
+        assert_eq!(get_bool(&b, &ch, CH_SHORTCUT_ENABLED), Some(true));
+        assert_eq!(
+            get_str_list(&b, &ch, CH_SHORTCUT),
+            Some(vec!["<Super>v".to_string()])
+        );
+        assert_eq!(get_bool(&b, &ch, CH_QUICK_PREVIEW), Some(false));
+        assert_eq!(get_u32(&b, &ch, CH_WINDOW_WIDTH), Some(0));
+        assert_eq!(get_u32(&b, &ch, CH_WINDOW_HEIGHT), Some(0));
+        assert_eq!(get_bool(&b, &ch, CH_TOPBAR_PREVIEW), Some(false));
+        assert_eq!(get_u32(&b, &ch, CH_TOPBAR_PREVIEW_LENGTH), Some(20));
+        assert_eq!(get_bool(&b, &ch, CH_SHOW_IN_PANEL), Some(true));
+        assert_eq!(get_bool(&b, &ch, CH_AUTO_CLEAR_DELAY), Some(false));
+        assert_eq!(get_u32(&b, &ch, CH_AUTO_CLEAR_DELAY_SECONDS), Some(20));
+        for key in [
+            CH_AUTO_CLEAR_ON_SLEEP,
+            CH_AUTO_CLEAR_ON_SCREEN_OFF,
+            CH_AUTO_CLEAR_ON_LOCK,
+        ] {
+            assert_eq!(get_bool(&b, &ch, key), Some(false), "{key}");
+        }
+        let pp = catalog::schema_id("paste_plain");
+        assert_eq!(b.keys(&pp).len(), 3);
+        assert_eq!(
+            get_str_list(&b, &pp, PP_SHORTCUT),
+            Some(vec!["<Control><Shift>v".to_string()])
+        );
+        assert_eq!(get_str(&b, &pp, PP_APP_RULES).as_deref(), Some("{}"));
+        let uc = catalog::schema_id("url_cleaner");
+        assert_eq!(b.keys(&uc).len(), 5);
+        assert_eq!(get_bool(&b, &uc, UC_SHOW_IN_PANEL), Some(true));
+        for key in [
+            UC_CUSTOM_PARAMETERS,
+            UC_SITE_PARAMETERS,
+            UC_DISABLED_PARAMETERS,
+        ] {
+            assert_eq!(get_str_list(&b, &uc, key), Some(vec![]), "{key}");
+        }
+        let sh = catalog::schema_id("shelf");
+        assert_eq!(b.keys(&sh).len(), 10);
+        assert_eq!(get_bool(&b, &sh, SH_SHORTCUT_ENABLED), Some(true));
+        assert_eq!(
+            get_str_list(&b, &sh, SH_SHORTCUT),
+            Some(vec!["<Control><Alt><Super>d".to_string()])
+        );
+        assert_eq!(get_bool(&b, &sh, SH_SHAKE_TO_OPEN), Some(true));
+        assert_eq!(get_bool(&b, &sh, SH_DROP_ZONE), Some(true));
+        assert_eq!(
+            get_str(&b, &sh, SH_DROP_ZONE_PLACEMENT).as_deref(),
+            Some("indicator")
+        );
+        assert_eq!(get_str_list(&b, &sh, SH_EXCLUDED_APPS), Some(vec![]));
+        assert_eq!(get_bool(&b, &sh, SH_REMOVE_AFTER_DROP), Some(true));
+        assert_eq!(get_bool(&b, &sh, SH_CLOSE_AFTER_DROP), Some(false));
+        assert_eq!(get_bool(&b, &sh, SH_CLEAR_ON_CLOSE), Some(false));
+        assert_eq!(
+            b.keys(&catalog::schema_id("nautilus_cut_paste")),
+            vec!["enabled"]
+        );
+        let pi = catalog::schema_id("package_installer");
+        assert_eq!(b.keys(&pi).len(), 3);
+        assert_eq!(get_bool(&b, &pi, PI_WATCH_DOWNLOADS), Some(true));
+        assert_eq!(get_bool(&b, &pi, PI_TRASH_AFTER_INSTALL), Some(true));
+    }
+
+    #[test]
+    fn clipboard_files_ranges_choices_and_shapes() {
+        let b = MemoryBackend::with_defaults();
+        let ch = catalog::schema_id("clipboard_history");
+        assert_eq!(u32_range(&ch, CH_LIMIT), Some((0, 10000)));
+        assert_eq!(u32_range(&ch, CH_WINDOW_WIDTH), Some((0, 4096)));
+        assert_eq!(u32_range(&ch, CH_WINDOW_HEIGHT), Some((0, 4096)));
+        assert_eq!(u32_range(&ch, CH_TOPBAR_PREVIEW_LENGTH), Some((5, 50)));
+        assert_eq!(u32_range(&ch, CH_AUTO_CLEAR_DELAY_SECONDS), Some((5, 3600)));
+        assert!(!b.range_check(&ch, CH_AUTO_CLEAR_DELAY_SECONDS, &SettingValue::U32(4)));
+        assert!(b.range_check(&ch, CH_LIMIT, &SettingValue::U32(7)));
+        assert!(!b.range_check(&ch, CH_LIMIT, &SettingValue::U32(10001)));
+        let sh = catalog::schema_id("shelf");
+        assert_eq!(
+            str_choices(&sh, SH_DROP_ZONE_PLACEMENT),
+            Some(&["indicator", "top-center"][..])
+        );
+        assert!(!b.range_check(
+            &sh,
+            SH_DROP_ZONE_PLACEMENT,
+            &SettingValue::Str("bottom".into())
+        ));
+        assert_eq!(str_choices(&ch, CH_SAVE_HISTORY), None);
+        assert_eq!(
+            json_shape(&catalog::schema_id("paste_plain"), PP_APP_RULES),
+            Some(JsonShape::Object)
+        );
+        assert_eq!(json_shape(&ch, CH_IGNORED_APPS), None);
     }
 }
