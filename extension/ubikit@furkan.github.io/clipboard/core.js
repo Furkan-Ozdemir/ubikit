@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owns the Shell side of the clipboard features (spec §6): the watcher runs
 // while clipboard_history or url_cleaner runs; auto-clear requests arrive
-// as a higher clear_seq. Nothing is connected while no feature runs.
+// as a higher clear_seq. Only source.js's owner tracker (for currentOwner())
+// stays connected while no feature runs.
 /* global global */
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Follows CLIPBOARD ownership and feeds the URL cleaner and the history
 // (spec §6.2). Every read is bounded and times out; own sources are ignored.
+// A handling run belongs to the offer that started it: it stops as soon as
+// another offer owns CLIPBOARD or the watcher is disabled.
 /* global global, TextDecoder */
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -9,7 +11,7 @@ import Meta from 'gi://Meta';
 import {classifyMimes} from './classify.js';
 import {parseCopiedFiles, parseUriList} from './files.js';
 import {currentOwner, isOwnSource, writeClipboard} from './source.js';
-import {spoolTransfer} from './spool.js';
+import {spoolDir, spoolTransfer} from './spool.js';
 
 export const MAX_TEXT_BYTES = 4 * 1024 * 1024;
 export const MAX_HTML_BYTES = 64 * 1024;
@@ -25,35 +27,76 @@ export function focusAppId(tracker = null, display = global.display) {
         const key = id.trim().replace(/\.desktop$/i, '').toLowerCase();
         return key.length > 0 ? key : null;
     };
-    const app = tracker?.focus_app;
-    if (app?.get_id())
-        return normalize(app.get_id());
+    // Apps without a .desktop file are window-backed ("window:N").
+    const id = tracker?.focus_app?.get_id();
+    if (id && !id.startsWith('window:'))
+        return normalize(id);
     const wmClass = display?.focus_window?.get_wm_class();
     return wmClass ? normalize(wmClass) : null;
 }
 
-function withTimeout(timeoutMs, run) {
+/**
+ * Runs `run(cancellable)` against a deadline of its own: settles with the
+ * work's result, or with {timeout: true} once `timeoutMs` has passed even if
+ * the source ignores the cancellation. A result that arrives later goes to
+ * `onLate` and is otherwise dropped. While pending, an `{abort()}` handle
+ * sits in `inflight` (a Set), so its owner can abandon it on disable();
+ * an abandoned run also settles as {timeout: true}.
+ */
+function withTimeout(timeoutMs, run, {inflight = null, onLate = null} = {}) {
     const cancellable = new Gio.Cancellable();
-    let timedOut = false;
-    const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
-        timedOut = true;
-        cancellable.cancel();
-        return GLib.SOURCE_REMOVE;
-    });
-    return run(cancellable).then(result => {
-        if (!timedOut)
-            GLib.source_remove(id);
-        return result;
-    }, error => {
-        if (timedOut)
-            return {timeout: true};
-        GLib.source_remove(id);
-        throw error;
+    return new Promise((resolve, reject) => {
+        let id = 0;
+        let settled = false;
+        const handle = {};
+        const settle = fn => {
+            if (settled)
+                return false;
+            settled = true;
+            if (id)
+                GLib.source_remove(id);
+            id = 0;
+            inflight?.delete(handle);
+            fn();
+            return true;
+        };
+        const giveUp = () => {
+            cancellable.cancel();
+            settle(() => resolve({timeout: true}));
+        };
+        handle.abort = giveUp;
+        id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
+            id = 0;
+            giveUp();
+            return GLib.SOURCE_REMOVE;
+        });
+        inflight?.add(handle);
+        let work;
+        try {
+            work = Promise.resolve(run(cancellable));
+        } catch (e) {
+            work = Promise.reject(e);
+        }
+        work.then(result => {
+            if (!settle(() => resolve(result)))
+                onLate?.(result);
+        }, error => settle(() => reject(error)));
     });
 }
 
-/** Reads at most `maxBytes` of CLIPBOARD's `mime`. */
-export function readMime(selection, mime, maxBytes, timeoutMs = 5000) {
+/** Deletes the spool file of a transfer nobody will hand to the daemon. */
+function discardSpool(result) {
+    if (!result?.uuid)
+        return;
+    try {
+        Gio.File.new_for_path(GLib.build_filenamev([spoolDir(), result.uuid])).delete(null);
+    } catch {
+        // Already gone.
+    }
+}
+
+/** Reads at most `maxBytes` of CLIPBOARD's `mime`; `inflight` as in withTimeout(). */
+export function readMime(selection, mime, maxBytes, timeoutMs = 5000, inflight = null) {
     return withTimeout(timeoutMs, cancellable => new Promise((resolve, reject) => {
         const stream = Gio.MemoryOutputStream.new_resizable();
         selection.transfer_async(CLIPBOARD, mime, maxBytes + 1, stream, cancellable, (sel, res) => {
@@ -66,7 +109,7 @@ export function readMime(selection, mime, maxBytes, timeoutMs = 5000) {
                 reject(e);
             }
         });
-    }));
+    }), {inflight});
 }
 
 function decodeText(mime, data) {
@@ -88,6 +131,8 @@ export class ClipboardWatcher {
         this._lastSource = null;
         this._idleWaiters = [];
         this._enabled = false;
+        this._gen = 0;               // bumped by disable(); older runs stop
+        this._inflight = new Set();  // abort handles of pending reads
     }
 
     enable() {
@@ -95,12 +140,18 @@ export class ClipboardWatcher {
         this._id = this._selection.connect('owner-changed', (_sel, type, source) => this._onOwnerChanged(type, source));
     }
 
+    /** Disconnects and abandons the run in progress: its reads are cancelled, their timers removed. */
     disable() {
         this._enabled = false;
+        this._gen++;
         if (this._id)
             this._selection.disconnect(this._id);
         this._id = 0;
         this._pending = null;
+        this._busy = false;
+        for (const handle of [...this._inflight])
+            handle.abort();
+        this._inflight.clear();
         this._wakeIdle();
     }
 
@@ -137,12 +188,15 @@ export class ClipboardWatcher {
     }
 
     async _run(event) {
+        const gen = this._gen;
         this._busy = true;
         try {
-            await this._handle(event);
+            await this._handle(event, gen);
         } catch (e) {
             console.warn(`Ubikit: clipboard event failed: ${e.message}`);
         }
+        if (gen !== this._gen)
+            return;
         const next = this._pending;
         this._pending = null;
         if (next && this._enabled) {
@@ -154,10 +208,17 @@ export class ClipboardWatcher {
     }
 
     _read(mime, maxBytes) {
-        return readMime(this._selection, mime, maxBytes, this._timeoutMs);
+        return readMime(this._selection, mime, maxBytes, this._timeoutMs, this._inflight);
     }
 
-    async _handle(event) {
+    async _handle(event, gen) {
+        // Checked after every await: no D-Bus call or clipboard write once
+        // disabled, and no read once another offer owns CLIPBOARD (a newer
+        // app offer is queued in _pending; an own one is ignored, D17).
+        const live = () => gen === this._gen && this._enabled;
+        const current = () => live() && currentOwner() === event.source;
+        if (!current())
+            return;
         const states = this._getStates();
         const history = states.get('clipboard_history');
         const cleaner = states.get('url_cleaner');
@@ -165,7 +226,7 @@ export class ClipboardWatcher {
         const cleanerOn = cleaner?.status === 'running';
         if (!historyOn && !cleanerOn)
             return;
-        const record = args => historyOn
+        const record = args => historyOn && live()
             ? this._client.invoke('clipboard_history', 'record', args, {quiet: true})
             : null;
         const skip = reason => record({kind: 'skip', reason});
@@ -184,11 +245,15 @@ export class ClipboardWatcher {
         let text = null;
         if (c.rewritable && cleanerOn) {
             text = await this._readText(c.text);
+            if (!live())
+                return;
             if (typeof text === 'string')
-                text = await this._clean(text, c.html, event.source);
+                text = await this._clean(text, c.html, current, live);
+            if (text === null)
+                return;
         }
 
-        if (!historyOn)
+        if (!historyOn || !live())
             return;
         if (appId !== null && (history.ignored_apps ?? []).includes(appId)) {
             await skip('ignored_app');
@@ -200,7 +265,11 @@ export class ClipboardWatcher {
         }
         const media = history.include_images_files !== false;
         if (media && c.files) {
+            if (!current())
+                return;
             const files = await this._readFiles(c.files);
+            if (!live())
+                return;
             if (files.reason) {
                 await skip(files.reason);
                 return;
@@ -211,8 +280,15 @@ export class ClipboardWatcher {
             }
         }
         if (media && c.image) {
+            if (!current())
+                return;
             const image = await withTimeout(this._timeoutMs, cancellable =>
-                spoolTransfer(c.image, MAX_RAW_IMAGE, cancellable, this._selection)).catch(() => ({failed: true}));
+                spoolTransfer(c.image, MAX_RAW_IMAGE, cancellable, this._selection),
+            {inflight: this._inflight, onLate: discardSpool}).catch(() => ({failed: true}));
+            if (!live()) {
+                discardSpool(image);
+                return;
+            }
             if (image.uuid)
                 await record({kind: 'image', spool: image.uuid, mime: c.image, app_id: appId});
             else
@@ -223,8 +299,12 @@ export class ClipboardWatcher {
             await skip('unsupported');
             return;
         }
-        if (text === null)
+        if (text === null) {
+            // The fallback reads only the offer classified above.
+            if (!current() || classifyMimes(this._selection.get_mimetypes(CLIPBOARD)).concealed)
+                return;
             text = await this._readText(c.text);
+        }
         if (typeof text === 'string')
             await record(text.trim().length > 0 ? {kind: 'text', text, app_id: appId} : {kind: 'skip', reason: 'empty'});
         else
@@ -245,21 +325,30 @@ export class ClipboardWatcher {
         }
     }
 
-    /** §9.3: clean, and write the clean link if the offer is still the owner. */
-    async _clean(text, hasHtml, source) {
+    /**
+     * §9.3: clean, and write the clean link if the offer is still the owner.
+     * The text to record, or null when the offer is gone or the watcher stopped.
+     */
+    async _clean(text, hasHtml, current, live) {
         let html = null;
         if (hasHtml) {
+            if (!current())
+                return null;
             const data = await this._read('text/html', MAX_HTML_BYTES).catch(() => ({failed: true}));
+            if (!live())
+                return null;
             if (!(data instanceof Uint8Array))
                 return text;
             html = new TextDecoder('utf-8').decode(data);
         }
         const args = html === null ? {text, auto: true} : {text, html, auto: true};
         const result = await this._client.invoke('url_cleaner', 'clean', args, {quiet: true});
-        if (!result?.changed || typeof result.text !== 'string' || currentOwner() !== source)
+        if (!current())
+            return null;
+        if (!result?.changed || typeof result.text !== 'string')
             return text;
         await writeClipboard({kind: 'text', text: result.text});
-        return result.text;
+        return live() ? result.text : null;
     }
 
     /** {paths} for local file lists, {reason} to skip, {} when it is not a file list. */

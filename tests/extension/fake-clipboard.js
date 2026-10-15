@@ -45,14 +45,22 @@ export function sleep(ms) {
     }));
 }
 
+const RUN_DEADLINE_MS = 30000;
+
 /**
- * Runs async cases in order inside a GLib main loop; exits 1 on failure.
+ * Runs async cases in order inside a GLib main loop; exits 1 on failure or
+ * when the whole run takes longer than 30 s (a case that never settles).
  * runAsync(), not run(): after a top-level await, gjs 1.80 does not drain
  * promise jobs inside a blocking run().
  */
 export function runTests(cases) {
     const loop = new GLib.MainLoop(null, false);
     let failures = 0;
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, RUN_DEADLINE_MS, () => {
+        printerr(`FAIL - the run did not finish in ${RUN_DEADLINE_MS} ms`);
+        System.exit(1);
+        return GLib.SOURCE_REMOVE;
+    });
     (async () => {
         for (const [name, fn] of cases) {
             try {
@@ -87,6 +95,7 @@ export class FakeSelection {
         this._nextId = 1;
         this._owners = new Map();
         this.transfers = [];
+        this.cancelled = 0;
         this.setOwnerCalls = [];
         this.unsetCalls = [];
     }
@@ -112,12 +121,16 @@ export class FakeSelection {
         }
     }
 
-    /** An app takes `type`: `data` maps MIME → string or Uint8Array. */
-    offer(type, mimes, data = {}, {delayMs = 0, hang = false} = {}) {
+    /**
+     * An app takes `type`: `data` maps MIME → string or Uint8Array. With
+     * `ignoreCancel` its transfers go on after their cancellable fires, like
+     * a stuck X11 client.
+     */
+    offer(type, mimes, data = {}, {delayMs = 0, hang = false, ignoreCancel = false} = {}) {
         const source = {fake: true, mimes};
         const encoded = new Map(Object.entries(data)
             .map(([mime, v]) => [mime, typeof v === 'string' ? bytes(v) : v]));
-        this._owners.set(type, {source, mimes, data: encoded, delayMs, hang});
+        this._owners.set(type, {source, mimes, data: encoded, delayMs, hang, ignoreCancel});
         this._emit('owner-changed', type, source);
         return source;
     }
@@ -162,7 +175,11 @@ export class FakeSelection {
             task.error = error;
             callback(this, task);
         };
-        const cancelled = () => finish(new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED, 'cancelled'));
+        const cancelled = () => {
+            this.cancelled++;
+            if (!owner?.ignoreCancel)
+                finish(new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED, 'cancelled'));
+        };
         if (cancellable?.is_cancelled()) {
             cancelled();
             return;

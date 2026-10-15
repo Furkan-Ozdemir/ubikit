@@ -53,6 +53,33 @@ function eq(a, b) {
 
 const record = args => ({feature: 'clipboard_history', action: 'record', args});
 
+/** whenIdle(), but a watcher that stays busy fails the case instead of hanging the run. */
+function idle(b, ms = 1000) {
+    let timer = 0;
+    const stuck = new Promise((_resolve, reject) => {
+        timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            timer = 0;
+            reject(new Error(`the watcher is still busy after ${ms} ms`));
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+    return Promise.race([b.watcher.whenIdle(), stuck]).finally(() => {
+        if (timer)
+            GLib.source_remove(timer);
+    });
+}
+
+function spoolFiles() {
+    const dir = `${runtime}/ubikit/spool`;
+    if (!GLib.file_test(dir, GLib.FileTest.IS_DIR))
+        return [];
+    const names = [];
+    const e = Gio.File.new_for_path(dir).enumerate_children('standard::name', 0, null);
+    for (let info = e.next_file(null); info; info = e.next_file(null))
+        names.push(info.get_name());
+    return names.sort();
+}
+
 runTests([
     ['plain text is recorded with the app id', async () => {
         const b = bench();
@@ -202,6 +229,76 @@ runTests([
         await b.watcher.whenIdle();
         eq(b.client.calls, [record({kind: 'skip', reason: 'unsupported'})]);
         finish(b);
+    }],
+    ['a read whose source ignores cancellation still times out and frees the watcher', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'stuck'}, {hang: true, ignoreCancel: true});
+        await idle(b);
+        eq(b.client.take(), [record({kind: 'skip', reason: 'timeout'})]);
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'next'});
+        await idle(b);
+        eq(b.client.calls, [record({kind: 'text', text: 'next', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+    }],
+    ['a spool file that arrives after the timeout is removed', async () => {
+        const before = spoolFiles();
+        const b = bench();
+        b.sel.offer(CLIPBOARD, ['image/png'], {'image/png': bytes('\x89PNG late')}, {delayMs: 120, ignoreCancel: true});
+        await idle(b);
+        eq(b.client.calls, [record({kind: 'skip', reason: 'timeout'})]);
+        await sleep(200);
+        eq(spoolFiles(), before);
+        finish(b);
+    }],
+    ['disable() cancels the read in flight; nothing is recorded afterwards', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'late'}, {delayMs: 30});
+        b.watcher.disable();
+        eq(b.sel.cancelled, 1);
+        await idle(b);
+        await sleep(80);
+        eq(b.client.calls, []);
+        S.releaseSelection();
+    }],
+    ['disable() during the cleaner call writes nothing and records nothing', async () => {
+        let b = null;
+        b = bench({cleaner: {}, responses: {
+            'url_cleaner.clean': () => {
+                b.watcher.disable();
+                return {changed: true, outcome: 'removed', text: 'https://e.com/', removed: ['utm_source']};
+            },
+        }});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'https://e.com/?utm_source=x'});
+        await idle(b);
+        await sleep(20);
+        eq(b.client.calls.map(c => c.action), ['clean']);
+        eq(b.sel.setOwnerCalls, []);
+        S.releaseSelection();
+    }],
+    ['a queued app event is dropped once an own source owns the clipboard (D17)', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'A'}, {delayMs: 30});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'B'});
+        await S.writeClipboard({kind: 'text', text: 'mine'});
+        await idle(b);
+        eq(b.client.calls, [record({kind: 'text', text: 'A', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+    }],
+    ['the files-to-text fallback never reads a newer password manager offer', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, ['x-special/gnome-copied-files', TEXT],
+            {'x-special/gnome-copied-files': 'nonsense', [TEXT]: 'plain'}, {delayMs: 30});
+        await sleep(5);
+        b.sel.offer(CLIPBOARD, ['x-kde-passwordManagerHint', TEXT],
+            {'x-kde-passwordManagerHint': 'secret', [TEXT]: 'hunter2'});
+        await idle(b);
+        eq(b.client.calls, [record({kind: 'skip', reason: 'concealed'})]);
+        eq(b.sel.transfers.map(t => t.mime), ['x-special/gnome-copied-files']);
+        finish(b);
+    }],
+    ['window-backed apps fall back to the WM class', () => {
+        const display = {focus_window: {get_wm_class: () => 'KeePassXC'}};
+        eq(W.focusAppId({focus_app: {get_id: () => 'window:12'}}, display), 'keepassxc');
     }],
     ['focus app ids are normalized', () => {
         const display = {focus_window: {get_wm_class: () => 'Firefox'}};
