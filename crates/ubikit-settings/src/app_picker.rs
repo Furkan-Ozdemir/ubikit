@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Choosing an installed app (spec §17.1).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -8,7 +10,7 @@ use gettextrs::gettext;
 use ubikit_core::clipboard::paste_rules::app_key;
 use ubikit_core::text::fold;
 
-// `name` and `icon` are read by the pages of Tasks 13 and 17.
+// `name` and `icon` are for callers that show the picked app (no page reads them yet).
 #[allow(dead_code)]
 pub struct PickedApp {
     pub key: String,
@@ -38,31 +40,90 @@ pub fn matching(apps: &[(String, String)], query: &str, exclude: &[String]) -> V
 }
 
 /// Visible desktop apps as `(key, name, icon)`, one per key.
-fn installed_apps() -> Vec<(String, String, Option<gio::Icon>)> {
-    let mut out: Vec<(String, String, Option<gio::Icon>)> = Vec::new();
-    for app in gio::AppInfo::all() {
-        if !app.should_show() {
-            continue;
-        }
-        let Some(id) = app.id() else {
-            continue;
+pub struct Installed {
+    apps: Vec<(String, String, Option<gio::Icon>)>,
+    pairs: Vec<(String, String)>,
+    by_key: HashMap<String, usize>,
+}
+
+impl Installed {
+    /// Keeps the first entry of each key.
+    fn from_entries(entries: Vec<(String, String, Option<gio::Icon>)>) -> Installed {
+        let mut index = Installed {
+            apps: Vec::new(),
+            pairs: Vec::new(),
+            by_key: HashMap::new(),
         };
-        let key = key_for_desktop_id(&id);
-        if key.is_empty() || out.iter().any(|(k, _, _)| *k == key) {
-            continue;
+        for (key, name, icon) in entries {
+            if key.is_empty() || index.by_key.contains_key(&key) {
+                continue;
+            }
+            index.by_key.insert(key.clone(), index.apps.len());
+            index.pairs.push((key.clone(), name.clone()));
+            index.apps.push((key, name, icon));
         }
-        out.push((key, app.display_name().to_string(), app.icon()));
+        index
     }
-    out
+
+    fn scan() -> Installed {
+        Installed::from_entries(
+            gio::AppInfo::all()
+                .into_iter()
+                .filter(|app| app.should_show())
+                .filter_map(|app| {
+                    let key = key_for_desktop_id(&app.id()?);
+                    Some((key, app.display_name().to_string(), app.icon()))
+                })
+                .collect(),
+        )
+    }
+
+    /// `(key, name)` of every app, for `matching`.
+    fn pairs(&self) -> &[(String, String)] {
+        &self.pairs
+    }
+
+    /// Name and icon to show for an app key; unknown keys (WM classes) show as is.
+    pub fn display(&self, key: &str) -> (String, Option<gio::Icon>) {
+        match self.by_key.get(key) {
+            Some(&i) => (self.apps[i].1.clone(), self.apps[i].2.clone()),
+            None => (key.to_string(), None),
+        }
+    }
+}
+
+thread_local! {
+    static INSTALLED: RefCell<Option<Rc<Installed>>> = const { RefCell::new(None) };
+    /// Kept alive so its `changed` signal keeps coming.
+    static MONITOR: RefCell<Option<gio::AppInfoMonitor>> = const { RefCell::new(None) };
+}
+
+/// The installed apps: scanned once, and again only after GIO reports that
+/// they changed (a scan parses every `.desktop` file).
+pub fn installed() -> Rc<Installed> {
+    if let Some(index) = INSTALLED.with(|cell| cell.borrow().clone()) {
+        return index;
+    }
+    MONITOR.with(|cell| {
+        if cell.borrow().is_none() {
+            // Before the scan: GIO only reports changes after `AppInfo::all`.
+            let monitor = gio::AppInfoMonitor::get();
+            monitor.connect_changed(|_| forget_installed());
+            cell.replace(Some(monitor));
+        }
+    });
+    let index = Rc::new(Installed::scan());
+    INSTALLED.with(|cell| cell.replace(Some(index.clone())));
+    index
+}
+
+fn forget_installed() {
+    INSTALLED.with(|cell| cell.replace(None));
 }
 
 /// Name and icon to show for an app key; unknown keys (WM classes) show as is.
 pub fn app_display(key: &str) -> (String, Option<gio::Icon>) {
-    installed_apps()
-        .into_iter()
-        .find(|(k, _, _)| k == key)
-        .map(|(_, name, icon)| (name, icon))
-        .unwrap_or_else(|| (key.to_string(), None))
+    installed().display(key)
 }
 
 fn app_row(name: &str, key: &str, icon: Option<&gio::Icon>) -> adw::ActionRow {
@@ -88,12 +149,7 @@ pub fn pick_app(
     exclude: &[String],
     on_pick: impl Fn(PickedApp) + 'static,
 ) {
-    let apps = Rc::new(installed_apps());
-    let pairs: Rc<Vec<(String, String)>> = Rc::new(
-        apps.iter()
-            .map(|(k, n, _)| (k.clone(), n.clone()))
-            .collect(),
-    );
+    let apps = installed();
     let exclude: Rc<Vec<String>> = Rc::new(exclude.to_vec());
     let on_pick: Rc<dyn Fn(PickedApp)> = Rc::new(on_pick);
 
@@ -139,10 +195,9 @@ pub fn pick_app(
         .build();
 
     let fill_list = {
-        let (list, apps, pairs, exclude, on_pick, dialog) = (
+        let (list, apps, exclude, on_pick, dialog) = (
             list.downgrade(),
             apps.clone(),
-            pairs.clone(),
             exclude.clone(),
             on_pick.clone(),
             dialog.downgrade(),
@@ -154,8 +209,8 @@ pub fn pick_app(
             while let Some(child) = list.first_child() {
                 list.remove(&child);
             }
-            for i in matching(&pairs, query, &exclude) {
-                let (key, name, icon) = &apps[i];
+            for i in matching(apps.pairs(), query, &exclude) {
+                let (key, name, icon) = &apps.apps[i];
                 let row = app_row(name, key, icon.as_ref());
                 let (on_pick, dialog, picked) = (
                     on_pick.clone(),
@@ -222,6 +277,32 @@ mod tests {
         assert_eq!(
             key_for_desktop_id(" Firefox_Firefox.desktop "),
             "firefox_firefox"
+        );
+    }
+
+    #[test]
+    fn the_index_keeps_one_app_per_key_and_shows_unknown_keys_as_is() {
+        let index = Installed::from_entries(vec![
+            ("firefox_firefox".into(), "Firefox".into(), None),
+            ("firefox_firefox".into(), "Firefox (second)".into(), None),
+            ("org.gnome.texteditor".into(), "Text Editor".into(), None),
+        ]);
+        assert_eq!(index.pairs().len(), 2);
+        assert_eq!(index.display("firefox_firefox").0, "Firefox");
+        assert_eq!(index.display("org.gnome.texteditor").0, "Text Editor");
+        let (name, icon) = index.display("some-wm-class");
+        assert_eq!(name, "some-wm-class");
+        assert!(icon.is_none());
+    }
+
+    #[test]
+    fn installed_apps_are_scanned_once_until_gio_reports_a_change() {
+        let first = installed();
+        assert!(Rc::ptr_eq(&first, &installed()), "no rescan");
+        forget_installed();
+        assert!(
+            !Rc::ptr_eq(&first, &installed()),
+            "rescanned after a change"
         );
     }
 
