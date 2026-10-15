@@ -33,7 +33,10 @@ function shellSeat() {
     };
 }
 
-/** Sleeps are GLib timeouts kept in `timeouts`, so destroy() can remove them. */
+/**
+ * Sleeps are GLib timeouts kept in `timeouts` (id → resolve), so dropping
+ * the Paster can remove them and wake their callers.
+ */
 function shellClock(timeouts) {
     return {
         now: () => GLib.get_monotonic_time() / 1000,
@@ -43,12 +46,13 @@ function shellClock(timeouts) {
                 resolve();
                 return GLib.SOURCE_REMOVE;
             });
-            timeouts.add(id);
+            timeouts.set(id, resolve);
         }),
     };
 }
 
-function shellPasterEnv(getStates) {
+/** `reads` holds the abort handles of clipboard reads in flight (see readMime()). */
+function shellPasterEnv(getStates, reads) {
     const selection = () => global.display.get_selection();
     return {
         multiMime: MULTI_MIME,
@@ -58,11 +62,15 @@ function shellPasterEnv(getStates) {
         isAlive: win => win.get_compositor_private() !== null,
         bell: () => global.display.get_sound_player().play_from_theme('bell', _('Cannot paste here'), null),
         terminalPurpose: () => Main.inputMethod?.content_purpose === Clutter.InputContentPurpose.TERMINAL,
-        appIdOf: win => Shell.WindowTracker.get_default().get_window_app(win)?.get_id() ?? win.get_wm_class(),
+        appIdOf: win => {
+            // Apps without a .desktop file are window-backed ("window:N").
+            const id = Shell.WindowTracker.get_default().get_window_app(win)?.get_id();
+            return id && !id.startsWith('window:') ? id : win.get_wm_class();
+        },
         write: payload => writeClipboard(payload),
         owner: () => currentOwner(),
         mimes: () => selection().get_mimetypes(Meta.SelectionType.SELECTION_CLIPBOARD),
-        read: (mime, max) => readMime(selection(), mime, max),
+        read: (mime, max) => readMime(selection(), mime, max, 5000, reads),
         suspend: (key, ms) => suspendShortcut(key, ms),
         pastePlainShortcut: () => {
             const s = getStates().get('paste_plain')?.shortcut;
@@ -80,7 +88,8 @@ export class ClipboardCore {
         this._clearSeq = null;
         this._selection = global.display.get_selection();
         useSelection(this._selection);
-        this._pasterTimeouts = new Set();
+        this._pasterTimeouts = new Map();
+        this._pasterReads = new Set();
         setClipboardCore(this);
     }
 
@@ -97,19 +106,27 @@ export class ClipboardCore {
                 seat: shellSeat(),
                 clock: shellClock(this._pasterTimeouts),
                 focusWindow: () => global.display.focus_window,
-                shell: shellPasterEnv(() => this._states),
+                shell: shellPasterEnv(() => this._states, this._pasterReads),
             });
         } else if (!want && this._paster) {
             this._dropPaster();
         }
     }
 
+    // No GLib source outlives the Paster. Its sleeps are woken rather than
+    // dropped, so an awaiting caller finishes; the destroyed Paster types nothing.
     _dropPaster() {
         this._paster?.destroy();
         this._paster = null;
-        for (const id of this._pasterTimeouts)
-            GLib.source_remove(id);
+        for (const handle of [...this._pasterReads])
+            handle.abort();
+        this._pasterReads.clear();
+        const sleeps = [...this._pasterTimeouts];
         this._pasterTimeouts.clear();
+        for (const [id, resolve] of sleeps) {
+            GLib.source_remove(id);
+            resolve();
+        }
     }
 
     onStatesChanged(states) {

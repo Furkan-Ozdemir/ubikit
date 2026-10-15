@@ -127,6 +127,51 @@ await atest('sendAccelerator presses modifiers in order and releases them in rev
     ok(!paster.sendAccelerator('<Bogus>v'));
 });
 
+await atest('focus moving away during the modifier wait aborts with the bell', async () => {
+    const {paster, shell, keyboard} = setup({focused: editor});
+    shell.pointerMask = () => {
+        shell.focused = term;
+        return 0;
+    };
+    eq(await paster.pasteToTarget(editor), false);
+    eq(shell.calls, [['bell']]);
+    eq(keyboard.events, []);
+});
+
+await atest('a target that closes during the wait aborts with the bell', async () => {
+    let open = true;
+    const {paster, shell, keyboard} = setup({focused: editor, alive: () => open, masks: [4, 0]});
+    const poll = shell.pointerMask;
+    shell.pointerMask = () => {
+        open = false;
+        return poll();
+    };
+    eq(await paster.pasteToTarget(editor), false);
+    eq(shell.calls, [['bell']]);
+    eq(keyboard.events, []);
+});
+
+await atest('an activation that does not take focus types nothing', async () => {
+    const {paster, shell, keyboard} = setup({focused: term});
+    shell.activate = win => shell.calls.push(['activate', win.id]);
+    eq(await paster.pasteToTarget(editor), false);
+    eq(shell.calls, [['activate', 'editor'], ['bell']]);
+    eq(keyboard.events, []);
+});
+
+await atest('history paste: another owner before typing aborts', async () => {
+    for (const other of [{id: 'password-manager'}, null]) {
+        const {paster, shell, keyboard} = setup({focused: editor});
+        shell.pointerMask = () => {
+            shell.setOwner(other);
+            return 0;
+        };
+        eq(await paster.pasteFromHistory(editor, {kind: 'text', text: 'x'}), false);
+        eq(shell.calls.map(c => c[0]), ['write', 'bell']);
+        eq(keyboard.events, []);
+    }
+});
+
 await atest('nothing happens after destroy', async () => {
     const {paster, keyboard} = setup({focused: editor});
     paster.destroy();

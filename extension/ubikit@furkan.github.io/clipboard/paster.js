@@ -82,8 +82,13 @@ export class Paster {
         }
     }
 
-    /** Focuses `target` if needed and types the paste keys. */
-    async pasteToTarget(target) {
+    /**
+     * Focuses `target` if needed and types the paste keys. The keys go out
+     * only if, right before typing, `target` is still alive and focused and,
+     * with `expectOwner`, that source still owns CLIPBOARD; otherwise the
+     * bell rings and the content stays on the clipboard (spec §6.4).
+     */
+    async pasteToTarget(target, {expectOwner} = {}) {
         if (this._destroyed)
             return false;
         if (!this._isAlive(target)) {
@@ -93,12 +98,17 @@ export class Paster {
         if (this._focusWindow() !== target) {
             this._shell.activate(target);
             await this._clock.sleep(FOCUS_SETTLE_MS);
-            if (this._destroyed || !this._isAlive(target))
+            if (this._destroyed)
                 return false;
         }
         await this.waitForModifiersReleased();
         if (this._destroyed)
             return false;
+        if (this._focusWindow() !== target || !this._isAlive(target) ||
+            (expectOwner !== undefined && this._shell.owner() !== expectOwner)) {
+            this._shell.bell();
+            return false;
+        }
         const which = pasteKey(this._shell.terminalPurpose(), appKey(this._shell.appIdOf(target) ?? ''));
         const {mods, key} = PASTE_SEQUENCES[which];
         return this._sendSequence(mods, key);
@@ -119,13 +129,16 @@ export class Paster {
             this._shell.bell();
             return false;
         }
+        // Typed only while what we wrote is still on the clipboard.
+        const mine = this._shell.owner();
         await this._clock.sleep(FOCUS_SETTLE_MS);
-        return this.pasteToTarget(target);
+        return this.pasteToTarget(target, {expectOwner: mine});
     }
 
     destroy() {
         this._destroyed = true;
-        // Dropping the last reference releases the virtual device.
+        // The virtual device goes with its last reference (at the next GC);
+        // every sequence is a full press/release, so no key stays down.
         this._keyboard = null;
     }
 }
