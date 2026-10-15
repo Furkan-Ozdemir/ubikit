@@ -2,16 +2,40 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {ClipboardCore} from './clipboard/core.js';
 import {UbikitIndicator} from './panel/indicator.js';
+import {ShelfShell} from './shelf/shelf-shell.js';
 
 export default class UbikitExtension extends Extension {
     enable() {
         this.initTranslations('ubikit');
         this._indicator = new UbikitIndicator(this);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        const client = this._indicator.client;
+        this._clipboard = new ClipboardCore(client);
+        this._statesListener = client.addStatesListener(states => this._clipboard?.onStatesChanged(states));
+        this._shelfStates = new Map();
+        this._shelfListener = client.addStatesListener(states => {
+            this._shelfStates = states;
+        });
+        this._shelfShell = new ShelfShell({
+            client,
+            getStates: () => this._shelfStates,
+            indicatorAnchor: () => this._indicator?.anchorPoint() ?? {x: 0, y: 0},
+        });
+        this._shelfShell.enable();
     }
 
     disable() {
+        this._shelfShell?.disable();
+        this._shelfShell = null;
+        this._indicator?.client?.removeStatesListener(this._shelfListener);
+        this._shelfListener = 0;
+        this._shelfStates = null;
+        this._indicator?.client?.removeStatesListener(this._statesListener);
+        this._statesListener = 0;
+        this._clipboard?.destroy();
+        this._clipboard = null;
         this._indicator?.destroy();
         this._indicator = null;
     }

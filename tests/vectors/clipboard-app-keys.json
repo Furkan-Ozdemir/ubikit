@@ -1,0 +1,16 @@
+[
+  {"input": "org.gnome.TextEditor.desktop", "expected": "org.gnome.texteditor"},
+  {"input": "org.gnome.TextEditor", "expected": "org.gnome.texteditor"},
+  {"input": "firefox_firefox.desktop", "expected": "firefox_firefox"},
+  {"input": "org.mozilla.firefox", "expected": "org.mozilla.firefox"},
+  {"input": "Google-chrome", "expected": "google-chrome"},
+  {"input": "google-chrome.desktop", "expected": "google-chrome"},
+  {"input": "  kitty  ", "expected": "kitty"},
+  {"input": "libreoffice-writer.desktop", "expected": "libreoffice-writer"},
+  {"input": "org.gnome.Ptyxis.Devel.desktop", "expected": "org.gnome.ptyxis.devel"},
+  {"input": "code_code.desktop", "expected": "code_code"},
+  {"input": "X.DESKTOP", "expected": "x"},
+  {"input": "gnome-terminal-server", "expected": "gnome-terminal-server"},
+  {"input": ".desktop", "expected": ""},
+  {"input": "", "expected": ""}
+]

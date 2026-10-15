@@ -1490,6 +1490,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "futures-executor",
+ "libc",
  "roxmltree",
  "serde",
  "serde_json",
@@ -1524,6 +1525,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ubikit-shelf"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "gdk-pixbuf",
+ "gettext-rs",
+ "gio",
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "libc",
+ "serde_json",
+ "ubikit-core",
+ "zbus",
+]
+
+[[package]]
 name = "ubikitd"
 version = "0.1.0"
 dependencies = [
@@ -1533,6 +1551,7 @@ dependencies = [
  "futures-channel",
  "futures-executor",
  "futures-util",
+ "gdk-pixbuf",
  "gettext-rs",
  "gio",
  "glib",

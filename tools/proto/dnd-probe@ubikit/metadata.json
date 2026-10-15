@@ -1,0 +1,6 @@
+{
+  "uuid": "dnd-probe@ubikit",
+  "name": "Ubikit G2 drag probe",
+  "description": "Prototype for spec §4.2. Not installed by make install.",
+  "shell-version": ["46"]
+}

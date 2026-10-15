@@ -58,6 +58,9 @@ pub struct FeatureInfo {
     pub support: String,
     pub phase: u8,
     pub implemented: bool,
+    /// False for features of a dropped roadmap phase ("Not planned").
+    #[serde(default = "planned_by_default")]
+    pub planned: bool,
     pub name: String,
     pub description: String,
     pub installed: bool,
@@ -108,6 +111,10 @@ impl Catalog {
     }
 }
 
+fn planned_by_default() -> bool {
+    true
+}
+
 impl FeatureInfo {
     /// The start error the service reported, if any.
     pub fn error_message(&self) -> Option<&str> {
@@ -145,7 +152,17 @@ pub fn page_of(id: &str) -> &str {
 pub fn has_page(id: &str) -> bool {
     matches!(
         id,
-        "keep_awake" | "mixer" | "sound_output_switcher" | "audio_priority" | "mic_mute"
+        "keep_awake"
+            | "mixer"
+            | "sound_output_switcher"
+            | "audio_priority"
+            | "mic_mute"
+            | "url_cleaner"
+            | "clipboard_history"
+            | "paste_plain"
+            | "nautilus_cut_paste"
+            | "package_installer"
+            | "shelf"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -213,6 +230,26 @@ mod tests {
         assert_eq!(c.features.len(), ubikit_core::catalog::CATALOG.len());
         assert_eq!(c.pages().count(), 0);
         assert!(Catalog::parse("[]").is_err());
+        let scroll = c
+            .features
+            .iter()
+            .find(|f| f.id == "scroll_inverter")
+            .unwrap();
+        assert!(!scroll.planned);
+        assert!(
+            c.features
+                .iter()
+                .find(|f| f.id == "keep_awake")
+                .unwrap()
+                .planned
+        );
+        // An older service without the field: everything counts as planned.
+        let mut old = core_catalog();
+        for f in old["features"].as_array_mut().unwrap() {
+            f.as_object_mut().unwrap().remove("planned");
+        }
+        let old = Catalog::parse(&old.to_string()).unwrap();
+        assert!(old.features.iter().all(|f| f.planned));
     }
 
     #[test]
@@ -233,6 +270,12 @@ mod tests {
             "sound_output_switcher",
             "audio_priority",
             "mic_mute",
+            "url_cleaner",
+            "clipboard_history",
+            "paste_plain",
+            "nautilus_cut_paste",
+            "package_installer",
+            "shelf",
         ] {
             assert!(has_page(id), "{id}");
         }

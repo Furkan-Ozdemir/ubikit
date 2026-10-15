@@ -75,6 +75,8 @@ Gerekçeler:
 
 > **Karar (2026-10-13):** Dynamic Island özellikleri en sona bırakıldı; Aşama 6 Dynamic Island'sız ilerler, Island ve AI ajan takibi yeni Aşama 10'dur.
 
+> **Karar (2026-10-14):** Aşama 4 (Klavye/Fare) yapılmayacak; sıra 5 → 3 → 6 → 7 → 8 → 9 → 10. `mouse_keyboard` grubundaki Aşama 4 girdileri katalogda uygulanmamış kalır ve Özellik Merkezi'nde "Planlanmadı" rozetiyle gösterilir (ayrıntı: [Aşama 5 spec'i §2](2026-10-14-ubikit-asama5-pano-dosyalar-design.md)).
+
 **Ubuntu'da olmayanlar:** Music engelleyici, XDR ekstra parlaklık, sabit Space sırası (GNOME'da
 zaten sabit), Finder F2 (Nautilus'ta yerleşik), yeşil düğmeyle tam ekran (GNOME maximize zaten
 böyle). **Değişenler:** Homebrew → apt/snap/flatpak, Finder → Nautilus, DMG → .deb/AppImage.

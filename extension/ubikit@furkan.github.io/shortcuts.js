@@ -1,14 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Global shortcuts of the sound features and their on-screen feedback.
-// Wayland gives no app-level key grabs, so the shell registers them.
+/* global global */
+// Global shortcuts and their on-screen feedback. Wayland gives no app-level
+// key grabs, so the shell registers them.
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {showOnAllMonitors, wantedKeybindings} from './panel/model.js';
+import {actionModeFlags, activationOf, showOnAllMonitors, wantedKeybindings} from './panel/model.js';
+import {activeShelfShell} from './shelf/shelf-shell.js';
+
+// The clipboard core (clipboard/core.js) registers itself here, so the
+// shortcuts reach its quick window and paster without an import cycle.
+let clipboardCoreSlot = null;
+let activeManager = null;
+
+export function setClipboardCore(core) {
+    clipboardCoreSlot = core;
+}
+
+export function clipboardCore() {
+    return clipboardCoreSlot;
+}
+
+/** Lets a native plain paste type the very accelerator that is bound (spec §8.3). */
+export function suspendShortcut(key, ms) {
+    activeManager?.suspend(key, ms);
+}
 
 export function showOsd(iconName, label) {
     showOnAllMonitors(Main.osdWindowManager, Gio.ThemedIcon.new(iconName), label);
@@ -53,6 +74,9 @@ export class ShortcutManager {
         this._settings = new Map();  // schema id → {settings, ids: []}
         this._missing = new Set();   // schemas that are not installed (warned about once)
         this._states = new Map();
+        this._suspended = new Map(); // key → GLib source id of the re-add timer
+        this._overviewId = 0;
+        activeManager = this;
     }
 
     _settingsFor(entry) {
@@ -94,14 +118,13 @@ export class ShortcutManager {
                 this._failed.delete(key);
         }
         for (const [key, entry] of wanted) {
-            if (this._bound.has(key) || this._failed.has(key))
+            if (this._bound.has(key) || this._failed.has(key) || this._suspended.has(key))
                 continue;
             const settings = this._settingsFor(entry);
             if (!settings)
                 continue;
             const action = Main.wm.addKeybinding(key, settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
-                () => this._activate(entry.feature));
+                actionModeFlags(entry.modes, Shell.ActionMode), () => this._activate(entry.feature));
             const ok = action !== Meta.KeyBindingAction.NONE;
             if (ok)
                 this._bound.set(key, entry);
@@ -113,15 +136,84 @@ export class ShortcutManager {
         }
     }
 
+    /**
+     * Removes `key`'s binding for `ms`, then adds it back if still wanted
+     * (spec §8.3: the plain paste forwards Ctrl+Shift+V to the app).
+     */
+    suspend(key, ms) {
+        if (this._bound.has(key)) {
+            Main.wm.removeKeybinding(key);
+            this._bound.delete(key);
+        }
+        const old = this._suspended.get(key);
+        if (old)
+            GLib.source_remove(old);
+        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            this._suspended.delete(key);
+            this.update(this._states);
+            return GLib.SOURCE_REMOVE;
+        });
+        this._suspended.set(key, id);
+    }
+
+    // The overview closes first; the quick window's target is then the
+    // window that was focused before it (spec §16.1).
+    _afterOverview(fn) {
+        if (!Main.overview.visible) {
+            fn();
+            return;
+        }
+        if (this._overviewId)
+            Main.overview.disconnect(this._overviewId);
+        this._overviewId = Main.overview.connect('hidden', () => {
+            Main.overview.disconnect(this._overviewId);
+            this._overviewId = 0;
+            fn();
+        });
+        Main.overview.hide();
+    }
+
     async _activate(feature) {
-        if (feature === 'mic_mute') {
+        switch (activationOf(feature)) {
+        case 'mic': {
             const result = await this._client.invoke('mic_mute', 'toggle');
             if (result)
                 showMicOutcome(result.outcome);
-        } else {
+            break;
+        }
+        case 'switcher': {
             const result = await this._client.invoke('sound_output_switcher', 'cycle');
             if (result)
                 showSwitchOutcome(result);
+            break;
+        }
+        case 'quick-window':
+            this._afterOverview(() => clipboardCoreSlot?.quickWindow?.toggle());
+            break;
+        case 'paste-plain':
+            clipboardCoreSlot?.paster?.pastePlain?.(this._states.get('paste_plain')?.rules ?? []);
+            break;
+        case 'shelf':
+            this._afterOverview(() => {
+                const [x, y] = global.get_pointer();
+                // Through the shelf shell, so the window opens at the pointer (§10.5).
+                const shell = activeShelfShell();
+                if (shell)
+                    shell.toggle('shortcut', x, y);
+                else
+                    this._client.invoke('shelf', 'toggle', {reason: 'shortcut', x, y});
+            });
+            break;
+        }
+    }
+
+    _clearTimers() {
+        for (const id of this._suspended.values())
+            GLib.source_remove(id);
+        this._suspended.clear();
+        if (this._overviewId) {
+            Main.overview.disconnect(this._overviewId);
+            this._overviewId = 0;
         }
     }
 
@@ -131,6 +223,7 @@ export class ShortcutManager {
      */
     removeAll() {
         this._states = new Map();
+        this._clearTimers();
         for (const key of this._bound.keys())
             Main.wm.removeKeybinding(key);
         this._bound.clear();
@@ -144,5 +237,7 @@ export class ShortcutManager {
                 settings.disconnect(id);
         }
         this._settings.clear();
+        if (activeManager === this)
+            activeManager = null;
     }
 }

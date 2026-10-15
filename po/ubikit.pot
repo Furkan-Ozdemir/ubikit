@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-13 19:13+0300\n"
+"POT-Creation-Date: 2026-10-15 23:01+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -40,608 +40,617 @@ msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:50
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:54
-#: extension/ubikit@furkan.github.io/panel/indicator.js:33
+#: extension/ubikit@furkan.github.io/panel/indicator.js:40
 #: extension/ubikit@furkan.github.io/panel/system.js:865
 msgid "Tools"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:51 crates/ubikit-core/src/catalog.rs:890
+#: crates/ubikit-core/src/catalog.rs:51 crates/ubikit-core/src/catalog.rs:906
 msgid "Dynamic Island"
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:52
-#: crates/ubikit-settings/src/window.rs:109
+#: crates/ubikit-settings/src/window.rs:110
 msgid "System Monitor"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:207
+#: crates/ubikit-core/src/catalog.rs:217
 msgid "App Switcher"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:208
+#: crates/ubikit-core/src/catalog.rs:218
 msgid "Switch between apps and windows with live previews and search."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:219
+#: crates/ubikit-core/src/catalog.rs:229
 msgid "Dock Preview"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:220
+#: crates/ubikit-core/src/catalog.rs:230
 msgid "Hover over Ubuntu Dock icons to preview and manage windows."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:231
+#: crates/ubikit-core/src/catalog.rs:241
 msgid "Dock Clicks"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:232
+#: crates/ubikit-core/src/catalog.rs:242
 msgid "Click an active app's Dock icon to minimize, hide or cycle its windows."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:243
+#: crates/ubikit-core/src/catalog.rs:253
 msgid "Maximize Windows"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:244
+#: crates/ubikit-core/src/catalog.rs:254
 msgid "GNOME already maximizes without creating a new workspace."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:255
+#: crates/ubikit-core/src/catalog.rs:265
 msgid "Window Layout"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:256
+#: crates/ubikit-core/src/catalog.rs:266
 msgid ""
 "Snap windows into layouts, move them between displays and restore earlier "
 "positions."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:267
+#: crates/ubikit-core/src/catalog.rs:277
 msgid "Quit on Close"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:268
+#: crates/ubikit-core/src/catalog.rs:278
 msgid "Quit selected apps when their last window closes."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:279
+#: crates/ubikit-core/src/catalog.rs:289
 msgid "Fixed Workspace Order"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:280
+#: crates/ubikit-core/src/catalog.rs:290
 msgid "GNOME workspaces already keep a fixed order."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:292
+#: crates/ubikit-core/src/catalog.rs:302
 msgid "Scroll Direction"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:293
+#: crates/ubikit-core/src/catalog.rs:303
 msgid "Invert mouse scrolling independently of the touchpad."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:304
+#: crates/ubikit-core/src/catalog.rs:314
 msgid "Sideways Scrolling"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:305
+#: crates/ubikit-core/src/catalog.rs:315
 msgid ""
 "Turn vertical wheel movement into horizontal scrolling while holding a key."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:316
+#: crates/ubikit-core/src/catalog.rs:326
 msgid "Focus Follows Mouse"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:317
+#: crates/ubikit-core/src/catalog.rs:327
 msgid "Focus the window under the pointer after a short pause."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:328
+#: crates/ubikit-core/src/catalog.rs:338
 msgid "Smooth Scrolling"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:329
+#: crates/ubikit-core/src/catalog.rs:339
 msgid "Give the mouse wheel a fluid glide with adjustable speed."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:340
+#: crates/ubikit-core/src/catalog.rs:350
 msgid "Linear Scrolling"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:341
+#: crates/ubikit-core/src/catalog.rs:351
 msgid "Scroll the same distance for every wheel notch."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:352
+#: crates/ubikit-core/src/catalog.rs:362
 msgid "Pointer Acceleration"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:353
+#: crates/ubikit-core/src/catalog.rs:363
 msgid "Turn off mouse acceleration and restore it when disabled."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:364
+#: crates/ubikit-core/src/catalog.rs:374
 msgid "Side Buttons"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:365
+#: crates/ubikit-core/src/catalog.rs:375
 msgid "Use mouse Back and Forward buttons in more apps."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:376
+#: crates/ubikit-core/src/catalog.rs:386
 msgid "Mouse Button Shortcuts"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:377
+#: crates/ubikit-core/src/catalog.rs:387
 msgid "Assign keys and gestures to extra mouse buttons."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:388
+#: crates/ubikit-core/src/catalog.rs:398
 msgid "Middle Click"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:389
+#: crates/ubikit-core/src/catalog.rs:399
 msgid "Turn a three-finger touchpad tap into a middle click."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:400
+#: crates/ubikit-core/src/catalog.rs:410
 msgid "Extra Click Filter"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:401
+#: crates/ubikit-core/src/catalog.rs:411
 msgid "Ignore accidental double clicks from a worn mouse button."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:412
+#: crates/ubikit-core/src/catalog.rs:422
 msgid "Key Debounce"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:413
+#: crates/ubikit-core/src/catalog.rs:423
 msgid "Filter repeated letters caused by a worn keyboard."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:424
+#: crates/ubikit-core/src/catalog.rs:434
 msgid "Text Snippets"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:425
+#: crates/ubikit-core/src/catalog.rs:435
 msgid "Expand short triggers into text or insert snippets from a menu."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:436
+#: crates/ubikit-core/src/catalog.rs:446
 msgid "Super Key"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:437
+#: crates/ubikit-core/src/catalog.rs:447
 msgid "Use Caps Lock or a right-side modifier as a shortcut key."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:448
+#: crates/ubikit-core/src/catalog.rs:458
 msgid "Quit and Close Protection"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:449
+#: crates/ubikit-core/src/catalog.rs:459
 msgid "Prevent accidental Ctrl+Q or Ctrl+W with a hold or double press."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:461
+#: crates/ubikit-core/src/catalog.rs:471
 msgid "Clipboard History"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:462
-msgid "Search text, image and file history, pin favorites and paste again."
+#: crates/ubikit-core/src/catalog.rs:472
+msgid "Keep a local history of what you copy."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:473
+#: crates/ubikit-core/src/catalog.rs:484
+#: crates/ubikit-settings/src/paste_plain.rs:252
 msgid "Paste as Plain Text"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:474
-msgid "Paste without formatting while keeping the original clipboard."
-msgstr ""
-
 #: crates/ubikit-core/src/catalog.rs:485
-msgid "Files Shortcuts"
-msgstr ""
-
-#: crates/ubikit-core/src/catalog.rs:486
-msgid "Paste copied images as PNG files in Files."
+msgid "Paste text without formatting."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:497
-msgid "Rename with F2"
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:98
+msgid "Files Shortcuts"
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:498
-msgid "Files already renames with F2."
-msgstr ""
-
-#: crates/ubikit-core/src/catalog.rs:509
-msgid "Shelf"
+msgid "Paste copied images as PNG files in Files."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:510
-msgid "Park files, text and links near the pointer while dragging."
+msgid "Rename with F2"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:521
-msgid "Clean URL"
+#: crates/ubikit-core/src/catalog.rs:511
+#: crates/ubikit-settings/src/search.rs:795
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:180
+msgid "Files already renames with F2."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:522
-msgid "Remove tracking parameters from copied links."
+#: crates/ubikit-settings/src/shelf.rs:150 crates/ubikit-shelf/src/window.rs:58
+#: crates/ubikit-shelf/src/window.rs:488 crates/ubikit-shelf/src/window.rs:597
+#: extension/ubikit@furkan.github.io/panel/shelf-card.js:25
+msgid "Shelf"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:533
+#: crates/ubikit-core/src/catalog.rs:523
+msgid "Drop files on the top bar to hold them."
+msgstr ""
+
+#: crates/ubikit-core/src/catalog.rs:535
+#: crates/ubikit-settings/src/url_cleaner.rs:379
+msgid "Clean URL"
+msgstr ""
+
+#: crates/ubikit-core/src/catalog.rs:536
+msgid "Copied links lose their tracking junk."
+msgstr ""
+
+#: crates/ubikit-core/src/catalog.rs:548
+#: crates/ubikit-settings/src/package_installer.rs:52
 msgid "Package Installer"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:534
+#: crates/ubikit-core/src/catalog.rs:549
 msgid "Install downloaded .deb and AppImage files with one click."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:546
-#: crates/ubikit-settings/src/mixer.rs:945
+#: crates/ubikit-core/src/catalog.rs:562
+#: crates/ubikit-settings/src/mixer.rs:946
 msgid "Volume Mixer"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:547
+#: crates/ubikit-core/src/catalog.rs:563
 msgid "Per-app volume, pinning and custom order."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:559
-#: crates/ubikit-settings/src/output_switcher.rs:37
+#: crates/ubikit-core/src/catalog.rs:575
+#: crates/ubikit-settings/src/output_switcher.rs:38
 msgid "Output Switcher"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:560
+#: crates/ubikit-core/src/catalog.rs:576
 msgid "Cycle sound outputs with a shortcut."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:572
+#: crates/ubikit-core/src/catalog.rs:588
 #: crates/ubikit-settings/src/audio_priority.rs:120
 msgid "Audio Device Priority"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:573
+#: crates/ubikit-core/src/catalog.rs:589
 msgid "Automatically use your preferred audio devices."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:585
+#: crates/ubikit-core/src/catalog.rs:601
 #: crates/ubikit-settings/src/mic_mute.rs:36
 #: crates/ubikit-settings/src/mic_mute.rs:45
 #: crates/ubikit-settings/src/mic_mute.rs:117
-#: extension/ubikit@furkan.github.io/panel/indicator.js:352
+#: extension/ubikit@furkan.github.io/panel/indicator.js:482
 msgid "Mute Microphone"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:586
+#: crates/ubikit-core/src/catalog.rs:602
 msgid "Mute the microphone from anywhere."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:598
+#: crates/ubikit-core/src/catalog.rs:614
 msgid "Music App Blocker"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:599
+#: crates/ubikit-core/src/catalog.rs:615
 msgid "Specific to Apple Music on macOS."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:611
+#: crates/ubikit-core/src/catalog.rs:627
 #: crates/ubikit-settings/src/keep_awake.rs:20
 msgid "Keep Awake"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:612
+#: crates/ubikit-core/src/catalog.rs:628
 msgid "Keep the computer awake on a timer or until you turn it off."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:624
+#: crates/ubikit-core/src/catalog.rs:640
 msgid "Displays"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:625
+#: crates/ubikit-core/src/catalog.rs:641
 msgid "Control brightness per display, including external monitors over DDC."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:636
+#: crates/ubikit-core/src/catalog.rs:652
 msgid "Extra Brightness"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:637
+#: crates/ubikit-core/src/catalog.rs:653
 msgid "Requires a MacBook Pro XDR display."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:648
+#: crates/ubikit-core/src/catalog.rs:664
 msgid "Bluetooth on Sleep"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:649
+#: crates/ubikit-core/src/catalog.rs:665
 msgid "Turn Bluetooth off during sleep and restore it on wake."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:661
+#: crates/ubikit-core/src/catalog.rs:677
 msgid "Quick Panel"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:662
+#: crates/ubikit-core/src/catalog.rs:678
 msgid "Open a floating palette of favorite tools with a shortcut."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:673
+#: crates/ubikit-core/src/catalog.rs:689
 msgid "Quick Toggles"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:674
+#: crates/ubikit-core/src/catalog.rs:690
 msgid ""
 "Switch dark mode, hide desktop icons, eject disks, empty the trash and more."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:685
+#: crates/ubikit-core/src/catalog.rs:701
 msgid "Color Picker"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:686
+#: crates/ubikit-core/src/catalog.rs:702
 msgid "Copy any screen color as HEX, RGB or HSL."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:697
+#: crates/ubikit-core/src/catalog.rs:713
 msgid "Copy Text from Screen"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:698
+#: crates/ubikit-core/src/catalog.rs:714
 msgid "Recognize text offline from any screen area, or read a QR code."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:709
+#: crates/ubikit-core/src/catalog.rs:725
 msgid "Cleaning Mode"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:710
+#: crates/ubikit-core/src/catalog.rs:726
 msgid "Lock keyboard input while you clean the screen and keyboard."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:721
+#: crates/ubikit-core/src/catalog.rs:737
 msgid "Media Tools"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:722
+#: crates/ubikit-core/src/catalog.rs:738
 msgid "Compress videos, convert images, make GIFs and add watermarks locally."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:733
+#: crates/ubikit-core/src/catalog.rs:749
 msgid "Cleaner"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:734
+#: crates/ubikit-core/src/catalog.rs:750
 msgid "Remove caches, logs and leftovers manually or on a schedule."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:745
+#: crates/ubikit-core/src/catalog.rs:761
 msgid "Uninstaller"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:746
+#: crates/ubikit-core/src/catalog.rs:762
 msgid "Remove apps and review their leftover files before deleting."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:757
+#: crates/ubikit-core/src/catalog.rs:773
 msgid "Package Manager"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:758
+#: crates/ubikit-core/src/catalog.rs:774
 msgid "Search, install and remove apt, Snap and Flatpak packages."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:769
+#: crates/ubikit-core/src/catalog.rs:785
 msgid "App Updates"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:770
+#: crates/ubikit-core/src/catalog.rs:786
 msgid "Check apt, Snap and Flatpak updates in one list."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:781
+#: crates/ubikit-core/src/catalog.rs:797
 msgid "Screenshot"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:782
+#: crates/ubikit-core/src/catalog.rs:798
 msgid "Capture an area, window or screen, then annotate, crop and redact."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:793
+#: crates/ubikit-core/src/catalog.rs:809
 msgid "Camera Preview"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:794
+#: crates/ubikit-core/src/catalog.rs:810
 msgid "Check your camera in a floating mirror before a call."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:805
+#: crates/ubikit-core/src/catalog.rs:821
 msgid "Radial Menu"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:806
+#: crates/ubikit-core/src/catalog.rs:822
 msgid "Open a wheel of apps, files and tools around the pointer."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:817
+#: crates/ubikit-core/src/catalog.rs:833
 msgid "Scratchpad"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:818
+#: crates/ubikit-core/src/catalog.rs:834
 msgid "Keep autosaved notes in tabs with Markdown preview."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:829
+#: crates/ubikit-core/src/catalog.rs:845
 msgid "Command Bar"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:830
+#: crates/ubikit-core/src/catalog.rs:846
 msgid ""
 "Search apps, windows, files, clipboard and snippets, calculate and convert "
 "units."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:841
+#: crates/ubikit-core/src/catalog.rs:857
 msgid "Screen Recording"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:842
+#: crates/ubikit-core/src/catalog.rs:858
 msgid "Record the screen with separate system audio and microphone tracks."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:853
+#: crates/ubikit-core/src/catalog.rs:869
 msgid "Wallpaper"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:854
+#: crates/ubikit-core/src/catalog.rs:870
 msgid "Change and rotate desktop wallpapers."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:865
+#: crates/ubikit-core/src/catalog.rs:881
 msgid "Kill Process"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:866
+#: crates/ubikit-core/src/catalog.rs:882
 msgid "Find and stop unresponsive or heavy processes."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:877
+#: crates/ubikit-core/src/catalog.rs:893
 msgid "Port Manager"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:878
+#: crates/ubikit-core/src/catalog.rs:894
 msgid "Find processes listening on network ports and stop them."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:891
+#: crates/ubikit-core/src/catalog.rs:907
 msgid ""
 "Show music, notifications, timers and controls in a pill at the top center."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:902
+#: crates/ubikit-core/src/catalog.rs:918
 msgid "Island Calendar"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:903
+#: crates/ubikit-core/src/catalog.rs:919
 msgid "Show upcoming events in the Dynamic Island."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:914
+#: crates/ubikit-core/src/catalog.rs:930
 msgid "Island Notifications"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:915
+#: crates/ubikit-core/src/catalog.rs:931
 msgid "Show incoming notifications in the Dynamic Island."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:926
+#: crates/ubikit-core/src/catalog.rs:942
 msgid "Island Gestures"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:927
+#: crates/ubikit-core/src/catalog.rs:943
 msgid "Swipe and scroll on the Dynamic Island to control media and volume."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:938
+#: crates/ubikit-core/src/catalog.rs:954
 msgid "Island Timer"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:939
+#: crates/ubikit-core/src/catalog.rs:955
 msgid "Run timers and a stopwatch in the Dynamic Island."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:950
+#: crates/ubikit-core/src/catalog.rs:966
 msgid "Island Accessories"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:951
+#: crates/ubikit-core/src/catalog.rs:967
 msgid "Show battery levels of connected Bluetooth devices."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:962
+#: crates/ubikit-core/src/catalog.rs:978
 msgid "Island Lyrics"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:963
+#: crates/ubikit-core/src/catalog.rs:979
 msgid "Show synced lyrics for the playing song."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:974
+#: crates/ubikit-core/src/catalog.rs:990
 msgid "Island Queue"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:975
+#: crates/ubikit-core/src/catalog.rs:991
 msgid "Show what plays next when the player shares it."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:986
+#: crates/ubikit-core/src/catalog.rs:1002
 msgid "Live Equalizer"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:987
+#: crates/ubikit-core/src/catalog.rs:1003
 msgid "Animate the Dynamic Island with the music's levels."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:998
+#: crates/ubikit-core/src/catalog.rs:1014
 msgid "Island Downloads"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:999
+#: crates/ubikit-core/src/catalog.rs:1015
 msgid "Track finished downloads in the Dynamic Island."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1010
+#: crates/ubikit-core/src/catalog.rs:1026
 msgid "AI Agents"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1011
+#: crates/ubikit-core/src/catalog.rs:1027
 msgid "Follow Claude, Codex, OpenCode and Copilot usage and limits."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1022
+#: crates/ubikit-core/src/catalog.rs:1038
 msgid "Island Watch"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1023
+#: crates/ubikit-core/src/catalog.rs:1039
 msgid "Watch a screen area and get notified when it changes."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1034
+#: crates/ubikit-core/src/catalog.rs:1050
 msgid "Island Mascot"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1035
+#: crates/ubikit-core/src/catalog.rs:1051
 msgid "A small animated companion that lives in the Dynamic Island."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1047
+#: crates/ubikit-core/src/catalog.rs:1063
 #: crates/ubikitd/src/features/monitor_cpu.rs:34
-#: crates/ubikit-settings/src/search.rs:329
+#: crates/ubikit-settings/src/search.rs:330
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:70
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:332
 msgid "CPU"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1048
+#: crates/ubikit-core/src/catalog.rs:1064
 msgid "Processor usage and temperature."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1060
-#: crates/ubikit-settings/src/search.rs:336
+#: crates/ubikit-core/src/catalog.rs:1076
+#: crates/ubikit-settings/src/search.rs:337
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:71
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:336
 msgid "GPU"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1061
+#: crates/ubikit-core/src/catalog.rs:1077
 msgid "Graphics usage and temperature."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1073
-#: crates/ubikit-settings/src/search.rs:343
+#: crates/ubikit-core/src/catalog.rs:1089
+#: crates/ubikit-settings/src/search.rs:344
 #: crates/ubikit-settings/src/monitor/topbar.rs:28
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:43
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:340
@@ -651,43 +660,43 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1074
+#: crates/ubikit-core/src/catalog.rs:1090
 msgid "Memory use and pressure."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1086
-#: crates/ubikit-settings/src/search.rs:350
+#: crates/ubikit-core/src/catalog.rs:1102
+#: crates/ubikit-settings/src/search.rs:351
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:32
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:344
 #: extension/ubikit@furkan.github.io/panel/system.js:31
 msgid "Network"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1087
+#: crates/ubikit-core/src/catalog.rs:1103
 msgid "Network speed and usage."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1099
+#: crates/ubikit-core/src/catalog.rs:1115
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:33
 #: extension/ubikit@furkan.github.io/panel/system.js:32
 msgid "Disks"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1100
+#: crates/ubikit-core/src/catalog.rs:1116
 msgid "Disk space and activity."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1112
+#: crates/ubikit-core/src/catalog.rs:1128
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:34
 #: extension/ubikit@furkan.github.io/panel/system.js:33
 msgid "Power"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1113
+#: crates/ubikit-core/src/catalog.rs:1129
 msgid "Battery, power and charging."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1125
+#: crates/ubikit-core/src/catalog.rs:1141
 #: crates/ubikit-settings/src/monitor/topbar.rs:36
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:45
 #: extension/ubikit@furkan.github.io/panel/system.js:584
@@ -695,15 +704,15 @@ msgstr ""
 msgid "Connected Devices"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1126
+#: crates/ubikit-core/src/catalog.rs:1142
 msgid "Count connected external USB peripherals."
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1138
+#: crates/ubikit-core/src/catalog.rs:1154
 msgid "Fan Control"
 msgstr ""
 
-#: crates/ubikit-core/src/catalog.rs:1139
+#: crates/ubikit-core/src/catalog.rs:1155
 msgid "Set fan speeds or temperature curves (experimental)."
 msgstr ""
 
@@ -726,7 +735,7 @@ msgid "App switcher, window layout and Dock tools."
 msgstr ""
 
 #: crates/ubikit-core/src/presets.rs:42
-#: crates/ubikit-settings/src/search.rs:371
+#: crates/ubikit-settings/src/search.rs:372
 #: crates/ubikit-settings/src/monitor/topbar.rs:29
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:55
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:356
@@ -914,7 +923,7 @@ msgid "This output is no longer available"
 msgstr ""
 
 #: crates/ubikitd/src/features/mixer.rs:623
-#: crates/ubikit-settings/src/mixer.rs:503
+#: crates/ubikit-settings/src/mixer.rs:504
 #: extension/ubikit@furkan.github.io/panel/mixer.js:188
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:564
 msgid "Output unavailable"
@@ -929,7 +938,7 @@ msgid "The level cannot change while the microphone is muted"
 msgstr ""
 
 #: crates/ubikitd/src/features/mixer.rs:671
-#: crates/ubikit-settings/src/mixer.rs:414
+#: crates/ubikit-settings/src/mixer.rs:415
 #: extension/ubikit@furkan.github.io/panel/mixer.js:204
 msgid "Microphone unavailable"
 msgstr ""
@@ -943,7 +952,7 @@ msgid "The system rejected this shortcut. Choose another one."
 msgstr ""
 
 #: crates/ubikitd/src/features/output_switcher.rs:102
-#: extension/ubikit@furkan.github.io/shortcuts.js:43
+#: extension/ubikit@furkan.github.io/shortcuts.js:64
 msgid "Select at least one available output."
 msgstr ""
 
@@ -956,7 +965,7 @@ msgid "GNOME did not accept the request"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_common.rs:219
-#: crates/ubikit-settings/src/mixer.rs:31
+#: crates/ubikit-settings/src/mixer.rs:32
 #: crates/ubikit-settings/src/monitor/preview.rs:57
 #: extension/ubikit@furkan.github.io/panel/mixer.js:356
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:298
@@ -1002,7 +1011,7 @@ msgid "Efficiency"
 msgstr ""
 
 #: crates/ubikitd/src/features/monitor_cpu.rs:102
-#: crates/ubikit-settings/src/search.rs:434
+#: crates/ubikit-settings/src/search.rs:435
 #: crates/ubikit-settings/src/monitor/alerts.rs:136
 msgid "High CPU"
 msgstr ""
@@ -1075,10 +1084,236 @@ msgstr ""
 msgid "Access was not granted."
 msgstr ""
 
+#: crates/ubikitd/src/features/clipboard_history.rs:50
+msgid "Image · {}×{}"
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:55
+#: crates/ubikit-shelf/src/tiles.rs:202
+msgid "{} file"
+msgid_plural "{} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:61
+msgid "This item is no longer available."
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:68
+msgid "Pinned items exceed the storage limit."
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:255
+#: crates/ubikitd/src/features/clipboard_history.rs:585
+msgid "The clipboard history could not be saved: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:322
+msgid "Could not change the GNOME shortcut: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:417
+msgid "Super+V now opens clipboard history"
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:419
+msgid ""
+"Use Super+M for the GNOME notification list. Super+V goes back to GNOME when "
+"Ubikit clipboard history is removed."
+msgstr ""
+
+#: crates/ubikitd/src/features/clipboard_history.rs:754
+msgid "The clipboard history could not be read and was set aside."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:39
+msgid "Shelf is full (200 items)"
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:40 crates/ubikit-shelf/src/dnd.rs:203
+msgid "Text is too long"
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:41
+msgid "This item is too large for the shelf"
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:42
+msgid "Piles can be at most four levels deep"
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:43
+msgid "This item is no longer on the shelf."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:429
+msgid "The shelf record could not be read and was set aside."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:435
+msgid ""
+"The shelf record could not be read. The shelf cannot be changed until it can "
+"be read."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:580
+msgid "There is not enough disk space to keep this item."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:583
+msgid "Ubikit cannot write to its shelf folder."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:585
+msgid "This item could not be saved to the shelf."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:147
+#: crates/ubikit-settings/src/install_package.rs:599
+msgid "The file could not be checked."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:189
+#: crates/ubikitd/src/features/package_installer.rs:190
+#: crates/ubikit-settings/src/install_package.rs:144
+msgid "The file was not found."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:192
+msgid "This is not a regular file."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:200
+msgid "Only .deb packages and AppImages can be installed."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:203
+msgid "The file cannot be read."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:247
+msgid "This is not a valid .deb package."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:296
+msgid "This package does not fit this computer's architecture ({})."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:300
+msgid "This version is already installed."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:302
+#: crates/ubikitd/src/features/package_installer.rs:953
+msgid "The PackageKit service was not found."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:304
+#: crates/ubikitd/src/features/package_installer.rs:933
+#: crates/ubikit-settings/src/install_package.rs:319
+msgid "Another installation is in progress."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:325
+msgid "The installation was cancelled; nothing was changed."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:548
+msgid "Check the file in the install window first."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:708
+msgid "Permission was not granted; nothing was changed."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:712
+#: crates/ubikitd/src/features/package_installer.rs:721
+#: crates/ubikitd/src/features/package_installer.rs:759
+#: crates/ubikitd/src/features/package_installer.rs:773
+#: crates/ubikit-settings/src/install_package.rs:123
+msgid "Could not install: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:714
+msgid "The installation failed."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:738
+#: crates/ubikitd/src/features/package_installer.rs:790
+#: crates/ubikit-settings/src/install_package.rs:122
+msgid "Installed: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:744
+msgid "The downloaded file could not be moved to the Trash."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:793
+msgid "The app icon was not found."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:797
+#: crates/ubikit-settings/src/shelf.rs:135
+#: crates/ubikit-settings/src/install_package.rs:371
+#: crates/ubikit-shelf/src/tiles.rs:278 crates/ubikit-shelf/src/tiles.rs:283
+#: crates/ubikit-shelf/src/tiles.rs:287
+#: extension/ubikit@furkan.github.io/panel/system.js:867
+msgid "Open"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:841
+#: crates/ubikit-settings/src/preset_offer.rs:47
+#: crates/ubikit-settings/src/install_package.rs:366
+msgid "Install"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:841
+msgid "Ignore"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:843
+msgid "Package downloaded"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:844
+msgid "{} — install it?"
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:947
+#: crates/ubikitd/src/features/appimage_install.rs:269
+#: crates/ubikitd/src/features/appimage_install.rs:464
+msgid "{} is already in ~/Applications."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:968
+msgid "Could not open the install window: {}"
+msgstr ""
+
+#: crates/ubikitd/src/features/appimage_install.rs:56
+msgid "{} is not installed."
+msgstr ""
+
+#: crates/ubikitd/src/features/appimage_install.rs:58
+msgid "The tool did not finish in time."
+msgstr ""
+
+#: crates/ubikitd/src/features/appimage_install.rs:241
+#: crates/ubikitd/src/features/appimage_install.rs:459
+msgid "This file is not an AppImage."
+msgstr ""
+
+#: crates/ubikitd/src/features/appimage_install.rs:434
+msgid "The file changed after it was checked. Open it again to confirm."
+msgstr ""
+
+#: crates/ubikitd/src/features/appimage_install.rs:453
+msgid "The file name is not valid UTF-8. Rename the file and try again."
+msgstr ""
+
 #: crates/ubikitd/src/metrics/hub.rs:1182
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:31
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:57
-#: extension/ubikit@furkan.github.io/panel/indicator.js:31
+#: extension/ubikit@furkan.github.io/panel/indicator.js:38
 #: extension/ubikit@furkan.github.io/panel/system.js:30
 #: extension/ubikit@furkan.github.io/panel/system.js:974
 #: extension/ubikit@furkan.github.io/panel/system.js:1129
@@ -1105,115 +1340,120 @@ msgstr ""
 msgid "The disk service did not answer in time"
 msgstr ""
 
-#: crates/ubikit-settings/src/client.rs:78
+#: crates/ubikit-settings/src/client.rs:81
+#: crates/ubikit-settings/src/install_package.rs:580
 msgid "Unexpected reply from the Ubikit service"
 msgstr ""
 
-#: crates/ubikit-settings/src/client.rs:156
+#: crates/ubikit-settings/src/client.rs:173
+#: crates/ubikit-shelf/src/window.rs:1181
 msgid "Cannot reach the Ubikit service"
 msgstr ""
 
-#: crates/ubikit-settings/src/client.rs:164
+#: crates/ubikit-settings/src/client.rs:181
 msgid "The Ubikit service uses API version {}, but this app needs version {}."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:17
-#: crates/ubikit-settings/src/search.rs:46
+#: crates/ubikit-settings/src/general.rs:18
+#: crates/ubikit-settings/src/search.rs:47
 msgid "Back Up Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:19
-#: crates/ubikit-settings/src/search.rs:47
+#: crates/ubikit-settings/src/general.rs:20
+#: crates/ubikit-settings/src/search.rs:48
 msgid "Move your Ubikit setup to another computer or restore it later."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:25
-#: crates/ubikit-settings/src/general.rs:90
-#: crates/ubikit-settings/src/search.rs:53
+#: crates/ubikit-settings/src/general.rs:26
+#: crates/ubikit-settings/src/general.rs:87
+#: crates/ubikit-settings/src/search.rs:54
 msgid "Export Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:26
-#: crates/ubikit-settings/src/search.rs:54
+#: crates/ubikit-settings/src/general.rs:27
+#: crates/ubikit-settings/src/search.rs:55
 msgid "Save every Ubikit setting to a JSON file."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:27
+#: crates/ubikit-settings/src/general.rs:28
 msgid "Export…"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:39
-#: crates/ubikit-settings/src/general.rs:116
-#: crates/ubikit-settings/src/search.rs:60
+#: crates/ubikit-settings/src/general.rs:40
+#: crates/ubikit-settings/src/general.rs:113
+#: crates/ubikit-settings/src/search.rs:61
 msgid "Import Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:41
-#: crates/ubikit-settings/src/search.rs:62
+#: crates/ubikit-settings/src/general.rs:42
+#: crates/ubikit-settings/src/search.rs:63
 msgid ""
 "Replace your settings with a saved file. A file that is not valid changes "
 "nothing."
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:43
+#: crates/ubikit-settings/src/general.rs:44
 msgid "Import…"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:79
+#: crates/ubikit-settings/src/general.rs:76
 msgid "Ubikit settings (JSON)"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:106
+#: crates/ubikit-settings/src/general.rs:103
 msgid "Settings exported"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:107
+#: crates/ubikit-settings/src/general.rs:104
 msgid "Export failed"
 msgstr ""
 
+#: crates/ubikit-settings/src/general.rs:124
 #: crates/ubikit-settings/src/general.rs:127
-#: crates/ubikit-settings/src/general.rs:130
-#: crates/ubikit-settings/src/general.rs:144
+#: crates/ubikit-settings/src/general.rs:141
 msgid "Import failed"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:134
+#: crates/ubikit-settings/src/general.rs:131
+#: crates/ubikit-settings/src/install_package.rs:718
+#: crates/ubikit-shelf/src/window.rs:504
+#: extension/ubikit@furkan.github.io/history/quick-window.js:244
 msgid "Close"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:146
+#: crates/ubikit-settings/src/general.rs:143
 msgid "Settings applied: {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:152
+#: crates/ubikit-settings/src/general.rs:149
 msgid "Skipped because this version does not know them:"
 msgstr ""
 
-#: crates/ubikit-settings/src/general.rs:156
+#: crates/ubikit-settings/src/general.rs:153
 msgid "Settings imported"
 msgstr ""
 
-#: crates/ubikit-settings/src/hub.rs:52
+#: crates/ubikit-settings/src/hub.rs:55
 msgid "Not available on Ubuntu"
 msgstr ""
 
-#: crates/ubikit-settings/src/hub.rs:144
-#: crates/ubikit-settings/src/search.rs:36
+#: crates/ubikit-settings/src/hub.rs:175
+#: crates/ubikit-settings/src/search.rs:37
 msgid "Presets"
 msgstr ""
 
-#: crates/ubikit-settings/src/hub.rs:146
-#: crates/ubikit-settings/src/search.rs:38
+#: crates/ubikit-settings/src/hub.rs:177
+#: crates/ubikit-settings/src/search.rs:39
 msgid ""
 "A starting point. Applying one installs its features and uninstalls the "
 "rest; their settings are kept."
 msgstr ""
 
-#: crates/ubikit-settings/src/hub.rs:156
+#: crates/ubikit-settings/src/hub.rs:183
 msgid "Apply"
 msgstr ""
 
-#: crates/ubikit-settings/src/hub.rs:164
+#: crates/ubikit-settings/src/hub.rs:191
 msgid "Preset applied"
 msgstr ""
 
@@ -1234,49 +1474,57 @@ msgstr ""
 #: crates/ubikit-settings/src/keep_awake.rs:28
 #: crates/ubikit-settings/src/audio_priority.rs:116
 #: crates/ubikit-settings/src/mic_mute.rs:32
-#: crates/ubikit-settings/src/mixer.rs:941
-#: crates/ubikit-settings/src/output_switcher.rs:33
-#: crates/ubikit-settings/src/search.rs:70
-#: crates/ubikit-settings/src/search.rs:99
-#: crates/ubikit-settings/src/search.rs:128
-#: crates/ubikit-settings/src/search.rs:150
-#: crates/ubikit-settings/src/search.rs:181
-#: crates/ubikit-settings/src/monitor/features.rs:52
+#: crates/ubikit-settings/src/mixer.rs:942
+#: crates/ubikit-settings/src/output_switcher.rs:34
+#: crates/ubikit-settings/src/search.rs:71
+#: crates/ubikit-settings/src/search.rs:100
+#: crates/ubikit-settings/src/search.rs:129
+#: crates/ubikit-settings/src/search.rs:151
+#: crates/ubikit-settings/src/search.rs:182
+#: crates/ubikit-settings/src/search.rs:562
+#: crates/ubikit-settings/src/search.rs:766
+#: crates/ubikit-settings/src/search.rs:802
+#: crates/ubikit-settings/src/search.rs:847
+#: crates/ubikit-settings/src/monitor/features.rs:53
+#: crates/ubikit-settings/src/clipboard_history.rs:195
+#: crates/ubikit-settings/src/shelf.rs:127
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:103
+#: crates/ubikit-settings/src/package_installer.rs:59
 msgid "Enabled"
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:30
-#: crates/ubikit-settings/src/search.rs:71
+#: crates/ubikit-settings/src/search.rs:72
 msgid "When off, Keep Awake stays installed but does nothing."
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:37
-#: crates/ubikit-settings/src/search.rs:77
+#: crates/ubikit-settings/src/search.rs:78
 msgid "Default Duration"
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:39
-#: crates/ubikit-settings/src/search.rs:78
+#: crates/ubikit-settings/src/search.rs:79
 msgid "Minutes. 0 keeps the computer awake until you turn it off."
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:49
-#: crates/ubikit-settings/src/search.rs:84
+#: crates/ubikit-settings/src/search.rs:85
 msgid "Prevent Screen Dimming"
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:50
-#: crates/ubikit-settings/src/search.rs:85
+#: crates/ubikit-settings/src/search.rs:86
 msgid "Keep the screen on and unlocked."
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:56
-#: crates/ubikit-settings/src/search.rs:91
+#: crates/ubikit-settings/src/search.rs:92
 msgid "Prevent Suspend"
 msgstr ""
 
 #: crates/ubikit-settings/src/keep_awake.rs:57
-#: crates/ubikit-settings/src/search.rs:92
+#: crates/ubikit-settings/src/search.rs:93
 msgid "Keep the computer from going to sleep."
 msgstr ""
 
@@ -1328,68 +1576,72 @@ msgstr ""
 msgid "Coming soon · Phase {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:102
-#: crates/ubikit-settings/src/window.rs:170
-#: crates/ubikit-settings/src/search.rs:483
-#: crates/ubikit-settings/src/monitor/features.rs:36
-msgid "Features"
+#: crates/ubikit-settings/src/labels.rs:35
+msgid "Not planned"
 msgstr ""
 
 #: crates/ubikit-settings/src/window.rs:103
+#: crates/ubikit-settings/src/window.rs:171
+#: crates/ubikit-settings/src/search.rs:484
+#: crates/ubikit-settings/src/monitor/features.rs:37
+msgid "Features"
+msgstr ""
+
+#: crates/ubikit-settings/src/window.rs:104
 msgid "General"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:127
-#: crates/ubikit-settings/src/window.rs:134
+#: crates/ubikit-settings/src/window.rs:128
+#: crates/ubikit-settings/src/window.rs:135
 msgid "Search settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:140
+#: crates/ubikit-settings/src/window.rs:141
 msgid "No Results"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:632
+#: crates/ubikit-settings/src/window.rs:648
 #: crates/ubikit-settings/src/live.rs:153
 msgid "Try Again"
 msgstr ""
 
-#: crates/ubikit-settings/src/window.rs:653
+#: crates/ubikit-settings/src/window.rs:669
 #: crates/ubikit-settings/src/live.rs:95
 msgid "Ubikit Service Unavailable"
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:46
-#: crates/ubikit-settings/src/wizard.rs:162
+#: crates/ubikit-settings/src/wizard.rs:47
+#: crates/ubikit-settings/src/wizard.rs:163
 msgid "Welcome to Ubikit"
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:164
+#: crates/ubikit-settings/src/wizard.rs:165
 msgid ""
 "One top bar menu for the tools you choose. Install only what you use; "
 "nothing leaves your computer."
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:170
+#: crates/ubikit-settings/src/wizard.rs:171
 msgid "Welcome"
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:172
+#: crates/ubikit-settings/src/wizard.rs:173
 msgid "Get Started"
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:195
+#: crates/ubikit-settings/src/wizard.rs:196
 msgid "I'll Choose Myself"
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:196
+#: crates/ubikit-settings/src/wizard.rs:197
 msgid "Start empty and pick features in the Features hub."
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:201
+#: crates/ubikit-settings/src/wizard.rs:202
 msgid "How do you want to start?"
 msgstr ""
 
-#: crates/ubikit-settings/src/wizard.rs:202
+#: crates/ubikit-settings/src/wizard.rs:203
 msgid "You can install or remove any feature later."
 msgstr ""
 
@@ -1442,20 +1694,20 @@ msgid ""
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:135
-#: crates/ubikit-settings/src/search.rs:135
+#: crates/ubikit-settings/src/search.rs:136
 #: extension/ubikit@furkan.github.io/panel/priority.js:86
 msgid "Output priority"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:136
-#: crates/ubikit-settings/src/search.rs:136
+#: crates/ubikit-settings/src/search.rs:137
 #: extension/ubikit@furkan.github.io/panel/priority.js:87
 msgid "Switch to the highest-priority output automatically"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:137
-#: crates/ubikit-settings/src/mixer.rs:318
-#: crates/ubikit-settings/src/output_switcher.rs:126
+#: crates/ubikit-settings/src/mixer.rs:319
+#: crates/ubikit-settings/src/output_switcher.rs:127
 #: extension/ubikit@furkan.github.io/panel/mixer.js:188
 #: extension/ubikit@furkan.github.io/panel/priority.js:88
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:565
@@ -1464,52 +1716,52 @@ msgid "No outputs found"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:147
-#: crates/ubikit-settings/src/search.rs:142
+#: crates/ubikit-settings/src/search.rs:143
 #: extension/ubikit@furkan.github.io/panel/priority.js:92
 msgid "Microphone priority"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:148
-#: crates/ubikit-settings/src/search.rs:143
+#: crates/ubikit-settings/src/search.rs:144
 #: extension/ubikit@furkan.github.io/panel/priority.js:93
 msgid "Switch to the highest-priority microphone automatically"
 msgstr ""
 
 #: crates/ubikit-settings/src/audio_priority.rs:149
-#: crates/ubikit-settings/src/mixer.rs:439
+#: crates/ubikit-settings/src/mixer.rs:440
 #: extension/ubikit@furkan.github.io/panel/mixer.js:204
 #: extension/ubikit@furkan.github.io/panel/priority.js:94
 msgid "No microphones found"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:131
+#: crates/ubikit-settings/src/device_list.rs:129
 msgid "Hidden"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:142
+#: crates/ubikit-settings/src/device_list.rs:140
 #: extension/ubikit@furkan.github.io/panel/priority.js:38
 msgid "Current"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:177
+#: crates/ubikit-settings/src/device_list.rs:175
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:275
 msgid "Hide"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:179
+#: crates/ubikit-settings/src/device_list.rs:177
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:277
 msgid "Show"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:201
-#: crates/ubikit-settings/src/mixer.rs:656
+#: crates/ubikit-settings/src/device_list.rs:199
+#: crates/ubikit-settings/src/mixer.rs:657
 #: extension/ubikit@furkan.github.io/panel/priority.js:41
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:603
 msgid "Move Up"
 msgstr ""
 
-#: crates/ubikit-settings/src/device_list.rs:202
-#: crates/ubikit-settings/src/mixer.rs:657
+#: crates/ubikit-settings/src/device_list.rs:200
+#: crates/ubikit-settings/src/mixer.rs:658
 #: extension/ubikit@furkan.github.io/panel/priority.js:43
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:606
 msgid "Move Down"
@@ -1526,193 +1778,197 @@ msgid "Turns your microphone off in every app with one click or a shortcut."
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:51
-#: extension/ubikit@furkan.github.io/panel/indicator.js:366
-#: extension/ubikit@furkan.github.io/shortcuts.js:20
+#: extension/ubikit@furkan.github.io/panel/indicator.js:496
+#: extension/ubikit@furkan.github.io/shortcuts.js:41
 msgid "Microphone muted"
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:71
-#: crates/ubikit-settings/src/search.rs:157
+#: crates/ubikit-settings/src/search.rs:158
 msgid "Show in the top bar while muted"
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:73
-#: crates/ubikit-settings/src/search.rs:159
+#: crates/ubikit-settings/src/search.rs:160
 msgid ""
 "While this feature mutes the microphone, a red, crossed-out microphone "
 "appears next to the Ubikit icon."
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:81
-#: crates/ubikit-settings/src/search.rs:166
+#: crates/ubikit-settings/src/search.rs:167
 msgid "Global shortcut"
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:88
-#: crates/ubikit-settings/src/output_switcher.rs:50
-#: crates/ubikit-settings/src/search.rs:113
-#: crates/ubikit-settings/src/search.rs:173
+#: crates/ubikit-settings/src/output_switcher.rs:51
+#: crates/ubikit-settings/src/search.rs:114
+#: crates/ubikit-settings/src/search.rs:174
+#: crates/ubikit-settings/src/search.rs:615
+#: crates/ubikit-settings/src/search.rs:697
+#: crates/ubikit-settings/src/search.rs:868
+#: crates/ubikit-settings/src/clipboard_history.rs:274
+#: crates/ubikit-settings/src/paste_plain.rs:268
+#: crates/ubikit-settings/src/shelf.rs:170
 msgid "Shortcut"
 msgstr ""
 
 #: crates/ubikit-settings/src/mic_mute.rs:115
-#: extension/ubikit@furkan.github.io/panel/indicator.js:352
+#: extension/ubikit@furkan.github.io/panel/indicator.js:482
 msgid "Unmute Microphone"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:234
+#: crates/ubikit-settings/src/mixer.rs:235
 msgid "Volume"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:259
-#: crates/ubikit-settings/src/mixer.rs:262
-#: crates/ubikit-settings/src/mixer.rs:563
-#: crates/ubikit-settings/src/search.rs:188
+#: crates/ubikit-settings/src/mixer.rs:260
+#: crates/ubikit-settings/src/mixer.rs:263
+#: crates/ubikit-settings/src/mixer.rs:564
+#: crates/ubikit-settings/src/search.rs:189
 #: extension/ubikit@furkan.github.io/panel/mixer.js:187
 msgid "Output"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:352
-#: crates/ubikit-settings/src/mixer.rs:355
-#: crates/ubikit-settings/src/search.rs:195
+#: crates/ubikit-settings/src/mixer.rs:353
+#: crates/ubikit-settings/src/mixer.rs:356
+#: crates/ubikit-settings/src/search.rs:196
 #: extension/ubikit@furkan.github.io/panel/mixer.js:203
 msgid "Microphone"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:406
-#: crates/ubikit-settings/src/mixer.rs:500
+#: crates/ubikit-settings/src/mixer.rs:407
+#: crates/ubikit-settings/src/mixer.rs:501
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:183
 msgid "Default"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:437
+#: crates/ubikit-settings/src/mixer.rs:438
 #: extension/ubikit@furkan.github.io/panel/mixer.js:209
 msgid "Using default until this microphone returns."
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:593
+#: crates/ubikit-settings/src/mixer.rs:594
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:577
 msgid "Reset to 100%"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:605
-#: crates/ubikit-settings/src/mixer.rs:749
+#: crates/ubikit-settings/src/mixer.rs:606
+#: crates/ubikit-settings/src/mixer.rs:750
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:581
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:659
 msgid "Mute"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:650
+#: crates/ubikit-settings/src/mixer.rs:651 crates/ubikit-shelf/src/tiles.rs:270
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:601
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:247
+#: extension/ubikit@furkan.github.io/history/quick-window.js:840
 msgid "Unpin"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:652
+#: crates/ubikit-settings/src/mixer.rs:653
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:601
 msgid "Pin to Top"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:658
+#: crates/ubikit-settings/src/mixer.rs:659
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:609
 msgid "Hide from the List"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:690
+#: crates/ubikit-settings/src/mixer.rs:691
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:560
 msgid "More actions"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:747
+#: crates/ubikit-settings/src/mixer.rs:748
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:659
 msgid "Unmute"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:757
+#: crates/ubikit-settings/src/mixer.rs:758
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:588
 msgid "Using default until this device returns."
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:777
-#: crates/ubikit-settings/src/search.rs:202
+#: crates/ubikit-settings/src/mixer.rs:778
+#: crates/ubikit-settings/src/search.rs:203
 msgid "Apps"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:800
+#: crates/ubikit-settings/src/mixer.rs:801
 #: extension/ubikit@furkan.github.io/panel/mixer.js:224
 msgid "Apps that use audio show up here"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:835
-#: crates/ubikit-settings/src/search.rs:230
+#: crates/ubikit-settings/src/mixer.rs:836
+#: crates/ubikit-settings/src/search.rs:231
 #: extension/ubikit@furkan.github.io/panel/mixer.js:288
 msgid "Apps in the list"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:882
+#: crates/ubikit-settings/src/mixer.rs:883
 #: extension/ubikit@furkan.github.io/panel/mixer.js:360
 msgid "All"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:884
+#: crates/ubikit-settings/src/mixer.rs:885
 msgid "Hidden: {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:895
+#: crates/ubikit-settings/src/mixer.rs:896
 #: extension/ubikit@furkan.github.io/panel/mixer.js:252
 msgid "Options"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:899
-#: crates/ubikit-settings/src/search.rs:209
+#: crates/ubikit-settings/src/mixer.rs:900
+#: crates/ubikit-settings/src/search.rs:210
 #: extension/ubikit@furkan.github.io/panel/mixer.js:262
 msgid "Hide inactive apps"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:908
-#: crates/ubikit-settings/src/search.rs:216
+#: crates/ubikit-settings/src/mixer.rs:909
+#: crates/ubikit-settings/src/search.rs:217
 #: extension/ubikit@furkan.github.io/panel/mixer.js:267
 msgid "Lower volume when headphones disconnect"
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:910
-#: crates/ubikit-settings/src/search.rs:217
+#: crates/ubikit-settings/src/mixer.rs:911
+#: crates/ubikit-settings/src/search.rs:218
 #: extension/ubikit@furkan.github.io/panel/mixer.js:271
 msgid "Sets the output volume when wired or Bluetooth headphones disconnect."
 msgstr ""
 
-#: crates/ubikit-settings/src/mixer.rs:919
-#: crates/ubikit-settings/src/search.rs:223
+#: crates/ubikit-settings/src/mixer.rs:920
+#: crates/ubikit-settings/src/search.rs:224
 #: extension/ubikit@furkan.github.io/panel/mixer.js:303
 msgid "Volume after disconnect"
 msgstr ""
 
-#: crates/ubikit-settings/src/output_switcher.rs:43
-#: crates/ubikit-settings/src/search.rs:106
+#: crates/ubikit-settings/src/output_switcher.rs:44
+#: crates/ubikit-settings/src/search.rs:107
 #: extension/ubikit@furkan.github.io/panel/switcher.js:28
 msgid "Switch outputs with shortcut"
 msgstr ""
 
-#: crates/ubikit-settings/src/output_switcher.rs:68
-#: crates/ubikit-settings/src/search.rs:120
+#: crates/ubikit-settings/src/output_switcher.rs:69
+#: crates/ubikit-settings/src/search.rs:121
 #: extension/ubikit@furkan.github.io/panel/switcher.js:45
 msgid "Outputs in cycle"
 msgstr ""
 
-#: crates/ubikit-settings/src/output_switcher.rs:70
-#: crates/ubikit-settings/src/search.rs:121
+#: crates/ubikit-settings/src/output_switcher.rs:71
+#: crates/ubikit-settings/src/search.rs:122
 #: extension/ubikit@furkan.github.io/panel/switcher.js:31
 msgid "Choose outputs; the shortcut moves to the next available one."
 msgstr ""
 
-#: crates/ubikit-settings/src/output_switcher.rs:167
+#: crates/ubikit-settings/src/output_switcher.rs:168
 #: extension/ubikit@furkan.github.io/panel/sound-widgets.js:204
 #: extension/ubikit@furkan.github.io/panel/switcher.js:48
 #, c-format, javascript-format
 msgid "%s (current)"
-msgstr ""
-
-#: crates/ubikit-settings/src/preset_offer.rs:47
-msgid "Install"
 msgstr ""
 
 #: crates/ubikit-settings/src/preset_offer.rs:52
@@ -1723,268 +1979,299 @@ msgstr ""
 msgid "New features were added to your preset: {}"
 msgstr ""
 
-#: crates/ubikit-settings/src/shortcut_row.rs:96
+#: crates/ubikit-settings/src/shortcut_row.rs:100
 msgid "Use Ctrl, Alt or Super with a letter or number."
 msgstr ""
 
-#: crates/ubikit-settings/src/shortcut_row.rs:100
+#: crates/ubikit-settings/src/shortcut_row.rs:104
 msgid "Another Ubikit shortcut already uses this. Choose a different one."
 msgstr ""
 
-#: crates/ubikit-settings/src/shortcut_row.rs:163
+#: crates/ubikit-settings/src/shortcut_row.rs:167
 msgid "Disabled"
 msgstr ""
 
-#: crates/ubikit-settings/src/shortcut_row.rs:212
+#: crates/ubikit-settings/src/shortcut_row.rs:216
 msgid "Press a new shortcut"
 msgstr ""
 
-#: crates/ubikit-settings/src/shortcut_row.rs:214
+#: crates/ubikit-settings/src/shortcut_row.rs:218
 msgid "Press Escape to cancel or Backspace to disable the shortcut."
 msgstr ""
 
-#: crates/ubikit-settings/src/shortcut_row.rs:222
+#: crates/ubikit-settings/src/shortcut_row.rs:226
 msgid "Set Shortcut"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:40
+#: crates/ubikit-settings/src/shortcut_row.rs:348
+msgid "Shortcut in use"
+msgstr ""
+
+#: crates/ubikit-settings/src/shortcut_row.rs:350
+msgid "This shortcut is used by GNOME for “{}”. Use it anyway?"
+msgstr ""
+
+#: crates/ubikit-settings/src/shortcut_row.rs:354
+#: crates/ubikit-settings/src/monitor/helper_install.rs:331
+#: crates/ubikit-settings/src/monitor/helper_install.rs:357
+#: crates/ubikit-settings/src/clipboard_history.rs:409
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:67
+#: crates/ubikit-settings/src/install_package.rs:364
+#: crates/ubikit-settings/src/install_package.rs:530
+#: crates/ubikit-settings/src/install_package.rs:720
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:321
+#: extension/ubikit@furkan.github.io/history/widgets.js:239
+#: extension/ubikit@furkan.github.io/history/widgets.js:340
+msgid "Cancel"
+msgstr ""
+
+#: crates/ubikit-settings/src/shortcut_row.rs:355
+msgid "Use anyway"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:41
 msgid "profile, setup"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:48
+#: crates/ubikit-settings/src/search.rs:49
 msgid "backup, restore, JSON"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:79
+#: crates/ubikit-settings/src/search.rs:80
 msgid "timer, time"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:86
+#: crates/ubikit-settings/src/search.rs:87
 msgid "idle, lock screen, display, screensaver"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:93
+#: crates/ubikit-settings/src/search.rs:94
 msgid "sleep, hibernate"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:108
-#: crates/ubikit-settings/src/search.rs:115
-#: crates/ubikit-settings/src/search.rs:168
-#: crates/ubikit-settings/src/search.rs:175
+#: crates/ubikit-settings/src/search.rs:109
+#: crates/ubikit-settings/src/search.rs:116
+#: crates/ubikit-settings/src/search.rs:169
+#: crates/ubikit-settings/src/search.rs:176
+#: crates/ubikit-settings/src/search.rs:610
+#: crates/ubikit-settings/src/search.rs:617
+#: crates/ubikit-settings/src/search.rs:699
+#: crates/ubikit-settings/src/search.rs:863
+#: crates/ubikit-settings/src/search.rs:870
 msgid "keyboard, hotkey"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:122
-#: crates/ubikit-settings/src/search.rs:137
+#: crates/ubikit-settings/src/search.rs:123
+#: crates/ubikit-settings/src/search.rs:138
 msgid "speakers, headphones, devices"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:144
-#: crates/ubikit-settings/src/search.rs:197
+#: crates/ubikit-settings/src/search.rs:145
+#: crates/ubikit-settings/src/search.rs:198
 msgid "input, mic"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:161
+#: crates/ubikit-settings/src/search.rs:162
 msgid "indicator, icon, panel"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:190
+#: crates/ubikit-settings/src/search.rs:191
 msgid "speakers, headphones, volume"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:204
+#: crates/ubikit-settings/src/search.rs:205
 msgid "applications, per-app volume"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:218
-#: crates/ubikit-settings/src/search.rs:225
+#: crates/ubikit-settings/src/search.rs:219
+#: crates/ubikit-settings/src/search.rs:226
 msgid "unplug"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:232
+#: crates/ubikit-settings/src/search.rs:233
 msgid "hidden apps"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:238
+#: crates/ubikit-settings/src/search.rs:239
 #: crates/ubikit-settings/src/monitor/topbar.rs:66
 msgid "In the Top Bar"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:239
+#: crates/ubikit-settings/src/search.rs:240
 #: crates/ubikit-settings/src/monitor/topbar.rs:67
 msgid "Choose what appears next to the Ubikit icon."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:240
+#: crates/ubikit-settings/src/search.rs:241
 msgid "readouts, indicator, panel"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:245
+#: crates/ubikit-settings/src/search.rs:246
 #: crates/ubikit-settings/src/monitor/topbar.rs:123
 msgid "Usage Display"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:246
+#: crates/ubikit-settings/src/search.rs:247
 #: crates/ubikit-settings/src/monitor/topbar.rs:125
 msgid ""
 "Bars apply to CPU, GPU, memory and disk usage. Other readings stay numeric."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:247
+#: crates/ubikit-settings/src/search.rs:248
 msgid "bars, values, style"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:252
+#: crates/ubikit-settings/src/search.rs:253
 #: crates/ubikit-settings/src/monitor/topbar.rs:223
 msgid "Bar Colors and Thresholds"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:254
+#: crates/ubikit-settings/src/search.rs:255
 msgid "color, threshold"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:259
+#: crates/ubikit-settings/src/search.rs:260
 #: crates/ubikit-settings/src/monitor/topbar.rs:136
 msgid "Combine Usage and Temperature"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:266
+#: crates/ubikit-settings/src/search.rs:267
 #: crates/ubikit-settings/src/monitor/topbar.rs:143
 msgid "Separate Readouts"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:267
+#: crates/ubikit-settings/src/search.rs:268
 #: crates/ubikit-settings/src/monitor/topbar.rs:144
 msgid "Show each reading as its own top bar item."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:268
+#: crates/ubikit-settings/src/search.rs:269
 msgid "split"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:273
+#: crates/ubikit-settings/src/search.rs:274
 #: crates/ubikit-settings/src/monitor/topbar.rs:151
 msgid "Top Bar Spacing"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:275
+#: crates/ubikit-settings/src/search.rs:276
 msgid "compact, standard, width"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:280
+#: crates/ubikit-settings/src/search.rs:281
 #: crates/ubikit-settings/src/monitor/topbar.rs:159
 msgid "Hide the App Icon While Showing Readings"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:287
+#: crates/ubikit-settings/src/search.rs:288
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:120
 msgid "In the Panel"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:288
+#: crates/ubikit-settings/src/search.rs:289
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:122
 msgid "Drag sections to reorder them; show or hide them with the eye."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:289
+#: crates/ubikit-settings/src/search.rs:290
 msgid "sections, blocks, order, hide"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:294
+#: crates/ubikit-settings/src/search.rs:295
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:101
 msgid "Reset"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:296
+#: crates/ubikit-settings/src/search.rs:297
 msgid "default order, layout"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:301
+#: crates/ubikit-settings/src/search.rs:302
 #: crates/ubikit-settings/src/monitor/topbar.rs:82
 msgid "Memory pressure dot"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:303
+#: crates/ubikit-settings/src/search.rs:304
 msgid "RAM"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:308
+#: crates/ubikit-settings/src/search.rs:309
 #: crates/ubikit-settings/src/monitor/topbar.rs:99
 msgid "Show upload first"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:310
+#: crates/ubikit-settings/src/search.rs:311
 msgid "network"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:315
+#: crates/ubikit-settings/src/search.rs:316
 #: crates/ubikit-settings/src/monitor/topbar.rs:106
 msgid "Disk display"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:317
+#: crates/ubikit-settings/src/search.rs:318
 msgid "free, used, space"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:322
+#: crates/ubikit-settings/src/search.rs:323
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:326
 msgid "Graphs"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:324
+#: crates/ubikit-settings/src/search.rs:325
 msgid "history, chart"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:331
-#: crates/ubikit-settings/src/search.rs:338
-#: crates/ubikit-settings/src/search.rs:345
-#: crates/ubikit-settings/src/search.rs:352
-#: crates/ubikit-settings/src/search.rs:359
-#: crates/ubikit-settings/src/search.rs:366
-#: crates/ubikit-settings/src/search.rs:373
+#: crates/ubikit-settings/src/search.rs:332
+#: crates/ubikit-settings/src/search.rs:339
+#: crates/ubikit-settings/src/search.rs:346
+#: crates/ubikit-settings/src/search.rs:353
+#: crates/ubikit-settings/src/search.rs:360
+#: crates/ubikit-settings/src/search.rs:367
+#: crates/ubikit-settings/src/search.rs:374
 msgid "graph"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:357
+#: crates/ubikit-settings/src/search.rs:358
 #: crates/ubikit-settings/src/monitor/topbar.rs:35
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:348
 #: extension/ubikit@furkan.github.io/panel/readouts.js:42
 msgid "Disk activity"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:364
-#: crates/ubikit-settings/src/search.rs:490
+#: crates/ubikit-settings/src/search.rs:365
+#: crates/ubikit-settings/src/search.rs:491
 #: crates/ubikit-settings/src/monitor/topbar.rs:37
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:352
-#: crates/ubikit-settings/src/monitor/access.rs:37
+#: crates/ubikit-settings/src/monitor/access.rs:38
 #: extension/ubikit@furkan.github.io/panel/readouts.js:44
 msgid "System power"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:378
+#: crates/ubikit-settings/src/search.rs:379
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:365
 msgid "Show Graph Scale"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:380
+#: crates/ubikit-settings/src/search.rs:381
 msgid "ceiling, axis"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:385
+#: crates/ubikit-settings/src/search.rs:386
 #: crates/ubikit-settings/src/monitor/readings.rs:19
 msgid "Readings"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:392
+#: crates/ubikit-settings/src/search.rs:393
 #: crates/ubikit-settings/src/monitor/readings.rs:24
 msgid "Update Interval"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:394
+#: crates/ubikit-settings/src/search.rs:395
 msgid "refresh, frequency, seconds"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:399
+#: crates/ubikit-settings/src/search.rs:400
 #: crates/ubikit-settings/src/monitor/panel_layout.rs:41
 #: crates/ubikit-settings/src/monitor/readings.rs:36
 #: extension/ubikit@furkan.github.io/panel/system.js:405
@@ -1992,206 +2279,624 @@ msgstr ""
 msgid "Temperatures"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:401
+#: crates/ubikit-settings/src/search.rs:402
 msgid "celsius, fahrenheit"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:406
+#: crates/ubikit-settings/src/search.rs:407
 #: crates/ubikit-settings/src/monitor/readings.rs:49
 msgid "Network Speed Unit"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:408
+#: crates/ubikit-settings/src/search.rs:409
 msgid "bits, bytes, Mbps"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:413
+#: crates/ubikit-settings/src/search.rs:414
 #: crates/ubikit-settings/src/monitor/readings.rs:57
 msgid "Measure Memory As"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:415
+#: crates/ubikit-settings/src/search.rs:416
 msgid "RAM, used, app"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:420
+#: crates/ubikit-settings/src/search.rs:421
 #: crates/ubikit-settings/src/monitor/alerts.rs:85
 msgid "Alerts"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:421
+#: crates/ubikit-settings/src/search.rs:422
 #: crates/ubikit-settings/src/monitor/alerts.rs:87
 msgid ""
 "Ubikit checks these while the feature runs and sends a GNOME notification. "
 "The same alert repeats only after the time below."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:422
+#: crates/ubikit-settings/src/search.rs:423
 msgid "notification, warning"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:427
+#: crates/ubikit-settings/src/search.rs:428
 #: crates/ubikit-settings/src/monitor/alerts.rs:403
 msgid "Open Notification Settings"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:429
+#: crates/ubikit-settings/src/search.rs:430
 msgid "do not disturb, banners"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:436
-#: crates/ubikit-settings/src/search.rs:443
-#: crates/ubikit-settings/src/search.rs:450
-#: crates/ubikit-settings/src/search.rs:457
-#: crates/ubikit-settings/src/search.rs:464
-#: crates/ubikit-settings/src/search.rs:471
+#: crates/ubikit-settings/src/search.rs:437
+#: crates/ubikit-settings/src/search.rs:444
+#: crates/ubikit-settings/src/search.rs:451
+#: crates/ubikit-settings/src/search.rs:458
+#: crates/ubikit-settings/src/search.rs:465
+#: crates/ubikit-settings/src/search.rs:472
 msgid "alert"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:441
+#: crates/ubikit-settings/src/search.rs:442
 #: crates/ubikit-settings/src/monitor/alerts.rs:151
 msgid "High CPU Temperature"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:448
+#: crates/ubikit-settings/src/search.rs:449
 #: crates/ubikit-settings/src/monitor/alerts.rs:166
 msgid "Critical Memory Pressure"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:455
+#: crates/ubikit-settings/src/search.rs:456
 #: crates/ubikit-settings/src/monitor/alerts.rs:175
 msgid "Low Disk Space"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:462
+#: crates/ubikit-settings/src/search.rs:463
 #: crates/ubikit-settings/src/monitor/alerts.rs:191
 msgid "Low Battery"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:469
+#: crates/ubikit-settings/src/search.rs:470
 #: crates/ubikit-settings/src/monitor/alerts.rs:206
 msgid "High Battery Temperature"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:476
+#: crates/ubikit-settings/src/search.rs:477
 #: crates/ubikit-settings/src/monitor/alerts.rs:99
 msgid "Repeat the Same Alert After"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:478
+#: crates/ubikit-settings/src/search.rs:479
 msgid "cooldown"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:485
+#: crates/ubikit-settings/src/search.rs:486
 msgid "enable, access, permission"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:492
+#: crates/ubikit-settings/src/search.rs:493
 msgid "permission, RAPL, watts"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:497
-#: crates/ubikit-settings/src/monitor/access.rs:38
+#: crates/ubikit-settings/src/search.rs:498
+#: crates/ubikit-settings/src/monitor/access.rs:39
 msgid "Disk health (SMART details)"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:499
+#: crates/ubikit-settings/src/search.rs:500
 msgid "permission, smartctl"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:504
+#: crates/ubikit-settings/src/search.rs:505
 #: crates/ubikit-settings/src/monitor/topbar.rs:26
-#: crates/ubikit-settings/src/monitor/access.rs:39
+#: crates/ubikit-settings/src/monitor/access.rs:40
 #: extension/ubikit@furkan.github.io/panel/readouts.js:33
 msgid "GPU usage"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:506
+#: crates/ubikit-settings/src/search.rs:507
 msgid "nouveau"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:511
-#: crates/ubikit-settings/src/monitor/access.rs:40
+#: crates/ubikit-settings/src/search.rs:512
+#: crates/ubikit-settings/src/monitor/access.rs:41
 msgid "Network use per app"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:513
+#: crates/ubikit-settings/src/search.rs:514
 msgid "eBPF"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:518
-#: crates/ubikit-settings/src/monitor/access.rs:41
+#: crates/ubikit-settings/src/search.rs:519
+#: crates/ubikit-settings/src/monitor/access.rs:42
 msgid "Energy use per app"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:520
+#: crates/ubikit-settings/src/search.rs:521
 msgid "energy impact"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:525
-#: crates/ubikit-settings/src/monitor/features.rs:112
+#: crates/ubikit-settings/src/search.rs:526
+#: crates/ubikit-settings/src/monitor/features.rs:113
 msgid "Speed Test"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:526
-#: crates/ubikit-settings/src/monitor/features.rs:114
+#: crates/ubikit-settings/src/search.rs:527
+#: crates/ubikit-settings/src/monitor/features.rs:115
 msgid ""
 "The speed test connects to speed.cloudflare.com only when you start it. "
 "Cloudflare sees your IP address; Ubikit sends nothing else and keeps no "
 "results."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:527
+#: crates/ubikit-settings/src/search.rs:528
 msgid "cloudflare, privacy"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:532
-#: crates/ubikit-settings/src/monitor/features.rs:159
+#: crates/ubikit-settings/src/search.rs:533
+#: crates/ubikit-settings/src/monitor/features.rs:160
 msgid "Excluded Drives"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:533
-#: crates/ubikit-settings/src/monitor/features.rs:161
+#: crates/ubikit-settings/src/search.rs:534
+#: crates/ubikit-settings/src/monitor/features.rs:162
 msgid "Drives on this list are never ejected by Eject All."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:534
+#: crates/ubikit-settings/src/search.rs:535
 msgid "eject, disk"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:539
+#: crates/ubikit-settings/src/search.rs:540
 #: crates/ubikit-settings/src/monitor/helper_install.rs:130
 msgid "Administrator Helper"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:540
+#: crates/ubikit-settings/src/search.rs:541
 #: crates/ubikit-settings/src/monitor/helper_install.rs:132
 msgid ""
 "Some readings need administrator permission. Ubikit reads them only after "
 "you allow it, through a read-only helper."
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:541
+#: crates/ubikit-settings/src/search.rs:542
 msgid "root, polkit, pkexec, permission"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:546
+#: crates/ubikit-settings/src/search.rs:547
 #: crates/ubikit-settings/src/monitor/helper_install.rs:138
+#: crates/ubikit-settings/src/install_package.rs:99
 #: extension/ubikit@furkan.github.io/panel/system.js:786
 msgid "Status"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:548
+#: crates/ubikit-settings/src/search.rs:549
 msgid "installed, out of date"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:553
+#: crates/ubikit-settings/src/search.rs:554
 #: crates/ubikit-settings/src/monitor/helper_install.rs:144
 msgid "Remove Administrator Helper"
 msgstr ""
 
-#: crates/ubikit-settings/src/search.rs:555
+#: crates/ubikit-settings/src/search.rs:556
 msgid "uninstall"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:564
+#: crates/ubikit-settings/src/search.rs:573
+#: crates/ubikit-settings/src/search.rs:580
+#: crates/ubikit-settings/src/search.rs:587
+#: crates/ubikit-settings/src/search.rs:603
+#: crates/ubikit-settings/src/search.rs:624
+#: crates/ubikit-settings/src/search.rs:631
+#: crates/ubikit-settings/src/search.rs:638
+#: crates/ubikit-settings/src/search.rs:673
+#: crates/ubikit-settings/src/search.rs:680
+#: crates/ubikit-settings/src/search.rs:692
+#: crates/ubikit-settings/src/search.rs:706
+msgid "clipboard, copy, paste, history"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:569
+#: crates/ubikit-settings/src/clipboard_history.rs:203
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:68
+msgid "Save clipboard history"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:571
+#: crates/ubikit-settings/src/clipboard_history.rs:205
+msgid ""
+"Keeps what you copy so you can use it again later. Everything stays on this "
+"computer and can be cleared at any time."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:578
+#: crates/ubikit-settings/src/clipboard_history.rs:215
+msgid "Limit"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:579
+#: crates/ubikit-settings/src/clipboard_history.rs:216
+msgid "Pinned items don't count toward the limit."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:585
+#: crates/ubikit-settings/src/clipboard_history.rs:237
+msgid "Also save copied images and files"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:592
+#: crates/ubikit-settings/src/clipboard_history.rs:245
+msgid "Skip text that looks sensitive"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:594
+#: crates/ubikit-settings/src/clipboard_history.rs:247
+msgid ""
+"Text that looks like a password, key or token is not saved. Copies marked by "
+"password managers are always skipped."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:596
+#: crates/ubikit-settings/src/search.rs:645
+#: crates/ubikit-settings/src/search.rs:652
+#: crates/ubikit-settings/src/search.rs:659
+#: crates/ubikit-settings/src/search.rs:666
+msgid "privacy, clear, password"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:601
+#: crates/ubikit-settings/src/clipboard_history.rs:87
+msgid "Apps to skip"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:602
+#: crates/ubikit-settings/src/clipboard_history.rs:89
+msgid "Nothing you copy in these apps is saved to the history."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:608
+#: crates/ubikit-settings/src/clipboard_history.rs:270
+msgid "History shortcut"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:622
+#: crates/ubikit-settings/src/search.rs:735
+#: crates/ubikit-settings/src/url_cleaner.rs:499
+#: crates/ubikit-settings/src/clipboard_history.rs:304
+msgid "Show in panel"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:629
+#: crates/ubikit-settings/src/clipboard_history.rs:309
+msgid "Show latest copy in the top bar"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:636
+#: crates/ubikit-settings/src/clipboard_history.rs:317
+msgid "Characters to show"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:643
+#: crates/ubikit-settings/src/clipboard_history.rs:340
+msgid "Auto clear clipboard after a delay"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:650
+#: crates/ubikit-settings/src/clipboard_history.rs:359
+msgid "Clear clipboard when the computer sleeps"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:657
+#: crates/ubikit-settings/src/clipboard_history.rs:367
+msgid "Clear clipboard when the screen turns off"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:664
+#: crates/ubikit-settings/src/clipboard_history.rs:375
+msgid "Clear clipboard on screen lock"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:671
+#: crates/ubikit-settings/src/clipboard_history.rs:434
+#: crates/ubikit-settings/src/clipboard_history.rs:439
+msgid "Saved items"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:678
+#: crates/ubikit-settings/src/clipboard_history.rs:459
+msgid "Storage location"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:679
+#: crates/ubikit-settings/src/clipboard_history.rs:460
+msgid "Not encrypted; only your account can read it."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:686
+#: crates/ubikit-settings/src/paste_plain.rs:263
+msgid "Paste as plain text"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:688
+#: crates/ubikit-settings/src/paste_plain.rs:255
+msgid ""
+"Pastes what you copied without color, font or formatting. The original stays "
+"on the clipboard."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:690
+#: crates/ubikit-settings/src/paste_plain.rs:258
+msgid ""
+"Pastes what you copied without color, font or formatting. The original text "
+"stays on the clipboard."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:704
+#: crates/ubikit-settings/src/paste_plain.rs:179
+msgid "App rules"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:705
+#: crates/ubikit-settings/src/paste_plain.rs:181
+msgid ""
+"These apps use their own plain paste shortcut; the clipboard does not change."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:712
+#: crates/ubikit-settings/src/url_cleaner.rs:359
+msgid "Clean URLs as you copy them"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:714
+#: crates/ubikit-settings/src/url_cleaner.rs:361
+msgid ""
+"Removes tracking parameters from a link the moment it reaches the clipboard. "
+"Runs locally and uses no network."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:716
+#: crates/ubikit-settings/src/search.rs:723
+#: crates/ubikit-settings/src/search.rs:730
+#: crates/ubikit-settings/src/search.rs:737
+#: crates/ubikit-settings/src/search.rs:746
+#: crates/ubikit-settings/src/search.rs:753
+#: crates/ubikit-settings/src/search.rs:760
+msgid "tracking, link, utm"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:721
+#: crates/ubikit-settings/src/url_cleaner.rs:375
+msgid "Last cleaned"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:728
+#: crates/ubikit-settings/src/url_cleaner.rs:403
+msgid "Clean now"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:736
+#: crates/ubikit-settings/src/url_cleaner.rs:501
+msgid "Adds a link cleaning card to the Tools tab of the Ubikit menu."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:742
+#: crates/ubikit-settings/src/url_cleaner.rs:512
+msgid "Cleaning rules"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:744
+#: crates/ubikit-settings/src/url_cleaner.rs:514
+msgid ""
+"A site adds these parameters to its own share links to track where a link "
+"came from. A name you turn off stays in the link."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:751
+#: crates/ubikit-settings/src/url_cleaner.rs:535
+msgid "Add a name"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:752
+#: crates/ubikit-settings/src/url_cleaner.rs:553
+msgid "Write the name to the left of the = sign, for example utm_source."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:758
+#: crates/ubikit-settings/src/url_cleaner.rs:540
+msgid "Add a site"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:759
+#: crates/ubikit-settings/src/url_cleaner.rs:541
+msgid "A host, a www. address or a whole link."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:768
+msgid "Nautilus, Files, context menu"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:773
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:110
+msgid "Files extension"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:775
+msgid "Nautilus, Files, context menu, python3-nautilus"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:780
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:147
+msgid "Paste copied images as files"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:781
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:149
+msgid "In Files, right-click an empty area → Paste image from clipboard here."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:782
+msgid "Nautilus, Files, context menu, screenshot, PNG"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:787
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:155
+#: data/nautilus/ubikit-nautilus.py:210
+msgid "Add to Shelf"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:788
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:157
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:206
+msgid "In Files, right-click the selected items → Add to Shelf."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:789
+msgid "Nautilus, Files, context menu, drag, drop"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:794
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:179
+msgid "Rename"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:796
+msgid "Nautilus, Files, context menu, F2"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:804
+#: crates/ubikit-settings/src/search.rs:813
+#: crates/ubikit-settings/src/search.rs:820
+#: crates/ubikit-settings/src/search.rs:827
+#: crates/ubikit-settings/src/search.rs:834
+#: crates/ubikit-settings/src/search.rs:841
+msgid "deb, AppImage, install, apt"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:809
+#: crates/ubikit-settings/src/package_installer.rs:65
+msgid "Watch the Downloads folder"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:811
+#: crates/ubikit-settings/src/package_installer.rs:67
+msgid ""
+"When a new .deb or AppImage is downloaded, you are asked whether to install "
+"it. Nothing is installed by itself."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:818
+#: crates/ubikit-settings/src/package_installer.rs:74
+#: crates/ubikit-settings/src/install_package.rs:350
+msgid "Move the download to Trash after installing"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:819
+#: crates/ubikit-settings/src/package_installer.rs:75
+msgid "Only for .deb packages."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:825
+#: crates/ubikit-settings/src/package_installer.rs:83
+#: crates/ubikit-settings/src/package_installer.rs:147
+msgid "Choose a file and install…"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:832
+#: crates/ubikit-settings/src/package_installer.rs:90
+msgid "AppImage location"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:839
+#: crates/ubikit-settings/src/package_installer.rs:103
+msgid "Requirements"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:849
+#: crates/ubikit-settings/src/search.rs:856
+#: crates/ubikit-settings/src/search.rs:877
+#: crates/ubikit-settings/src/search.rs:884
+#: crates/ubikit-settings/src/search.rs:891
+#: crates/ubikit-settings/src/search.rs:900
+#: crates/ubikit-settings/src/search.rs:907
+#: crates/ubikit-settings/src/search.rs:914
+#: crates/ubikit-settings/src/search.rs:921
+#: crates/ubikit-settings/src/search.rs:930
+msgid "drag, drop, files"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:854
+#: crates/ubikit-settings/src/shelf.rs:132
+msgid "Open the shelf now"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:861
+#: crates/ubikit-settings/src/shelf.rs:164
+msgid "Shelf shortcut"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:875
+#: crates/ubikit-settings/src/shelf.rs:181
+msgid "Shake while dragging to open"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:882
+#: crates/ubikit-settings/src/shelf.rs:188
+msgid "Keep dragged files in the top bar"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:889
+#: crates/ubikit-settings/src/shelf.rs:195
+msgid "Position"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:896
+#: crates/ubikit-settings/src/shelf.rs:222
+msgid "Automatic exceptions"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:898
+#: crates/ubikit-settings/src/shelf.rs:224
+msgid ""
+"The shelf does not open by itself while you drag from these apps. The "
+"shortcut and the panel work everywhere."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:905
+#: crates/ubikit-settings/src/shelf.rs:277
+msgid "Remove items after dragging them out"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:906
+#: crates/ubikit-settings/src/shelf.rs:278
+msgid "Pinned items always stay."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:912
+#: crates/ubikit-settings/src/shelf.rs:285
+msgid "Close after dragging out"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:919
+#: crates/ubikit-settings/src/shelf.rs:292
+msgid "Clear when closed"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:920
+#: crates/ubikit-settings/src/shelf.rs:293
+msgid "Only the close button; pinned items stay."
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:926
+#: crates/ubikit-settings/src/shelf.rs:210
+msgid "Opening while dragging"
+msgstr ""
+
+#: crates/ubikit-settings/src/search.rs:928
+#: crates/ubikit-settings/src/shelf.rs:212
+msgid ""
+"In GNOME 46 a window that opens during a drag cannot receive the drop. Open "
+"the shelf with the shortcut or from the panel, then drag items onto it."
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/mod.rs:258
@@ -2305,6 +3010,7 @@ msgid "High starts at"
 msgstr ""
 
 #: crates/ubikit-settings/src/monitor/preview.rs:79
+#: extension/ubikit@furkan.github.io/history/quick-window.js:239
 msgid "Preview"
 msgstr ""
 
@@ -2459,77 +3165,81 @@ msgstr ""
 msgid "Do Not Disturb is on; alerts only appear in the notification list."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:178
+#: crates/ubikit-settings/src/monitor/features.rs:179
 msgid "Add Drive…"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:198
+#: crates/ubikit-settings/src/monitor/features.rs:199
 msgid "No removable drives connected"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:211
+#: crates/ubikit-settings/src/monitor/features.rs:212
 msgid "Other drive name…"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:215
+#: crates/ubikit-settings/src/monitor/features.rs:216
 msgid "Drive or volume name"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/features.rs:254
+#: crates/ubikit-settings/src/monitor/features.rs:252
 #: crates/ubikit-settings/src/monitor/helper_install.rs:148
 #: crates/ubikit-settings/src/monitor/helper_install.rs:358
+#: crates/ubikit-settings/src/clipboard_history.rs:119
+#: crates/ubikit-settings/src/paste_plain.rs:162
+#: crates/ubikit-settings/src/shelf.rs:102 crates/ubikit-shelf/src/tiles.rs:294
 msgid "Remove"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:46
+#: crates/ubikit-settings/src/monitor/access.rs:47
 msgid ""
 "This reading needs administrator permission. Measuring starts as soon as you "
 "grant access. Ubikit only reads average watts over at least 1 second; raw "
 "energy counters never leave the helper."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:49
+#: crates/ubikit-settings/src/monitor/access.rs:50
 msgid ""
 "This reading needs administrator permission. Measuring starts as soon as you "
 "grant access. Adds power cycles, total read and written, and health "
 "percentage; the serial number is not read."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:54
+#: crates/ubikit-settings/src/monitor/access.rs:55
+#: crates/ubikit-settings/src/install_package.rs:117
 msgid "Waiting for permission…"
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:55
+#: crates/ubikit-settings/src/monitor/access.rs:56
 msgid "Permission granted. Measuring."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:69
+#: crates/ubikit-settings/src/monitor/access.rs:70
 msgid "This driver (nouveau) does not report GPU usage. Temperature is shown."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:72
+#: crates/ubikit-settings/src/monitor/access.rs:73
 msgid ""
 "Network use per app needs counting rules or an eBPF program in the kernel; "
 "Ubikit's read-only helper does not do that."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:75
+#: crates/ubikit-settings/src/monitor/access.rs:76
 msgid ""
 "Linux does not measure energy per app; the list adds up each app's CPU and "
 "GPU share."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:78
+#: crates/ubikit-settings/src/monitor/access.rs:79
 msgid ""
 "This reading needs the smartmontools package (sudo apt install "
 "smartmontools)."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:80
+#: crates/ubikit-settings/src/monitor/access.rs:81
 msgid "Not available on this hardware."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/access.rs:131
+#: crates/ubikit-settings/src/monitor/access.rs:132
 msgid "Permission was not granted."
 msgstr ""
 
@@ -2559,6 +3269,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/monitor/helper_install.rs:103
 #: crates/ubikit-settings/src/monitor/helper_install.rs:106
+#: crates/ubikit-settings/src/install_package.rs:86
 msgid "Not installed"
 msgstr ""
 
@@ -2605,11 +3316,6 @@ msgid ""
 "the helper. This step needs the same trust as sudo make install."
 msgstr ""
 
-#: crates/ubikit-settings/src/monitor/helper_install.rs:331
-#: crates/ubikit-settings/src/monitor/helper_install.rs:357
-msgid "Cancel"
-msgstr ""
-
 #: crates/ubikit-settings/src/monitor/helper_install.rs:352
 msgid "Remove the Administrator Helper?"
 msgstr ""
@@ -2624,70 +3330,617 @@ msgstr ""
 msgid "Removal failed: {}"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:30
-msgid "Mixer"
+#: crates/ubikit-settings/src/app_picker.rs:157
+msgid "Search apps"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:32
-msgid "Controls"
+#: crates/ubikit-settings/src/app_picker.rs:170
+msgid "Enter an ID manually"
+msgstr ""
+
+#: crates/ubikit-settings/src/app_picker.rs:191
+msgid "Choose an App"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:62
+msgid "A name cannot be empty or contain spaces, |, a comma, & or =."
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:98
+msgid "{} parameter"
+msgid_plural "{} parameters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:106
+msgid "Paste a valid URL."
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:107
+msgid "Nothing to clean."
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:108
+#: extension/ubikit@furkan.github.io/panel/url-card.js:108
+msgid "URL cleaned."
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:109
+#: crates/ubikit-settings/src/url_cleaner.rs:122
+msgid "Removed: {}"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:120
+#: crates/ubikit-settings/src/url_cleaner.rs:376
+msgid "No link cleaned yet"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:139
+#: crates/ubikit-settings/src/url_cleaner.rs:523
+msgid "All sites"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:201
+msgid "Turn on every rule for this site"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:203
+msgid "Turn off every rule for this site"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:326
+msgid "Delete name"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:366
+msgid "Active now"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:388
+msgid "Paste a URL"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:390
+#: extension/ubikit@furkan.github.io/history/quick-window.js:838
+msgid "Paste"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:391
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:114
+#: crates/ubikit-settings/src/package_installer.rs:37
+#: crates/ubikit-shelf/src/tiles.rs:284 crates/ubikit-shelf/src/tiles.rs:286
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:231
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:250
+#: extension/ubikit@furkan.github.io/history/quick-window.js:839
+msgid "Copy"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:392
+msgid "Clear field"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:482
+msgid "Copied."
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:530
+msgid "Site"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:551
+msgid "Add"
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:622
+msgid "Now add a name for {}."
+msgstr ""
+
+#: crates/ubikit-settings/src/url_cleaner.rs:627
+msgid "Enter a host such as example.com, or paste a link."
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:73
+msgid "{} pinned · {} recent"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:140
+#: crates/ubikit-settings/src/paste_plain.rs:202
+#: crates/ubikit-settings/src/shelf.rs:230
+msgid "Add app…"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:188
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:62
+#: extension/ubikit@furkan.github.io/history/quick-window.js:229
+msgid "Clipboard history"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:211
+msgid "Unlimited"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:263
+msgid "Shortcut and appearance"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:284
+msgid ""
+"Super+V used to open the notification list in GNOME. Ubikit took this "
+"shortcut from the notification list; Super+M keeps working. It is given back "
+"when the feature is removed."
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:333
+msgid "Automatic clearing"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:335
+msgid ""
+"Clears the system clipboard only. Items already saved stay in the history. "
+"The selection you paste with a middle click is cleared too."
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:347
+msgid "Delay (seconds)"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:402
+msgid "Clear unpinned ({})?"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:406
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:317
+#: extension/ubikit@furkan.github.io/history/widgets.js:336
+msgid ""
+"Pinned items stay, and so does anything copied after this. This can't be "
+"undone."
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:410
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:326
+#: extension/ubikit@furkan.github.io/history/widgets.js:346
+msgid "Clear"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:442
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:340
+#: extension/ubikit@furkan.github.io/history/widgets.js:359
+msgid "Clear unpinned"
+msgstr ""
+
+#: crates/ubikit-settings/src/clipboard_history.rs:469
+msgid "Open folder"
+msgstr ""
+
+#: crates/ubikit-settings/src/paste_plain.rs:128
+msgid "The app's own shortcut ({})"
+msgstr ""
+
+#: crates/ubikit-settings/src/paste_plain.rs:131
+msgid "Ubikit plain paste"
+msgstr ""
+
+#: crates/ubikit-settings/src/paste_plain.rs:271
+msgid ""
+"In browsers, terminals and LibreOffice the shortcut goes to the app's own "
+"plain paste."
+msgstr ""
+
+#: crates/ubikit-settings/src/shelf.rs:86
+msgid "No apps"
+msgstr ""
+
+#: crates/ubikit-settings/src/shelf.rs:152
+msgid ""
+"A holding area for files, images, links and notes. Drag them in, then drag "
+"them out where you need them."
+msgstr ""
+
+#: crates/ubikit-settings/src/shelf.rs:160
+msgid "Opening"
+msgstr ""
+
+#: crates/ubikit-settings/src/shelf.rs:197
+msgid "Below the Ubikit icon"
+msgstr ""
+
+#: crates/ubikit-settings/src/shelf.rs:198
+msgid "At the top center"
+msgstr ""
+
+#: crates/ubikit-settings/src/shelf.rs:273
+msgid "After Dragging Out"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:36
+msgid "The python3-nautilus package is needed"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:43
+msgid "The Files extension is missing; reinstall Ubikit"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:50
+msgid "The extension is out of date; restart Files"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:56
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:68
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:121
+msgid "Restart Files"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:58
+msgid "Ready"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:64
+msgid "Restart Files?"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:65
+msgid "Open Files windows will close."
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:99
+msgid "Extra right-click menu items in Files."
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:135
+msgid "Run this in a terminal, then restart Files."
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:143
+msgid "Menu Items"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:161
+msgid "Show in Features"
+msgstr ""
+
+#: crates/ubikit-settings/src/nautilus_cut_paste.rs:208
+msgid "Shelf is not installed"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:29
+msgid "The Files Shortcuts feature is not installed"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:54
+msgid ""
+"Install .deb packages and AppImages you downloaded. You always confirm first."
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:94
+msgid "Open Folder"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:107
+msgid "PackageKit"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:111
+msgid "FUSE 2 (to run AppImages)"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:117
+msgid "Electron AppImages"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:119
+msgid ""
+"Ubuntu 24.04 restricts unprivileged user namespaces, so some Electron-based "
+"AppImages fail with a “sandbox” error. The lasting fix is an app-specific "
+"AppArmor profile, which needs administrator rights; Ubikit does not do this."
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:124
+msgid "“Install with Ubikit” in Files"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:140
+msgid "Packages"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:193
+#: extension/ubikit@furkan.github.io/panel/system.js:1113
+msgid "Available"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:195
+msgid "Not found. .deb packages cannot be installed."
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:203
+msgid "The Downloads folder was not found."
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:227
+msgid "Installed"
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:230
+msgid "Not installed. To run AppImages, run in a terminal: {}"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:47
+msgid ""
+"This AppImage needs FUSE 2 to run. Run in a terminal: sudo apt install "
+"libfuse2t64"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:53
+msgid ""
+"Ubuntu 24.04 restricts unprivileged user namespaces; this Electron-based app "
+"may not open, failing with a “sandbox” error. The lasting fix is an app-"
+"specific AppArmor profile, which needs administrator rights; Ubikit does not "
+"do this."
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:57
+msgid ""
+"Ubuntu 24.04 restricts unprivileged user namespaces; if this app is Electron-"
+"based it may not open, failing with a “sandbox” error. The lasting fix is an "
+"app-specific AppArmor profile, which needs administrator rights; Ubikit does "
+"not do this."
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:65
+msgid "Type"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:67
+msgid "AppImage (type {})"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:72
+#: crates/ubikit-settings/src/install_package.rs:95
+msgid "Size"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:75
+msgid "Install location"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:83
+msgid "This version is already installed"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:84
+msgid "An older version is installed (it will be updated)"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:85
+msgid "A newer version is installed (it will be downgraded)"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:91
+msgid "Version"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:92
+msgid "Architecture"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:93
+msgid "Maintainer"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:98
+msgid "Description"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:103
+msgid ""
+"This package will be installed from a file, not from a repository. Only "
+"install packages from sources you trust."
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:105
+msgid "You will be asked for your administrator password."
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:116
+msgid "Preparing…"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:119
+msgid "Installing… {}%"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:147
+msgid "This file name cannot be used. Rename the file and try again."
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:160
+msgid "File"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:161
+msgid "Path"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:410
+msgid "Install package"
+msgstr ""
+
+#: crates/ubikit-settings/src/install_package.rs:484
+msgid "The app could not be opened."
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:61
+msgid "{} selected"
+msgid_plural "{} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikit-shelf/src/window.rs:493 crates/ubikit-shelf/src/window.rs:613
+msgid "Keep open"
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:499 crates/ubikit-shelf/src/window.rs:840
+#: crates/ubikit-shelf/src/window.rs:909
+#: extension/ubikit@furkan.github.io/panel/shelf-card.js:43
+msgid "Clear all"
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:519
+#: extension/ubikit@furkan.github.io/panel/system.js:1015
+msgid "Back"
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:536
+msgid "Drag items here"
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:563
+msgid "Click to select. Drag out to use or right-click for more actions."
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:582
+msgid "Drop on shelf"
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:611
+msgid "Let it close after use"
+msgstr ""
+
+#: crates/ubikit-shelf/src/window.rs:838 crates/ubikit-shelf/src/window.rs:911
+msgid "Remove selected"
+msgstr ""
+
+#: crates/ubikit-shelf/src/tiles.rs:176
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:220
+msgid "Image"
+msgstr ""
+
+#: crates/ubikit-shelf/src/tiles.rs:181
+msgid "{} item"
+msgid_plural "{} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikit-shelf/src/tiles.rs:196
+msgid "{} image"
+msgid_plural "{} images"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikit-shelf/src/tiles.rs:208
+msgid "{} note"
+msgid_plural "{} notes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikit-shelf/src/tiles.rs:214
+msgid "{} link"
+msgid_plural "{} links"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/ubikit-shelf/src/tiles.rs:272
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:247
+#: extension/ubikit@furkan.github.io/history/quick-window.js:840
+msgid "Pin"
+msgstr ""
+
+#: crates/ubikit-shelf/src/tiles.rs:279
+msgid "Open With…"
+msgstr ""
+
+#: crates/ubikit-shelf/src/tiles.rs:280
+msgid "Show in Folder"
+msgstr ""
+
+#: crates/ubikit-shelf/src/tiles.rs:426
+msgid "Not mounted"
+msgstr ""
+
+#: crates/ubikit-shelf/src/dnd.rs:202
+msgid "This item is too large for the shelf."
+msgstr ""
+
+#: crates/ubikit-shelf/src/dnd.rs:204
+msgid "This image cannot be read."
+msgstr ""
+
+#: crates/ubikit-shelf/src/dnd.rs:205
+msgid "Only files on this computer can be added."
+msgstr ""
+
+#: crates/ubikit-shelf/src/dnd.rs:206
+msgid "Nothing to add."
+msgstr ""
+
+#: crates/ubikit-shelf/src/dnd.rs:207
+msgid "Could not store the dropped item."
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:37
-msgid "For 15 minutes"
-msgstr ""
-
-#: extension/ubikit@furkan.github.io/panel/indicator.js:38
-msgid "For 1 hour"
+msgid "Mixer"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/indicator.js:39
+msgid "Controls"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:59
+msgid "For 15 minutes"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:60
+msgid "For 1 hour"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/indicator.js:61
 msgid "For 3 hours"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:40
+#: extension/ubikit@furkan.github.io/panel/indicator.js:62
 msgid "Until turned off"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:81
+#: extension/ubikit@furkan.github.io/panel/indicator.js:109
 msgid "Ubikit Settings"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:112
+#: extension/ubikit@furkan.github.io/panel/indicator.js:143
 #: data/io.github.furkan.Ubikit.desktop.in:4
 msgid "Ubikit"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:222
+#: extension/ubikit@furkan.github.io/panel/indicator.js:310
 msgid "Loading…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:226
+#: extension/ubikit@furkan.github.io/panel/indicator.js:314
 msgid "Ubikit service is not running"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:227
+#: extension/ubikit@furkan.github.io/panel/indicator.js:315
 msgid "Restart service"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:231
+#: extension/ubikit@furkan.github.io/panel/indicator.js:319
 msgid "Version mismatch: update Ubikit"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:249
+#: extension/ubikit@furkan.github.io/panel/indicator.js:341
 #: extension/ubikit@furkan.github.io/panel/system.js:257
 msgid "Install features from the Features hub…"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:315
-#: extension/ubikit@furkan.github.io/panel/indicator.js:348
+#: extension/ubikit@furkan.github.io/panel/indicator.js:445
+#: extension/ubikit@furkan.github.io/panel/indicator.js:478
 #: extension/ubikit@furkan.github.io/panel/mixer.js:158
 #: extension/ubikit@furkan.github.io/panel/priority.js:73
 #: extension/ubikit@furkan.github.io/panel/switcher.js:24
 #: extension/ubikit@furkan.github.io/panel/system.js:312
+#: extension/ubikit@furkan.github.io/history/quick-window.js:374
 msgid "Try again"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/indicator.js:322
+#: extension/ubikit@furkan.github.io/panel/indicator.js:452
 #, javascript-format
 msgid "until %s"
 msgstr ""
@@ -2972,10 +4225,6 @@ msgstr ""
 msgid "No external disk ready to eject."
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:867
-msgid "Open"
-msgstr ""
-
 #: extension/ubikit@furkan.github.io/panel/system.js:882
 msgid "Storage"
 msgstr ""
@@ -3031,16 +4280,8 @@ msgstr ""
 msgid "CPU package only"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/panel/system.js:1015
-msgid "Back"
-msgstr ""
-
 #: extension/ubikit@furkan.github.io/panel/system.js:1085
 msgid "Usage"
-msgstr ""
-
-#: extension/ubikit@furkan.github.io/panel/system.js:1113
-msgid "Available"
 msgstr ""
 
 #: extension/ubikit@furkan.github.io/panel/system.js:1135
@@ -3058,16 +4299,199 @@ msgstr ""
 msgid "No external devices connected"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/shortcuts.js:23
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:74
+#: extension/ubikit@furkan.github.io/history/quick-window.js:234
+msgid "Search copied text"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:224
+#: extension/ubikit@furkan.github.io/history/quick-window.js:503
+#, javascript-format
+msgid "%d file"
+msgid_plural "%d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:242
+#: extension/ubikit@furkan.github.io/history/quick-window.js:841
+msgid "Move up"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:244
+#: extension/ubikit@furkan.github.io/history/quick-window.js:842
+msgid "Move down"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:250
+msgid "Copied"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:251
+#: extension/ubikit@furkan.github.io/history/quick-window.js:843
+msgid "Delete"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:315
+#: extension/ubikit@furkan.github.io/history/widgets.js:334
+#, javascript-format
+msgid "Clear unpinned (%d)?"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:335
+#, javascript-format
+msgid "%d pinned · %d recent"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:362
+#: extension/ubikit@furkan.github.io/history/quick-window.js:536
+msgid "No results"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:362
+#: extension/ubikit@furkan.github.io/history/quick-window.js:536
+msgid "No saved text"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/clipboard-card.js:384
+#: extension/ubikit@furkan.github.io/clipboard/core.js:64
+#: extension/ubikit@furkan.github.io/history/quick-window.js:58
+msgid "Cannot paste here"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/url-card.js:108
+#, javascript-format
+msgid "Removed %s"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/shelf-card.js:33
+msgid "Open shelf"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/panel/shelf-card.js:59
+#: extension/ubikit@furkan.github.io/history/widgets.js:356
+#, javascript-format
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:282
+msgid "Resize"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:378
+msgid "Clipboard history recording is off"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:379
+msgid "Turn on"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:471
+msgid "Yesterday"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:495
+#, javascript-format
+msgid "Image · %d×%d"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:543
+msgid "Pinned"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:543
+msgid "Recent"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/quick-window.js:767
+msgid "Images were skipped in the batch paste"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:70
+#, javascript-format
+msgid "From %s"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:119
+msgid "Not found"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:127
+msgid "Remove from pile"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:127
+msgid "Add to pile"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:209
+msgid "Edit"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:240
+msgid "Save"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:325
+#, javascript-format
+msgid "Paste %d"
+msgid_plural "Paste %d"
+msgstr[0] ""
+msgstr[1] ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:326
+#, javascript-format
+msgid "Copy %d"
+msgid_plural "Copy %d"
+msgstr[0] ""
+msgstr[1] ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:327
+#, javascript-format
+msgid "Delete %d"
+msgid_plural "Delete %d"
+msgstr[0] ""
+msgstr[1] ""
+
+#: extension/ubikit@furkan.github.io/history/widgets.js:329
+msgid "Clear selection"
+msgstr ""
+
+#: extension/ubikit@furkan.github.io/shortcuts.js:44
 msgid "Microphone on"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/shortcuts.js:26
+#: extension/ubikit@furkan.github.io/shortcuts.js:47
 msgid "Some microphones could not be muted"
 msgstr ""
 
-#: extension/ubikit@furkan.github.io/shortcuts.js:29
+#: extension/ubikit@furkan.github.io/shortcuts.js:50
 msgid "Some microphones are still muted"
+msgstr ""
+
+#: data/nautilus/ubikit-nautilus.py:65
+msgid "Pasted Image %Y-%m-%d %H-%M-%S"
+msgstr ""
+
+#: data/nautilus/ubikit-nautilus.py:194
+msgid "Paste image from clipboard here"
+msgstr ""
+
+#: data/nautilus/ubikit-nautilus.py:214
+msgid "Install with Ubikit"
+msgstr ""
+
+#: data/nautilus/ubikit-nautilus.py:249
+msgid "The clipboard has no image."
+msgstr ""
+
+#: data/nautilus/ubikit-nautilus.py:252
+msgid "The image is too large."
+msgstr ""
+
+#: data/nautilus/ubikit-nautilus.py:298
+msgid "Could not paste the image"
 msgstr ""
 
 #: data/io.github.furkan.Ubikit.desktop.in:5

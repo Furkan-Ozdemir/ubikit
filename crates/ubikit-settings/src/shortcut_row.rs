@@ -8,6 +8,10 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gettextrs::gettext;
 
+use crate::i18n::fill;
+use crate::plain;
+use crate::shortcut_conflicts;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Accept,
@@ -153,11 +157,11 @@ pub fn shortcut_row(
     title: &str,
     others: &'static [Other],
 ) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .activatable(true)
-        .build();
+    let row = plain::row(
+        adw::ActionRow::builder().activatable(true).build(),
+        title,
+        "",
+    );
     let label = gtk::ShortcutLabel::builder()
         .valign(gtk::Align::Center)
         .disabled_text(gettext("Disabled"))
@@ -234,7 +238,8 @@ fn record(
         controller
             .connect_key_released(move |_, _, keycode, _| guard.borrow_mut().released(keycode));
     }
-    let (settings, weak_dialog) = (settings.clone(), dialog.downgrade());
+    let (settings, weak_dialog, weak_status) =
+        (settings.clone(), dialog.downgrade(), status.downgrade());
     controller.connect_key_pressed(move |controller, keyval, keycode, state| {
         if guard.borrow_mut().is_repeat(keycode) {
             return glib::Propagation::Stop;
@@ -253,7 +258,8 @@ fn record(
         };
         let store = |accel: &[&str]| match settings.set_strv(key, accel) {
             Ok(()) => close(),
-            Err(e) => status.set_description(Some(&e.to_string())),
+            // A status page description is always markup.
+            Err(e) => status.set_description(Some(&glib::markup_escape_text(&e.to_string()))),
         };
         match verdict(&name, primary) {
             Verdict::Accept => {
@@ -270,6 +276,9 @@ fn record(
                     status.set_description(Some(&hint()));
                 } else if used_by_other(&accel, others) {
                     status.set_description(Some(&taken_hint()));
+                } else if let Some(conflict) = shortcut_conflicts::conflict_for(key, &accel) {
+                    let accel = accel.to_string();
+                    confirm_conflict(&weak_dialog, &weak_status, &settings, key, accel, &conflict);
                 } else {
                     store(&[accel.as_str()]);
                 }
@@ -282,7 +291,91 @@ fn record(
         glib::Propagation::Stop
     });
     dialog.add_controller(controller);
+    inhibit_while_mapped(&dialog);
     dialog.present(Some(parent));
+}
+
+/// While the recorder is on screen GNOME's own shortcuts (Super+L, Alt+F4, …)
+/// reach it instead of acting, as in GNOME Settings' shortcut editor; GNOME
+/// may ask once whether to allow that. The inhibition follows the dialog: it
+/// is given back when the dialog is unmapped or destroyed (a stored shortcut,
+/// Escape, the window closing). While the window has no keyboard focus the
+/// compositor does not apply it at all (keyboard-shortcuts-inhibit protocol);
+/// giving it back on focus-out would also cancel GNOME's permission prompt,
+/// which takes the focus.
+fn inhibit_while_mapped(dialog: &adw::Dialog) {
+    let inhibited: Rc<RefCell<Option<gtk::gdk::Toplevel>>> = Rc::default();
+    let release = {
+        let inhibited = inhibited.clone();
+        move || {
+            if let Some(toplevel) = inhibited.borrow_mut().take() {
+                toplevel.restore_system_shortcuts();
+            }
+        }
+    };
+    {
+        let (inhibited, release) = (inhibited.clone(), release.clone());
+        dialog.connect_map(move |dialog| {
+            release();
+            let toplevel = dialog
+                .native()
+                .and_then(|native| native.surface())
+                .and_downcast::<gtk::gdk::Toplevel>();
+            if let Some(toplevel) = toplevel {
+                toplevel.inhibit_system_shortcuts(None::<&gtk::gdk::Event>);
+                inhibited.replace(Some(toplevel));
+            }
+        });
+    }
+    {
+        let release = release.clone();
+        dialog.connect_unmap(move |_| release());
+    }
+    dialog.connect_destroy(move |_| release());
+}
+
+/// "This shortcut is used by GNOME for “…”. Use it anyway?" (spec §7.8).
+/// "Use anyway" stores the accelerator and closes the recorder.
+fn confirm_conflict(
+    recorder: &glib::WeakRef<adw::Dialog>,
+    status: &glib::WeakRef<adw::StatusPage>,
+    settings: &gio::Settings,
+    key: &'static str,
+    accel: String,
+    conflict: &shortcut_conflicts::Conflict,
+) {
+    let alert = adw::AlertDialog::new(
+        Some(&gettext("Shortcut in use")),
+        Some(&fill(
+            &gettext("This shortcut is used by GNOME for “{}”. Use it anyway?"),
+            &[&shortcut_conflicts::summary_of(conflict)],
+        )),
+    );
+    alert.add_response("cancel", &gettext("Cancel"));
+    alert.add_response("use", &gettext("Use anyway"));
+    alert.set_response_appearance("use", adw::ResponseAppearance::Destructive);
+    alert.set_default_response(Some("cancel"));
+    alert.set_close_response("cancel");
+    let (settings, recorder_for_use, status) = (settings.clone(), recorder.clone(), status.clone());
+    alert.connect_response(None, move |_, response| {
+        if response != "use" {
+            return;
+        }
+        let value = [accel.as_str()];
+        match settings.set_strv(key, value.as_slice()) {
+            Ok(()) => {
+                if let Some(dialog) = recorder_for_use.upgrade() {
+                    dialog.close();
+                }
+            }
+            Err(e) => {
+                if let Some(status) = status.upgrade() {
+                    status.set_description(Some(&glib::markup_escape_text(&e.to_string())));
+                }
+            }
+        }
+    });
+    alert.present(recorder.upgrade().as_ref());
 }
 
 #[cfg(test)]

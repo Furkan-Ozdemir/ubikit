@@ -30,6 +30,11 @@ pub fn phase(phase: u8) -> String {
     gettext("Coming soon · Phase {}").replace("{}", &phase.to_string())
 }
 
+/// Badge of a feature whose phase was dropped from the roadmap.
+pub fn unplanned() -> String {
+    gettext("Not planned")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +46,6 @@ mod tests {
         assert_eq!(energy("future"), "future");
         assert_eq!(permission("future"), "future");
         assert_eq!(phase(3), "Coming soon · Phase 3");
+        assert_eq!(unplanned(), "Not planned");
     }
 }

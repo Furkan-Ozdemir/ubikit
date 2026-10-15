@@ -40,18 +40,50 @@ export function formatUntil(until) {
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+// Action modes are Shell.ActionMode names; the shell side turns them into flags.
+const SOUND_MODES = ['NORMAL', 'OVERVIEW', 'POPUP'];
+
 export const KEYBINDINGS = [
-    {feature: 'mic_mute', key: 'ubikit-mic-mute-shortcut', schema: 'io.github.furkan.Ubikit.mic-mute'},
+    {feature: 'mic_mute', key: 'ubikit-mic-mute-shortcut', schema: 'io.github.furkan.Ubikit.mic-mute',
+        modes: SOUND_MODES},
     {feature: 'sound_output_switcher', key: 'ubikit-output-switcher-shortcut',
-        schema: 'io.github.furkan.Ubikit.sound-output-switcher'},
+        schema: 'io.github.furkan.Ubikit.sound-output-switcher', modes: SOUND_MODES},
+    {feature: 'clipboard_history', key: 'ubikit-clipboard-history-shortcut',
+        schema: 'io.github.furkan.Ubikit.clipboard-history', modes: ['NORMAL', 'OVERVIEW']},
+    {feature: 'paste_plain', key: 'ubikit-paste-plain-shortcut', schema: 'io.github.furkan.Ubikit.paste-plain',
+        modes: ['NORMAL']},
+    {feature: 'shelf', key: 'ubikit-shelf-shortcut', schema: 'io.github.furkan.Ubikit.shelf',
+        modes: ['NORMAL', 'OVERVIEW']},
 ];
 
-/** Keybindings to register: running features with their shortcut switched on. */
+/**
+ * Keybindings to register: running features with their shortcut switched
+ * on and, where the service reports it, ready (the Super+V takeover has
+ * been written first, spec §7.8).
+ */
 export function wantedKeybindings(states) {
     return KEYBINDINGS.filter(k => {
         const s = states.get(k.feature);
-        return s?.status === 'running' && s.shortcut_enabled === true;
+        return s?.status === 'running' && s.shortcut_enabled === true && (s.shortcut_ready ?? true) === true;
     });
+}
+
+/** ['NORMAL', 'OVERVIEW'] → Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW. */
+export function actionModeFlags(modes, table) {
+    return modes.reduce((flags, name) => flags | (table[name] ?? 0), 0);
+}
+
+const ACTIVATIONS = {
+    mic_mute: 'mic',
+    sound_output_switcher: 'switcher',
+    clipboard_history: 'quick-window',
+    paste_plain: 'paste-plain',
+    shelf: 'shelf',
+};
+
+/** What a feature's shortcut does. */
+export function activationOf(feature) {
+    return ACTIVATIONS[feature] ?? null;
 }
 
 const MODIFIER_NAMES = {Control: 'Ctrl', Primary: 'Ctrl', Ctrl: 'Ctrl', Alt: 'Alt', Super: 'Super', Shift: 'Shift',

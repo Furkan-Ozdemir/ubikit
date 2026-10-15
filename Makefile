@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-.PHONY: build test lint check schemas test-extension pot locale check-po install uninstall install-helper uninstall-helper deb nested-shell smoke-audio
+.PHONY: build test lint check schemas test-extension test-python pot locale check-po install uninstall install-helper uninstall-helper deb nested-shell smoke-audio
 
 build:
 	cargo build --release
@@ -10,7 +10,7 @@ schemas:
 
 test: schemas
 	cargo test --workspace
-	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api --test dbus_monitor -- --test-threads=1'
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api --test dbus_monitor --test dbus_clipboard -- --test-threads=1'
 	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikit-helper --test helper_bus -- --test-threads=1'
 
 node_modules: package.json
@@ -22,6 +22,9 @@ lint: node_modules
 	cargo clippy --workspace --all-targets -- -D warnings
 	npx --no-install eslint extension tests/extension
 
+# Local VFS only: gjs loads files through GIO, which would otherwise start
+# gvfs (and its FUSE mount) on whatever session bus the tests run under.
+test-extension: export GIO_USE_VFS = local
 test-extension:
 	gjs -m tests/extension/run.js
 	for f in tests/extension/*.test.js; do \
@@ -29,7 +32,10 @@ test-extension:
 		gjs -m "$$f" || exit 1; \
 	done
 
-check: lint test test-extension check-po
+test-python:
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/nautilus
+
+check: lint test test-extension test-python check-po
 
 # Optional: exercises PulseBackend against this session's pipewire-pulse.
 smoke-audio:
@@ -37,6 +43,7 @@ smoke-audio:
 
 RUST_I18N := $(filter %.rs,$(shell cat po/POTFILES))
 JS_I18N := $(filter %.js,$(shell cat po/POTFILES))
+PY_I18N := $(filter %.py,$(shell cat po/POTFILES))
 DESKTOP_I18N := $(filter %.desktop.in,$(shell cat po/POTFILES))
 LINGUAS := $(shell cat po/LINGUAS)
 
@@ -58,6 +65,10 @@ pot:
 	exit $$status
 	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ -j -o po/ubikit.pot.new $(JS_I18N) \
 		|| { rm -f po/ubikit.pot.new; exit 1; }
+	if [ -n "$(PY_I18N)" ]; then \
+		xgettext --from-code=UTF-8 --language=Python --keyword=_ --keyword=ngettext:1,2 -j \
+			-o po/ubikit.pot.new $(PY_I18N) || { rm -f po/ubikit.pot.new; exit 1; }; \
+	fi
 	xgettext --from-code=UTF-8 --language=Desktop -j -o po/ubikit.pot.new $(DESKTOP_I18N) \
 		|| { rm -f po/ubikit.pot.new; exit 1; }
 	if [ -f po/ubikit.pot ] && diff -q -I '^"POT-Creation-Date: ' po/ubikit.pot po/ubikit.pot.new >/dev/null; then \

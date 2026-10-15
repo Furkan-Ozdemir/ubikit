@@ -402,6 +402,7 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
                     "support": e.support,
                     "phase": e.phase,
                     "implemented": self.installable(e.id),
+                    "planned": e.planned(),
                     "panel_tab": e.panel_tab,
                     "name": tr(e.name),
                     "description": tr(e.description),
@@ -771,6 +772,18 @@ mod tests {
             .unwrap();
         assert_eq!(maximizer["support"], "none");
         assert_eq!(maximizer["panel_tab"], Value::Null);
+        assert_eq!(ka["planned"], true);
+        let scroll = features
+            .iter()
+            .find(|f| f["id"] == "scroll_inverter")
+            .unwrap();
+        assert_eq!(scroll["planned"], false);
+        assert_eq!(scroll["implemented"], false);
+        let quit = features
+            .iter()
+            .find(|f| f["id"] == "quit_window_protection")
+            .unwrap();
+        assert_eq!(quit["planned"], true);
     }
 
     #[test]
@@ -807,7 +820,7 @@ mod tests {
         block_on(rt.set_installed("keep_awake", false)).unwrap();
 
         let (report, events) = block_on(rt.import(&exported)).unwrap();
-        assert_eq!(report.applied, 84);
+        assert_eq!(report.applied, 125);
         assert!(report.skipped.is_empty());
         assert_eq!(events.last(), Some(&Event::CatalogChanged));
         assert_eq!(status(&rt, "keep_awake"), "running");

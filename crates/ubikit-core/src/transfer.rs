@@ -172,7 +172,7 @@ mod tests {
         let out = export(&b);
         assert_eq!(out["format"], "ubikit-settings");
         assert_eq!(out["version"], 1);
-        assert_eq!(out["keys"].as_object().unwrap().len(), 84);
+        assert_eq!(out["keys"].as_object().unwrap().len(), 125);
         assert_eq!(
             out["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
             30
@@ -209,7 +209,7 @@ mod tests {
             KEEP_AWAKE_DURATION.to_string(),
             SettingValue::U32(45)
         )));
-        assert_eq!(plan.values.len(), 83);
+        assert_eq!(plan.values.len(), 124);
     }
 
     #[test]
@@ -327,5 +327,33 @@ mod tests {
                 "no-slash".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn clipboard_files_imports_check_shapes_and_choices() {
+        let b = MemoryBackend::with_defaults();
+        let rules = "io.github.furkan.Ubikit.paste-plain/app-rules";
+        for bad in ["[]", "not json"] {
+            let text =
+                json!({"format": FORMAT, "version": VERSION, "keys": { rules: bad }}).to_string();
+            assert_eq!(
+                plan_import(&b, &text, &yes),
+                Err(ImportError::InvalidValue(rules.into())),
+                "{bad}"
+            );
+        }
+        let placement = "io.github.furkan.Ubikit.shelf/drop-zone-placement";
+        let text = json!({"format": FORMAT, "version": VERSION, "keys": { placement: "bottom" }})
+            .to_string();
+        assert_eq!(
+            plan_import(&b, &text, &yes),
+            Err(ImportError::OutOfRange(placement.into()))
+        );
+        let ok = json!({"format": FORMAT, "version": VERSION, "keys": {
+            rules: "{\"firefox\":\"generic\"}",
+            placement: "top-center"
+        }})
+        .to_string();
+        assert_eq!(plan_import(&b, &ok, &yes).unwrap().values.len(), 2);
     }
 }

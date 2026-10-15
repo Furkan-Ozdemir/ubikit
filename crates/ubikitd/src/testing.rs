@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! io.github.furkan.Ubikit1.Testing: drives the fake audio backend and the fake system sources from D-Bus tests. Registered only with UBIKIT_AUDIO_BACKEND=fake or UBIKIT_SYSTEM_SOURCE=fake.
+//! io.github.furkan.Ubikit1.Testing: drives the fake audio backend, the fake system sources and the fake desktop ports from D-Bus tests. Registered only with UBIKIT_AUDIO_BACKEND=fake, UBIKIT_SYSTEM_SOURCE=fake or UBIKIT_DESKTOP_FAKE=1.
 
 use futures_channel::oneshot;
 

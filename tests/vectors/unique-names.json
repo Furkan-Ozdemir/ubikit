@@ -1,0 +1,13 @@
+[
+  {"existing": [], "name": "ad.png", "expected": "ad.png"},
+  {"existing": ["ad.png"], "name": "ad.png", "expected": "ad 2.png"},
+  {"existing": ["ad.png", "ad 2.png"], "name": "ad.png", "expected": "ad 3.png"},
+  {"existing": ["ad 2.png"], "name": "ad.png", "expected": "ad.png"},
+  {"existing": ["AD.png"], "name": "ad.png", "expected": "ad.png"},
+  {"existing": ["notes"], "name": "notes", "expected": "notes 2"},
+  {"existing": ["notes", "notes 2", "notes 3"], "name": "notes", "expected": "notes 4"},
+  {"existing": ["a.tar.gz"], "name": "a.tar.gz", "expected": "a.tar 2.gz"},
+  {"existing": [".bashrc"], "name": ".bashrc", "expected": ".bashrc 2"},
+  {"existing": ["x."], "name": "x.", "expected": "x 2."},
+  {"existing": ["Ekran görüntüsü.png"], "name": "Ekran görüntüsü.png", "expected": "Ekran görüntüsü 2.png"}
+]

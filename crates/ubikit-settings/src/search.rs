@@ -8,6 +8,7 @@
 
 use gettextrs::gettext;
 use ubikit_core::catalog::n_;
+pub use ubikit_core::text::fold;
 
 use crate::client::{self, Catalog};
 use crate::window::sidebar_entries;
@@ -554,6 +555,380 @@ pub const ENTRIES: &[SearchEntry] = &[
         subtitle: "",
         keywords: n_("uninstall"),
     },
+    // Clipboard History
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-save",
+        title: n_("Save clipboard history"),
+        subtitle: n_(
+            "Keeps what you copy so you can use it again later. Everything stays on this computer and can be cleared at any time.",
+        ),
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-limit",
+        title: n_("Limit"),
+        subtitle: n_("Pinned items don't count toward the limit."),
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-images",
+        title: n_("Also save copied images and files"),
+        subtitle: "",
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-sensitive",
+        title: n_("Skip text that looks sensitive"),
+        subtitle: n_(
+            "Text that looks like a password, key or token is not saved. Copies marked by password managers are always skipped.",
+        ),
+        keywords: n_("privacy, clear, password"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-ignored-apps",
+        title: n_("Apps to skip"),
+        subtitle: n_("Nothing you copy in these apps is saved to the history."),
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-shortcut-enabled",
+        title: n_("History shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-topbar-preview",
+        title: n_("Show latest copy in the top bar"),
+        subtitle: "",
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-topbar-length",
+        title: n_("Characters to show"),
+        subtitle: "",
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-auto-clear-delay",
+        title: n_("Auto clear clipboard after a delay"),
+        subtitle: "",
+        keywords: n_("privacy, clear, password"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-auto-clear-sleep",
+        title: n_("Clear clipboard when the computer sleeps"),
+        subtitle: "",
+        keywords: n_("privacy, clear, password"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-auto-clear-screen-off",
+        title: n_("Clear clipboard when the screen turns off"),
+        subtitle: "",
+        keywords: n_("privacy, clear, password"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-auto-clear-lock",
+        title: n_("Clear clipboard on screen lock"),
+        subtitle: "",
+        keywords: n_("privacy, clear, password"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-stats",
+        title: n_("Saved items"),
+        subtitle: "",
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "clipboard_history",
+        row: "clipboard-history-storage",
+        title: n_("Storage location"),
+        subtitle: n_("Not encrypted; only your account can read it."),
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    // Paste as Plain Text
+    SearchEntry {
+        page: "paste_plain",
+        row: "paste-plain-enabled",
+        title: n_("Paste as plain text"),
+        subtitle: if crate::paste_plain::RESTORES_ALL_FORMATS {
+            n_("Pastes what you copied without color, font or formatting. The original stays on the clipboard.")
+        } else {
+            n_("Pastes what you copied without color, font or formatting. The original text stays on the clipboard.")
+        },
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "paste_plain",
+        row: "paste-plain-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "paste_plain",
+        row: "paste-plain-app-rules",
+        title: n_("App rules"),
+        subtitle: n_("These apps use their own plain paste shortcut; the clipboard does not change."),
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    // Clean URL
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-enabled",
+        title: n_("Clean URLs as you copy them"),
+        subtitle: n_(
+            "Removes tracking parameters from a link the moment it reaches the clipboard. Runs locally and uses no network.",
+        ),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-last",
+        title: n_("Last cleaned"),
+        subtitle: "",
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-clean-now",
+        title: n_("Clean now"),
+        subtitle: "",
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: n_("Adds a link cleaning card to the Tools tab of the Ubikit menu."),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-rules",
+        title: n_("Cleaning rules"),
+        subtitle: n_(
+            "A site adds these parameters to its own share links to track where a link came from. A name you turn off stays in the link.",
+        ),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-add-name",
+        title: n_("Add a name"),
+        subtitle: n_("Write the name to the left of the = sign, for example utm_source."),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-add-site",
+        title: n_("Add a site"),
+        subtitle: n_("A host, a www. address or a whole link."),
+        keywords: n_("tracking, link, utm"),
+    },
+    // Files Shortcuts
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-cut-paste-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("Nautilus, Files, context menu"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-extension",
+        title: n_("Files extension"),
+        subtitle: "",
+        keywords: n_("Nautilus, Files, context menu, python3-nautilus"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-paste-image",
+        title: n_("Paste copied images as files"),
+        subtitle: n_("In Files, right-click an empty area → Paste image from clipboard here."),
+        keywords: n_("Nautilus, Files, context menu, screenshot, PNG"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-add-to-shelf",
+        title: n_("Add to Shelf"),
+        subtitle: n_("In Files, right-click the selected items → Add to Shelf."),
+        keywords: n_("Nautilus, Files, context menu, drag, drop"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-rename-note",
+        title: n_("Rename"),
+        subtitle: n_("Files already renames with F2."),
+        keywords: n_("Nautilus, Files, context menu, F2"),
+    },
+    // Package Installer
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-watch",
+        title: n_("Watch the Downloads folder"),
+        subtitle: n_(
+            "When a new .deb or AppImage is downloaded, you are asked whether to install it. Nothing is installed by itself.",
+        ),
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-trash",
+        title: n_("Move the download to Trash after installing"),
+        subtitle: n_("Only for .deb packages."),
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-choose",
+        title: n_("Choose a file and install…"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-appimage-dir",
+        title: n_("AppImage location"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-requirements",
+        title: n_("Requirements"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    // Shelf
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-open",
+        title: n_("Open the shelf now"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-shortcut-enabled",
+        title: n_("Shelf shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-shake",
+        title: n_("Shake while dragging to open"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-drop-zone",
+        title: n_("Keep dragged files in the top bar"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-drop-zone-placement",
+        title: n_("Position"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-excluded-apps",
+        title: n_("Automatic exceptions"),
+        subtitle: n_(
+            "The shelf does not open by itself while you drag from these apps. The shortcut and the panel work everywhere.",
+        ),
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-remove-after-drop",
+        title: n_("Remove items after dragging them out"),
+        subtitle: n_("Pinned items always stay."),
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-close-after-drop",
+        title: n_("Close after dragging out"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-clear-on-close",
+        title: n_("Clear when closed"),
+        subtitle: n_("Only the close button; pinned items stay."),
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-dnd-note",
+        title: n_("Opening while dragging"),
+        subtitle: n_(
+            "In GNOME 46 a window that opens during a drag cannot receive the drop. Open the shelf with the shortcut or from the panel, then drag items onto it.",
+        ),
+        keywords: n_("drag, drop, files"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -580,57 +955,6 @@ pub struct Results {
     pub groups: Vec<Group>,
     /// The best match, selected when the query changes.
     pub best: Option<usize>,
-}
-
-/// The unaccented letters of a precomposed Latin letter.
-fn unaccented(c: char) -> Option<&'static str> {
-    Some(match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
-        'æ' => "ae",
-        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => "c",
-        'ď' | 'đ' => "d",
-        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => "e",
-        'ĝ' | 'ğ' | 'ġ' | 'ģ' => "g",
-        'ĥ' | 'ħ' => "h",
-        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => "i",
-        'ĵ' => "j",
-        'ķ' => "k",
-        'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => "l",
-        'ñ' | 'ń' | 'ņ' | 'ň' => "n",
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => "o",
-        'œ' => "oe",
-        'ŕ' | 'ŗ' | 'ř' => "r",
-        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => "s",
-        'ß' => "ss",
-        'ţ' | 'ť' | 'ŧ' | 'ț' => "t",
-        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => "u",
-        'ŵ' => "w",
-        'ý' | 'ÿ' | 'ŷ' => "y",
-        'ź' | 'ż' | 'ž' => "z",
-        _ => return None,
-    })
-}
-
-/// Lowercases and strips accents so "ŞARKI", "şarkı" and "sarki" compare
-/// equal; Turkish dotted and dotless I both fold to "i". Runs of whitespace
-/// become one space and the ends are trimmed.
-pub fn fold(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for word in text.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        // "İ" lowercases to "i" + U+0307, whose dot goes with the other
-        // combining marks.
-        for c in word.chars().flat_map(char::to_lowercase) {
-            match unaccented(c) {
-                Some(base) => out.push_str(base),
-                None if ('\u{300}'..='\u{36f}').contains(&c) => {}
-                None => out.push(c),
-            }
-        }
-    }
-    out
 }
 
 /// 0 equal, 1 prefix, 2 at a word start, 3 anywhere; `None`: not found.
@@ -851,16 +1175,6 @@ mod tests {
     }
 
     #[test]
-    fn fold_ignores_case_accents_and_turkish_i() {
-        assert_eq!(fold("ŞARKI Çalar"), "sarki calar");
-        assert_eq!(fold("İstanbul ISPARTA ılık"), "istanbul isparta ilik");
-        assert_eq!(fold("Géçmiş  ÖĞÜ\tdöner "), "gecmis ogu doner");
-        assert_eq!(fold("  Straße  "), "strasse");
-        // A decomposed accent (e + U+0301) folds like the composed one.
-        assert_eq!(fold("Me\u{301}tric"), "metric");
-    }
-
-    #[test]
     fn ranks_title_before_keywords_before_subtitle() {
         let q = fold("sleep");
         let title = item("p", Some("a"), "Sleep", "", &[]);
@@ -979,6 +1293,12 @@ mod tests {
             "sound_output_switcher" => include_str!("output_switcher.rs").to_string(),
             "audio_priority" => include_str!("audio_priority.rs").to_string(),
             "mic_mute" => include_str!("mic_mute.rs").to_string(),
+            "url_cleaner" => include_str!("url_cleaner.rs").to_string(),
+            "clipboard_history" => include_str!("clipboard_history.rs").to_string(),
+            "paste_plain" => include_str!("paste_plain.rs").to_string(),
+            "nautilus_cut_paste" => include_str!("nautilus_cut_paste.rs").to_string(),
+            "package_installer" => include_str!("package_installer.rs").to_string(),
+            "shelf" => include_str!("shelf.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),

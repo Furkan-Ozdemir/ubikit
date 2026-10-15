@@ -47,6 +47,9 @@ export class UbikitClient {
         this._lastFailedRefresh = 0;
         this._signalIds = [];
         this._ownerId = 0;
+        this._states = new Map();
+        this._statesListeners = new Map();
+        this._nextListener = 1;
         this._cancellable = new Gio.Cancellable();
         this._createProxy();
     }
@@ -90,6 +93,8 @@ export class UbikitClient {
                 return;
             }
             this._callbacks.onState(feature, parsed);
+            this._states.set(feature, parsed);
+            this._publishStates();
         }));
         this._ownerId = proxy.connect('notify::g-name-owner', () => {
             if (proxy.g_name_owner)
@@ -101,8 +106,13 @@ export class UbikitClient {
     }
 
     _setHealth(serviceDown, versionMismatch) {
-        if (!this._destroyed)
-            this._callbacks.onHealth({loading: false, serviceDown, versionMismatch});
+        if (this._destroyed)
+            return;
+        if (serviceDown || versionMismatch) {
+            this._states = new Map();
+            this._publishStates();
+        }
+        this._callbacks.onHealth({loading: false, serviceDown, versionMismatch});
     }
 
     _versionMismatch() {
@@ -135,6 +145,8 @@ export class UbikitClient {
             const catalog = JSON.parse(json);
             this._setHealth(false, false);
             this._callbacks.onCatalog(catalog);
+            this._states = new Map(catalog.features.map(f => [f.id, f.state]));
+            this._publishStates();
         } catch (e) {
             if (!this._destroyed) {
                 console.warn(`Ubikit: ${e.message}`);
@@ -204,6 +216,28 @@ export class UbikitClient {
         }
     }
 
+    /** fn(Map<feature id, state>) on every catalog load and state change; an empty map while the service is down. */
+    addStatesListener(fn) {
+        const id = this._nextListener++;
+        this._statesListeners.set(id, fn);
+        fn(this._states);
+        return id;
+    }
+
+    removeStatesListener(id) {
+        this._statesListeners.delete(id);
+    }
+
+    _publishStates() {
+        for (const fn of [...this._statesListeners.values()]) {
+            try {
+                fn(this._states);
+            } catch (e) {
+                console.warn(`Ubikit: state listener failed: ${e.message}`);
+            }
+        }
+    }
+
     openSettings(page) {
         if (!this._proxy)
             return;
@@ -215,6 +249,7 @@ export class UbikitClient {
 
     destroy() {
         this._destroyed = true;
+        this._statesListeners.clear();
         this._cancellable.cancel();
         if (this._proxy) {
             for (const id of this._signalIds)

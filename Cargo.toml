@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ubikit-core", "crates/ubikitd", "crates/ubikit-settings", "crates/ubikit-helper"]
+members = ["crates/ubikit-core", "crates/ubikitd", "crates/ubikit-settings", "crates/ubikit-helper", "crates/ubikit-shelf"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +20,7 @@ futures-util = "0.3"
 futures-executor = "0.3"
 zbus = "5.19"
 gio = "0.22"
+gdk-pixbuf = "0.22"
 glib = "0.22"
 glib-unix = "0.22"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }

@@ -286,4 +286,79 @@
   <schema id="io.github.furkan.Ubikit.connected-devices" path="/io/github/furkan/Ubikit/features/connected-devices/">
     <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
   </schema>
+  <schema id="io.github.furkan.Ubikit.clipboard-history" path="/io/github/furkan/Ubikit/features/clipboard-history/">
+    <key name="enabled" type="b"><default>true</default><summary>Clipboard History is on</summary></key>
+    <key name="save-history" type="b"><default>true</default><summary>Save clipboard history</summary></key>
+    <key name="limit" type="u">
+      <range min="0" max="10000"/>
+      <default>50</default>
+      <summary>History size</summary>
+      <description>Unpinned items to keep: 20, 50, 100, 250, 500, 1000, 10000 or 0 for unlimited. Other values read as 50.</description>
+    </key>
+    <key name="skip-sensitive" type="b"><default>true</default><summary>Skip text that looks sensitive</summary></key>
+    <key name="include-images-files" type="b"><default>true</default><summary>Save images and files too</summary></key>
+    <key name="ignored-apps" type="as"><default>[]</default><summary>Apps whose copies are not saved</summary></key>
+    <key name="shortcut-enabled" type="b"><default>true</default><summary>History shortcut</summary></key>
+    <key name="ubikit-clipboard-history-shortcut" type="as">
+      <default>['&lt;Super&gt;v']</default>
+      <summary>Clipboard history shortcut</summary>
+    </key>
+    <key name="quick-preview" type="b"><default>false</default><summary>Show the preview pane</summary></key>
+    <key name="window-width" type="u"><range min="0" max="4096"/><default>0</default><summary>Quick window width; 0 is the default</summary></key>
+    <key name="window-height" type="u"><range min="0" max="4096"/><default>0</default><summary>Quick window height; 0 is the default</summary></key>
+    <key name="topbar-preview" type="b"><default>false</default><summary>Show the latest copy in the top bar</summary></key>
+    <key name="topbar-preview-length" type="u"><range min="5" max="50"/><default>20</default><summary>Top bar preview length, characters</summary></key>
+    <key name="show-in-panel" type="b"><default>true</default><summary>Show in the panel</summary></key>
+    <key name="auto-clear-delay" type="b"><default>false</default><summary>Clear the clipboard after a delay</summary></key>
+    <key name="auto-clear-delay-seconds" type="u"><range min="5" max="3600"/><default>20</default><summary>Clear delay, seconds</summary></key>
+    <key name="auto-clear-on-sleep" type="b"><default>false</default><summary>Clear the clipboard before sleep</summary></key>
+    <key name="auto-clear-on-screen-off" type="b"><default>false</default><summary>Clear the clipboard when the screen turns off</summary></key>
+    <key name="auto-clear-on-lock" type="b"><default>false</default><summary>Clear the clipboard when the screen locks</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.paste-plain" path="/io/github/furkan/Ubikit/features/paste-plain/">
+    <key name="enabled" type="b"><default>true</default><summary>Paste as Plain Text is on</summary></key>
+    <key name="ubikit-paste-plain-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Shift&gt;v']</default>
+      <summary>Paste as plain text shortcut</summary>
+    </key>
+    <key name="app-rules" type="s">
+      <default>'{}'</default>
+      <summary>Per-app paste rules</summary>
+      <description>JSON object: app key → "generic" or "native:&lt;accelerator&gt;".</description>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.url-cleaner" path="/io/github/furkan/Ubikit/features/url-cleaner/">
+    <key name="enabled" type="b"><default>true</default><summary>Clean URL is on</summary></key>
+    <key name="show-in-panel" type="b"><default>true</default><summary>Show in the panel</summary></key>
+    <key name="custom-parameters" type="as"><default>[]</default><summary>Names removed on every site</summary></key>
+    <key name="site-parameters" type="as"><default>[]</default><summary>Names removed on one site (host|name)</summary></key>
+    <key name="disabled-parameters" type="as"><default>[]</default><summary>Built-in rules turned off (host|name; empty host for every site)</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.shelf" path="/io/github/furkan/Ubikit/features/shelf/">
+    <key name="enabled" type="b"><default>true</default><summary>Shelf is on</summary></key>
+    <key name="shortcut-enabled" type="b"><default>true</default><summary>Shelf shortcut</summary></key>
+    <key name="ubikit-shelf-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Alt&gt;&lt;Super&gt;d']</default>
+      <summary>Shelf shortcut</summary>
+    </key>
+    <key name="shake-to-open" type="b"><default>true</default><summary>Shake while dragging to open</summary></key>
+    <key name="drop-zone" type="b"><default>true</default><summary>Top bar drop zone</summary></key>
+    <key name="drop-zone-placement" type="s">
+      <choices><choice value="indicator"/><choice value="top-center"/></choices>
+      <default>'indicator'</default>
+      <summary>Drop zone placement</summary>
+    </key>
+    <key name="excluded-apps" type="as"><default>[]</default><summary>Apps whose drags do not open the shelf</summary></key>
+    <key name="remove-after-drop" type="b"><default>true</default><summary>Remove items dragged out</summary></key>
+    <key name="close-after-drop" type="b"><default>false</default><summary>Close after dragging out</summary></key>
+    <key name="clear-on-close" type="b"><default>false</default><summary>Clear when closed</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.nautilus-cut-paste" path="/io/github/furkan/Ubikit/features/nautilus-cut-paste/">
+    <key name="enabled" type="b"><default>true</default><summary>Files Shortcuts is on</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.package-installer" path="/io/github/furkan/Ubikit/features/package-installer/">
+    <key name="enabled" type="b"><default>true</default><summary>Package Installer is on</summary></key>
+    <key name="watch-downloads" type="b"><default>true</default><summary>Watch the Downloads folder</summary></key>
+    <key name="trash-after-install" type="b"><default>true</default><summary>Move installed downloads to the trash</summary></key>
+  </schema>
 </schemalist>

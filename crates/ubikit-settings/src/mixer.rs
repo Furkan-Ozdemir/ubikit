@@ -19,6 +19,7 @@ use ubikit_core::sound::percent::{is_unity, parse_percent, percent_text, UNITY_E
 use crate::client::UbikitProxy;
 use crate::i18n::fill;
 use crate::live::{self, is_live};
+use crate::plain;
 use crate::schemas;
 
 const ID: &str = "mixer";
@@ -862,11 +863,11 @@ impl AppList {
                 .active(!is_hidden)
                 .valign(gtk::Align::Center)
                 .build();
-            let row = adw::ActionRow::builder()
-                .use_markup(false)
-                .title(text(&entry["name"]))
-                .activatable_widget(&check)
-                .build();
+            let row = plain::row(
+                adw::ActionRow::builder().activatable_widget(&check).build(),
+                text(&entry["name"]),
+                "",
+            );
             row.add_prefix(&check);
             let ctx = ctx.clone();
             check.connect_toggled(move |c| {
