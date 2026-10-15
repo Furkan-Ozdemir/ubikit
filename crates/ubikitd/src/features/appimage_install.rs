@@ -232,10 +232,6 @@ fn read_small(path: &Path) -> Option<String> {
         .flatten()
 }
 
-pub async fn inspect_appimage(path: &Path, env: &dyn EnvProbe) -> Result<Value, String> {
-    inspect_appimage_in(path, env, &glib::home_dir()).await
-}
-
 pub async fn inspect_appimage_in(
     path: &Path,
     env: &dyn EnvProbe,

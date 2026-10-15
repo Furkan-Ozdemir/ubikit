@@ -4,8 +4,6 @@
 mod api;
 mod app;
 mod audio;
-// The Phase 5 features consume the desktop ports from Task 22 on.
-#[allow(dead_code)]
 mod desktop;
 mod features;
 mod gio_backend;

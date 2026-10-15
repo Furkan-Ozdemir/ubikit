@@ -15,6 +15,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use super::{PackageKit, PkEvent};
 
 pub const PK_NAME: &str = "org.freedesktop.PackageKit";
+#[cfg(test)]
 pub const PK_PATH: &str = "/org/freedesktop/PackageKit";
 /// PkStatusEnum WAITING_FOR_AUTH.
 const STATUS_WAITING_FOR_AUTH: u32 = 31;
@@ -96,6 +97,7 @@ impl PkClient {
     }
 
     /// PackageKit on another bus (tests run a private one).
+    #[cfg(test)]
     pub fn on_bus(address: &str) -> PkClient {
         PkClient::with_address(Some(address.to_string()))
     }
@@ -225,23 +227,6 @@ impl PkClient {
 
 #[async_trait(?Send)]
 impl PackageKit for PkClient {
-    async fn available(&self) -> bool {
-        let Ok(conn) = self.connection().await else {
-            return false;
-        };
-        let Ok(dbus) = zbus::fdo::DBusProxy::new(&conn).await else {
-            return false;
-        };
-        let name = zbus::names::BusName::try_from(PK_NAME).expect("valid bus name");
-        if dbus.name_has_owner(name).await.unwrap_or(false) {
-            return true;
-        }
-        dbus.list_activatable_names()
-            .await
-            .map(|names| names.iter().any(|n| n.as_str() == PK_NAME))
-            .unwrap_or(false)
-    }
-
     async fn install_file(
         &self,
         path: &Path,
@@ -460,7 +445,6 @@ mod tests {
         };
         let (_server, log) = serve(&bus.1, false);
         let client = PkClient::on_bus(&bus.1);
-        assert!(futures_executor::block_on(client.available()));
         assert_eq!(
             install(&client),
             [PkEvent::Percentage(40), PkEvent::Finished { success: true }]
@@ -593,16 +577,6 @@ mod tests {
             install(&client),
             [PkEvent::Percentage(40), PkEvent::Finished { success: true }]
         );
-    }
-
-    #[test]
-    fn no_packagekit_means_unavailable() {
-        let Some(bus) = private_bus() else {
-            return eprintln!("skipped: dbus-daemon not found");
-        };
-        assert!(!futures_executor::block_on(
-            PkClient::on_bus(&bus.1).available()
-        ));
     }
 
     #[test]

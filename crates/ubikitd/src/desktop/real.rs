@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Real desktop ports. Session events, GNOME keybindings and PackageKit are
-//! "unavailable" here until Tasks 7 and 19 add them (Task 22 wires them).
+//! Real desktop ports: the wall clock, launchers, ubikit-shelf activation and
+//! environment probes. Session events, GNOME keybindings and PackageKit live
+//! in `screensaver`, `keybindings` and `packagekit`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use gio::prelude::*;
 
-use super::{
-    DesktopLauncher, EnvProbe, ForeignKeybindings, PackageKit, PkEvent, SessionEvent,
-    SessionEvents, SessionWants, ShelfApp, WallClock, WatchHandle,
-};
+use super::{DesktopLauncher, EnvProbe, ShelfApp, WallClock};
 
 pub const SHELF_BUS_NAME: &str = "io.github.furkan.Ubikit.Shelf";
 pub const SHELF_PATH: &str = "/io/github/furkan/Ubikit/Shelf";
@@ -27,46 +24,6 @@ impl WallClock for SystemClock {
             .map(|d| d.as_secs_f64())
             .unwrap_or(0.0)
     }
-}
-
-pub struct UnavailableSession;
-
-impl SessionEvents for UnavailableSession {
-    fn watch(&self, _wants: SessionWants, _sink: Rc<dyn Fn(SessionEvent)>) -> WatchHandle {
-        WatchHandle::none()
-    }
-}
-
-pub struct UnavailableKeybindings;
-
-impl ForeignKeybindings for UnavailableKeybindings {
-    fn get(&self) -> Result<Vec<String>, String> {
-        Err("GNOME keybindings are not available".into())
-    }
-
-    fn set(&self, _value: &[String]) -> Result<(), String> {
-        Err("GNOME keybindings are not available".into())
-    }
-}
-
-pub struct UnavailablePackageKit;
-
-#[async_trait(?Send)]
-impl PackageKit for UnavailablePackageKit {
-    async fn available(&self) -> bool {
-        false
-    }
-
-    async fn install_file(
-        &self,
-        _path: &Path,
-        _hints: &[String],
-        _events: Rc<dyn Fn(PkEvent)>,
-    ) -> Result<(), String> {
-        Err("PackageKit is not available".into())
-    }
-
-    fn cancel(&self) {}
 }
 
 pub struct GioLauncher;

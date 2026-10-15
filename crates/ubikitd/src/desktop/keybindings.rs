@@ -26,6 +26,7 @@ impl GioKeybindings {
     }
 
     /// For tests: a given backend; `None` when the GNOME schema is missing.
+    #[cfg(test)]
     pub fn with_backend(backend: Option<&gio::SettingsBackend>) -> Option<Self> {
         Self::open(backend).map(|s| GioKeybindings { settings: Some(s) })
     }

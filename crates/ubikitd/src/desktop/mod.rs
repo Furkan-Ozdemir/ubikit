@@ -113,7 +113,6 @@ pub enum PkEvent {
 
 #[async_trait(?Send)]
 pub trait PackageKit {
-    async fn available(&self) -> bool;
     async fn install_file(
         &self,
         path: &Path,
@@ -257,9 +256,7 @@ impl Desktop {
     }
 }
 
-/// The real ports, or the fake with `UBIKIT_DESKTOP_FAKE=1`. Session events,
-/// GNOME keybindings and PackageKit stay unavailable until Tasks 7 and 19
-/// add them; Task 22 connects the final set.
+/// The real ports, or the fake with `UBIKIT_DESKTOP_FAKE=1`.
 pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<FakeDesktop>>) {
     if std::env::var("UBIKIT_DESKTOP_FAKE").as_deref() == Ok("1") {
         tracing::warn!("using the fake desktop ports");
@@ -269,9 +266,9 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
     let desktop = Desktop {
         clock: Rc::new(real::SystemClock),
         timers: Rc::new(GlibTicker),
-        session: Rc::new(real::UnavailableSession),
-        keybindings: Rc::new(real::UnavailableKeybindings),
-        packagekit: Rc::new(real::UnavailablePackageKit),
+        session: Rc::new(screensaver::RealSession::new(conn.clone())),
+        keybindings: Rc::new(keybindings::GioKeybindings::new()),
+        packagekit: Rc::new(packagekit::PkClient::new()),
         notifier: Rc::new(crate::metrics::notify::FdoNotifier::default()),
         launcher: Rc::new(real::GioLauncher),
         shelf_app: Rc::new(real::ZbusShelfApp::new(conn.clone())),

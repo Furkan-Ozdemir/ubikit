@@ -25,6 +25,7 @@ use super::{
 };
 use crate::metrics::{TickHandle, Ticker};
 
+#[cfg(test)]
 pub const DESKTOP_OPS: &[&str] = &[
     "desk_wall",
     "desk_advance",
@@ -334,10 +335,6 @@ fn pk_event(step: &Value) -> Option<PkEvent> {
 
 #[async_trait(?Send)]
 impl PackageKit for FakeDesktop {
-    async fn available(&self) -> bool {
-        self.pk_available.get()
-    }
-
     async fn install_file(
         &self,
         path: &Path,
@@ -632,7 +629,6 @@ mod tests {
         assert_eq!(*ok.borrow(), vec![PkEvent::Finished { success: true }]);
         d.apply(&json!({"op": "desk_pk_available", "value": false}))
             .unwrap();
-        assert!(!block_on(PackageKit::available(&*d)));
         assert!(!EnvProbe::packagekit(&*d));
         assert!(block_on(d.install_file(Path::new("/a"), &[], Rc::new(|_| {}))).is_err());
     }

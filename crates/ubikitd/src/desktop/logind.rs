@@ -33,10 +33,6 @@ pub struct LogindEvents {
 }
 
 impl LogindEvents {
-    pub fn new(bus: SystemBus) -> Self {
-        LogindEvents { bus }
-    }
-
     pub fn watch(&self, sink: Rc<dyn Fn(SessionEvent)>) -> WatchHandle {
         let bus = self.bus.clone();
         let (task, handle) = futures_util::future::abortable(async move {

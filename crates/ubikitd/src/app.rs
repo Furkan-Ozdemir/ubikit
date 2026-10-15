@@ -96,9 +96,7 @@ async fn serve() -> anyhow::Result<()> {
     let fake = built.fake.clone();
     let system_fake = built.system_fake.clone();
     let monitor = built.monitor.clone();
-    // The Phase 5 features take `_desktop` from Task 22 on; until then only
-    // the fake is used (by the Testing object).
-    let (_desktop, desktop_fake) = crate::desktop::desktop_from_env(&conn);
+    let desktop_fake = built.desktop_fake.clone();
     if fake.is_some() || system_fake.is_some() || desktop_fake.is_some() {
         conn.object_server()
             .at(

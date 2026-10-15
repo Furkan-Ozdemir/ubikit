@@ -470,7 +470,8 @@ pub static CATALOG: &[Entry] = &[
         T_TOOLS,
         n_("Clipboard History"),
         n_("Keep a local history of what you copy."),
-    ),
+    )
+    .done(),
     f(
         "paste_plain",
         CF,
@@ -482,7 +483,8 @@ pub static CATALOG: &[Entry] = &[
         T_NONE,
         n_("Paste as Plain Text"),
         n_("Paste text without formatting."),
-    ),
+    )
+    .done(),
     f(
         "nautilus_cut_paste",
         CF,
@@ -494,7 +496,8 @@ pub static CATALOG: &[Entry] = &[
         T_NONE,
         n_("Files Shortcuts"),
         n_("Paste copied images as PNG files in Files."),
-    ),
+    )
+    .done(),
     f(
         "nautilus_rename",
         CF,
@@ -518,7 +521,8 @@ pub static CATALOG: &[Entry] = &[
         T_TOOLS,
         n_("Shelf"),
         n_("Drop files on the top bar to hold them."),
-    ),
+    )
+    .done(),
     f(
         "url_cleaner",
         CF,
@@ -530,7 +534,8 @@ pub static CATALOG: &[Entry] = &[
         T_TOOLS,
         n_("Clean URL"),
         n_("Copied links lose their tracking junk."),
-    ),
+    )
+    .done(),
     f(
         "package_installer",
         CF,
@@ -542,7 +547,8 @@ pub static CATALOG: &[Entry] = &[
         T_NONE,
         n_("Package Installer"),
         n_("Install downloaded .deb and AppImage files with one click."),
-    ),
+    )
+    .done(),
     // Sound
     f(
         "mixer",
@@ -1223,7 +1229,7 @@ mod tests {
     }
 
     #[test]
-    fn implemented_set_matches_phase_two() {
+    fn implemented_set_matches_phase_five() {
         let implemented: Vec<_> = CATALOG
             .iter()
             .filter(|e| e.implemented)
@@ -1232,6 +1238,12 @@ mod tests {
         assert_eq!(
             implemented,
             vec![
+                "clipboard_history",
+                "paste_plain",
+                "nautilus_cut_paste",
+                "shelf",
+                "url_cleaner",
+                "package_installer",
                 "mixer",
                 "sound_output_switcher",
                 "audio_priority",
@@ -1246,6 +1258,7 @@ mod tests {
                 "connected_devices",
             ]
         );
+        assert!(!find("nautilus_rename").unwrap().implemented);
         let ka = find("keep_awake").unwrap();
         assert_eq!(ka.phase, 0);
         assert_eq!(ka.panel_tab, Some(PanelTab::Controls));

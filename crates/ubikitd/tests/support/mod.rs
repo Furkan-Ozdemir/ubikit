@@ -146,6 +146,26 @@ pub fn start_opts(
         .env("UBIKIT_NO_WIZARD", "1")
         .env("UBIKIT_LOG", "debug")
         .env("XDG_STATE_HOME", state_dir);
+    // The Phase 5 features read HOME and the other XDG folders (data,
+    // Downloads, the spool in the runtime folder): keep them off the user's.
+    let mut name = state_dir.file_name().unwrap_or_default().to_os_string();
+    name.push("-xdg");
+    let xdg = state_dir.with_file_name(name);
+    for (key, sub) in [
+        ("HOME", "home"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_CACHE_HOME", "cache"),
+        ("XDG_RUNTIME_DIR", "runtime"),
+    ] {
+        std::fs::create_dir_all(xdg.join(sub)).unwrap();
+        command.env(key, xdg.join(sub));
+    }
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(xdg.join("runtime"), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+    }
     if fake_audio {
         command
             .env("UBIKIT_AUDIO_BACKEND", "fake")
@@ -170,6 +190,12 @@ pub fn start_opts(
     let child = command.spawn().expect("spawn ubikitd");
     // Dropping `daemon` kills the child, including on the panics below.
     let mut daemon = Daemon { child };
+    let conn = wait_ready(&mut daemon);
+    (daemon, conn)
+}
+
+/// Waits until the daemon owns its bus name; panics if it exits first.
+fn wait_ready(daemon: &mut Daemon) -> zbus::blocking::Connection {
     let conn = zbus::blocking::Connection::session().expect("session bus");
     let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -186,7 +212,7 @@ pub fn start_opts(
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    (daemon, conn)
+    conn
 }
 
 pub fn proxy(conn: &zbus::blocking::Connection) -> UbikitProxyBlocking<'static> {
@@ -273,4 +299,99 @@ pub fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Throwaway HOME and XDG folders for one desktop-fake daemon, with a
+/// Downloads folder named in user-dirs.dirs.
+pub struct FakeHome {
+    pub root: std::path::PathBuf,
+}
+
+impl FakeHome {
+    pub fn new(name: &str) -> FakeHome {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_state(&format!("desktop-{name}"));
+        for dir in [
+            "home/Downloads",
+            "data",
+            "state",
+            "config",
+            "cache",
+            "runtime",
+        ] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::set_permissions(root.join("runtime"), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+        std::fs::write(
+            root.join("config/user-dirs.dirs"),
+            format!(
+                "XDG_DOWNLOAD_DIR=\"{}\"\n",
+                root.join("home/Downloads").display()
+            ),
+        )
+        .unwrap();
+        FakeHome { root }
+    }
+
+    pub fn path(&self, sub: &str) -> std::path::PathBuf {
+        self.root.join(sub)
+    }
+
+    pub fn env(&self) -> Vec<(String, String)> {
+        [
+            ("HOME", "home"),
+            ("XDG_DATA_HOME", "data"),
+            ("XDG_STATE_HOME", "state"),
+            ("XDG_CONFIG_HOME", "config"),
+            ("XDG_CACHE_HOME", "cache"),
+            ("XDG_RUNTIME_DIR", "runtime"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), self.root.join(v).display().to_string()))
+        .collect()
+    }
+}
+
+impl Drop for FakeHome {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+/// ubikitd with `UBIKIT_DESKTOP_FAKE=1` (spec §15.8), memory GSettings and
+/// the given extra environment (usually `FakeHome::env`).
+pub fn spawn_daemon_with_desktop_fake(
+    env: &[(&str, &str)],
+) -> (Daemon, zbus::blocking::Connection) {
+    let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schemas");
+    assert!(
+        schemas.join("gschemas.compiled").exists(),
+        "run `make schemas` first"
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ubikitd"));
+    command
+        .env("GSETTINGS_SCHEMA_DIR", &schemas)
+        .env("GSETTINGS_BACKEND", "memory")
+        .env("UBIKIT_NO_WIZARD", "1")
+        .env("UBIKIT_LOG", "debug")
+        .env("UBIKIT_DESKTOP_FAKE", "1")
+        // Plain local files: no gvfsd is activated on the test bus.
+        .env("GIO_USE_VFS", "local")
+        .env_remove("UBIKIT_AUDIO_BACKEND")
+        .env_remove("UBIKIT_AUDIO_FAKE_FIXTURE")
+        .env_remove("UBIKIT_SYSTEM_SOURCE")
+        .env_remove("UBIKIT_SYSTEM_FAKE_FIXTURE");
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    let child = command.spawn().expect("spawn ubikitd");
+    let mut daemon = Daemon { child };
+    let conn = wait_ready(&mut daemon);
+    (daemon, conn)
+}
+
+/// `FakeHome::env` as the borrowed pairs `spawn_daemon_with_desktop_fake` takes.
+pub fn pairs(env: &[(String, String)]) -> Vec<(&str, &str)> {
+    env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
 }

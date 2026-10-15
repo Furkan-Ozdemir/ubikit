@@ -192,11 +192,13 @@ impl ClipboardHistory {
         }
     }
 
+    #[cfg(test)]
     pub fn with_snapshot_path(mut self, path: PathBuf) -> Self {
         self.snapshot_path = path;
         self
     }
 
+    #[cfg(test)]
     pub fn with_spawner(mut self, spawner: Rc<dyn Spawner>) -> Self {
         self.spawner = spawner;
         self

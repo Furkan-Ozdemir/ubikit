@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every daemon-side feature this build ships.
 
-// Phase 5 features are registered in all() by Task 22; until then nothing
-// calls them.
-#[allow(dead_code)]
 pub mod appimage_install;
 pub mod args;
 pub mod audio_priority;
-#[allow(dead_code)]
 pub mod clipboard_history;
 pub mod connected_devices;
-#[allow(dead_code)]
 pub mod downloads;
 pub mod gnome;
 pub mod keep_awake;
@@ -24,20 +19,15 @@ pub mod monitor_gpu;
 pub mod monitor_memory;
 pub mod monitor_network;
 pub mod monitor_power;
-#[allow(dead_code)]
 pub mod nautilus_cut_paste;
 pub mod output_switcher;
-#[allow(dead_code)]
 pub mod package_installer;
-#[allow(dead_code)]
 pub mod paste_plain;
-#[allow(dead_code)]
 pub mod shelf;
 pub mod state_file;
 #[cfg(test)]
 pub mod test_support;
 pub mod timer;
-#[allow(dead_code)]
 pub mod url_cleaner;
 
 use std::rc::Rc;
@@ -49,6 +39,9 @@ use crate::audio::fake::FakeBackend;
 use crate::audio::hub::AudioHub;
 use crate::audio::pulse::PulseBackend;
 use crate::audio::AudioBackend;
+use crate::desktop::fake::FakeDesktop;
+use crate::desktop::spool::Spool;
+use crate::desktop::{desktop_from_env, ChannelPost, Post};
 use crate::metrics::fake::FakeSystem;
 use crate::metrics::helper::HelperClient;
 use crate::metrics::http::GioTransport;
@@ -68,6 +61,8 @@ pub struct Built {
     /// Set when `UBIKIT_SYSTEM_SOURCE=fake` (D39): Testing drives it, no timers.
     pub system_fake: Option<Rc<FakeSystem>>,
     pub monitor: Rc<MetricsHub>,
+    /// Set when `UBIKIT_DESKTOP_FAKE=1` (§15.8): Testing drives it.
+    pub desktop_fake: Option<Rc<FakeDesktop>>,
 }
 
 /// Real system sources, or the JSON-driven fake for D-Bus tests (§6.3).
@@ -145,10 +140,40 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         Box::new(monitor_power::MonitorPower::new(monitor.clone())),
         Box::new(connected_devices::ConnectedDevices::new(monitor.clone())),
     ]);
+    let (desktop, desktop_fake) = desktop_from_env(conn);
+    let post = |id: &'static str| -> Rc<dyn Post> { Rc::new(ChannelPost::new(tx.clone(), id)) };
+    let data = glib::user_data_dir().join("ubikit");
+    // Leftovers of a crashed session (§5.6: swept when the service starts).
+    Spool::from_env().sweep();
+    features.extend([
+        Box::new(clipboard_history::ClipboardHistory::new(
+            desktop.clone(),
+            post(clipboard_history::ID),
+            data.join("clipboard"),
+            Spool::from_env(),
+        )) as Box<dyn Feature>,
+        Box::new(paste_plain::PastePlain::new()),
+        Box::new(nautilus_cut_paste::NautilusCutPaste::new(
+            desktop.env.clone(),
+            glib::home_dir(),
+        )),
+        Box::new(shelf::Shelf::new(
+            desktop.clone(),
+            post(shelf::ID),
+            data.join("shelf"),
+            Spool::from_env(),
+        )),
+        Box::new(url_cleaner::UrlCleaner::new()),
+        Box::new(package_installer::PackageInstaller::new(
+            desktop.clone(),
+            post(package_installer::ID),
+        )),
+    ]);
     Built {
         features,
         fake,
         system_fake,
         monitor,
+        desktop_fake,
     }
 }
