@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# G2 prototype (spec §4.2). Not a workspace member, not installed, not in `make check`.
+[package]
+name = "ubikit-proto-shelf-dnd"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+# An empty workspace table keeps this crate out of the Ubikit workspace.
+[workspace]
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
