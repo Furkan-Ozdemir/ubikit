@@ -25,18 +25,6 @@ use super::{
 };
 use crate::metrics::{TickHandle, Ticker};
 
-#[cfg(test)]
-pub const DESKTOP_OPS: &[&str] = &[
-    "desk_wall",
-    "desk_advance",
-    "desk_session",
-    "desk_keybindings",
-    "desk_pk",
-    "desk_pk_available",
-    "desk_notify_action",
-    "desk_env",
-];
-
 /// A fixed, recent start so `copied_at` values look real.
 pub const START_WALL: f64 = 1_760_000_000.0;
 
@@ -691,6 +679,5 @@ mod tests {
         let d = FakeDesktop::new();
         assert!(d.apply(&json!({"op": "desk_nope"})).is_err());
         assert!(d.apply(&json!({"op": "desk_wall"})).is_err());
-        assert!(DESKTOP_OPS.contains(&"desk_advance"));
     }
 }

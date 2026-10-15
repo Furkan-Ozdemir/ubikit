@@ -37,6 +37,15 @@ fn start_fake(home: &FakeHome) -> (Daemon, zbus::blocking::Connection) {
     spawn_daemon_with_desktop_fake(&pairs(&env))
 }
 
+fn error_parts(e: zbus::Error) -> (String, String) {
+    match e {
+        zbus::Error::MethodError(name, message, _) => {
+            (name.to_string(), message.unwrap_or_default())
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+}
+
 fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
@@ -274,10 +283,10 @@ fn history_records_text_images_and_files() {
         "record",
         json!({"kind": "image", "spool": uuid, "mime": "image/png"}),
     );
-    assert!(
-        !spool.join(uuid).exists(),
-        "spool files are deleted once read"
-    );
+    // The spool file is taken on a worker thread after `record` returns.
+    wait_until("spool files are deleted once read", || {
+        !spool.join(uuid).exists()
+    });
 
     let file = home.path("home/report.pdf");
     std::fs::write(&file, b"%PDF").unwrap();
@@ -402,8 +411,43 @@ fn super_v_takeover_and_give_back() {
     // Stopping the service keeps the takeover (shutdown ≠ stop).
     install(&p, "clipboard_history");
     wait_until("snapshot again", || snapshot.exists());
+    let taken = std::fs::read(&snapshot).unwrap();
+    let modified = std::fs::metadata(&snapshot).unwrap().modified().unwrap();
+    drop((p, t));
     assert!(daemon.terminate().success());
+    drop(conn);
     assert!(snapshot.exists());
+
+    // A restart with the same XDG_STATE_HOME finds GNOME's value already
+    // taken over: no new snapshot, no keybinding write, no second notice.
+    let (_daemon, conn) = start_fake(&home);
+    let p = proxy(&conn);
+    let t = testing(&conn);
+    apply(
+        &t,
+        json!([{"op": "desk_keybindings", "value": ["<Super>m"]}]),
+    );
+    install(&p, "clipboard_history");
+    wait_until("shortcut ready after the restart", || {
+        state(&p, "clipboard_history")["shortcut_ready"] == true
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let seen = parse(t.calls().unwrap());
+    assert!(
+        !seen
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["call"] == "keybindings_set" || c["call"] == "notify"),
+        "{seen}"
+    );
+    assert_eq!(std::fs::read(&snapshot).unwrap(), taken);
+    assert_eq!(
+        std::fs::metadata(&snapshot).unwrap().modified().unwrap(),
+        modified
+    );
+    let original: Value = serde_json::from_slice(&taken).unwrap();
+    assert_eq!(original["original"], json!(["<Super>v", "<Super>m"]));
 }
 
 #[test]
@@ -422,6 +466,12 @@ fn restore_keybindings_writes_the_original_and_forgets_the_snapshot() {
         ("XDG_CONFIG_HOME", home.path("config").display().to_string()),
         ("XDG_STATE_HOME", home.path("state").display().to_string()),
         ("HOME", home.path("home").display().to_string()),
+        ("XDG_DATA_HOME", home.path("data").display().to_string()),
+        ("XDG_CACHE_HOME", home.path("cache").display().to_string()),
+        (
+            "XDG_RUNTIME_DIR",
+            home.path("runtime").display().to_string(),
+        ),
         ("GIO_USE_VFS", "local".to_string()),
     ];
     let gsettings = |args: &[&str]| {
@@ -708,10 +758,14 @@ fn internal_actions_are_not_reachable_from_outside() {
         ("package_installer", "_download"),
     ] {
         install(&p, id);
-        let err = p.invoke(id, action, "{}").unwrap_err();
+        // Refused as unknown before the arguments are looked at: the same
+        // error as for an action that does not exist.
+        let (name, message) = error_parts(p.invoke(id, action, "{}").unwrap_err());
+        let (_, unknown) = error_parts(p.invoke(id, "zz_no_such_action", "{}").unwrap_err());
+        assert_eq!(name, format!("{ERR}.InvalidArgs"), "{id}/{action}");
         assert_eq!(
-            error_name(err),
-            format!("{ERR}.InvalidArgs"),
+            message,
+            unknown.replace("zz_no_such_action", action),
             "{id}/{action}"
         );
     }
@@ -733,10 +787,24 @@ fn exports_hold_no_history_and_bad_values_are_refused() {
     );
     let exported = p.export_settings().unwrap();
     assert!(!exported.contains("ubikit-marker-31337"));
-    let mut bad = parse(exported.clone());
-    bad["keys"]["io.github.furkan.Ubikit.paste-plain/app-rules"] = json!("not json");
-    assert!(p.import_settings(&bad.to_string()).is_err());
-    let mut bad = parse(exported);
-    bad["keys"]["io.github.furkan.Ubikit.shelf/drop-zone-placement"] = json!("nowhere");
-    assert!(p.import_settings(&bad.to_string()).is_err());
+    for (key, value) in [
+        (
+            "io.github.furkan.Ubikit.paste-plain/app-rules",
+            json!("not json"),
+        ),
+        (
+            "io.github.furkan.Ubikit.shelf/drop-zone-placement",
+            json!("nowhere"),
+        ),
+    ] {
+        let mut bad = parse(exported.clone());
+        bad["keys"][key] = value;
+        let err = p.import_settings(&bad.to_string()).unwrap_err();
+        assert_eq!(error_name(err), format!("{ERR}.InvalidImport"), "{key}");
+        assert_eq!(
+            p.export_settings().unwrap(),
+            exported,
+            "{key} left the keys alone"
+        );
+    }
 }

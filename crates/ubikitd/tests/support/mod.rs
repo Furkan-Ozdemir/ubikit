@@ -145,6 +145,7 @@ pub fn start_opts(
         .env("GSETTINGS_BACKEND", "memory")
         .env("UBIKIT_NO_WIZARD", "1")
         .env("UBIKIT_LOG", "debug")
+        .env("GIO_USE_VFS", "local")
         .env("XDG_STATE_HOME", state_dir);
     // The Phase 5 features read HOME and the other XDG folders (data,
     // Downloads, the spool in the runtime folder): keep them off the user's.
@@ -364,6 +365,20 @@ impl Drop for FakeHome {
 pub fn spawn_daemon_with_desktop_fake(
     env: &[(&str, &str)],
 ) -> (Daemon, zbus::blocking::Connection) {
+    // The Phase 5 features write under HOME and XDG: never the user's.
+    for key in [
+        "HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_RUNTIME_DIR",
+    ] {
+        assert!(
+            env.iter().any(|(k, _)| *k == key),
+            "{key} must point at a temporary folder (FakeHome::env)"
+        );
+    }
     let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schemas");
     assert!(
         schemas.join("gschemas.compiled").exists(),
@@ -388,6 +403,17 @@ pub fn spawn_daemon_with_desktop_fake(
     let child = command.spawn().expect("spawn ubikitd");
     let mut daemon = Daemon { child };
     let conn = wait_ready(&mut daemon);
+    // The bus name comes before the Testing object is exported.
+    wait_until("the Testing object", || {
+        conn.call_method(
+            Some("io.github.furkan.Ubikit1"),
+            "/io/github/furkan/Ubikit/Testing",
+            Some("org.freedesktop.DBus.Peer"),
+            "Ping",
+            &(),
+        )
+        .is_ok()
+    });
     (daemon, conn)
 }
 
