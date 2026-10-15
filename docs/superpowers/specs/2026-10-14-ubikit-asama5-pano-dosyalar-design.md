@@ -1648,13 +1648,11 @@ entegrasyonu kilit/yeniden başlatma davranışını karmaşıklaştırır, D7).
 
 **Pano içeriği:**
 
-1. Parola yöneticisi işareti (`x-kde-passwordManagerHint`) varsa içerik **kaydedilmez** (ayardan bağımsız); işareti
+1. Parola yöneticisi işareti (`x-kde-passwordManagerHint`) varsa içerik **hiç okunmaz** (ayardan bağımsız); işareti
    koymayan yöneticiler için hassas metin sezgisi (varsayılan açık) ve atlanacak uygulamalar listesi vardır.
-   Kabulde bulunan F1 üzerine (kaynak uygulama kapanınca Mutter panoyu işaretsiz düz metinle devralıyor): gizli
-   teklifin metni bir kez, sınırlı olarak belleğe okunur ve yalnızca HMAC-SHA-256 özeti tutulur (etkinleştirmede
-   rastgele anahtar, son 8 özet, yalnız bellekte, günlüğe yazılmaz, devre dışı bırakınca silinir); aynı metni taşıyan
-   sonraki her teklif gizli sayılıp atlanır. Ayrıca gizli bir dış sahibin hemen ardından gelen, Ubikit'e ait olmayan
-   `Meta.SelectionSourceMemory` okunmadan atlanır (gizlilik yönünde yanılır).
+   Kabulde bulunan F1 (kaynak uygulama kapanınca Mutter panoyu işaretsiz düz metinle devralıyor) için: gizli bir dış
+   sahibin hemen ardından gelen, Ubikit'e ait olmayan ilk `Meta.SelectionSourceMemory` de okunmadan atlanır. Bu kural
+   gizlilik yönünde yanılır: o anda Shell içinden (St.Clipboard) yapılan bir kopya da kaydedilmez.
 2. Kayıt kapalıyken, uygulama dışlanmışken veya içerik gizliyken Shell içeriği okumaz; daemon'a yalnızca `skip` +
    neden gider.
 3. PRIMARY seçimi asla okunmaz/kaydedilmez; otomatik temizleme CLIPBOARD ile birlikte PRIMARY'yi de temizler (D9).
