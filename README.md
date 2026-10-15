@@ -51,6 +51,9 @@ ship without them.
 - Super+V is taken over from GNOME's notification list shortcut (Super+M keeps working) and given back when
   Clipboard History is removed. Removing the system `.deb` cannot give it back for each user; the package
   prints the `gsettings reset org.gnome.shell.keybindings toggle-message-tray` command to run.
+  While the GNOME Shell extension is disabled (or after an upgrade, until you log out and back in), Super+V
+  does nothing: GNOME's binding is moved but Ubikit's is not active. Uninstalling, or running
+  `ubikitd --restore-keybindings`, gives it back.
 - The source app of a copy is the app that had focus; copies made by background tools (such as `wl-copy`) may
   be credited to it. There is no clipboard from other devices.
 - Linux has no separate URL type on the clipboard, so scheme-less `//host` links are not normalized.
