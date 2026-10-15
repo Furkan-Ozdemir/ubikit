@@ -12,7 +12,7 @@ use gtk::gdk;
 use serde_json::{json, Value};
 
 use crate::client::Client;
-use crate::dnd::{self, Dropped};
+use crate::dnd::{self, DropError, Dropped};
 use crate::i18n::fill;
 use crate::tiles::{self, Selection, TILE_SIZE};
 
@@ -589,7 +589,7 @@ impl ShelfUi {
         }
         let target = gtk::DropTargetAsync::new(Some(formats.build()), gdk::DragAction::COPY);
         let weak = self.me.clone();
-        target.connect_drag_enter(move |_, _, _, _| {
+        target.connect_drag_enter(move |_, drop, _, _| {
             if let Some(ui) = weak.upgrade() {
                 ui.pointer_inside.set(true);
                 ui.cancel(Timer::Hide);
@@ -599,7 +599,11 @@ impl ShelfUi {
                     ui.cancel(Timer::Shape);
                 }
             }
-            gdk::DragAction::COPY
+            if drop.actions().contains(gdk::DragAction::COPY) {
+                gdk::DragAction::COPY
+            } else {
+                gdk::DragAction::empty()
+            }
         });
         let weak = self.me.clone();
         target.connect_drag_leave(move |_, _| {
@@ -928,42 +932,64 @@ impl ShelfUi {
             .map(|m| m.to_string())
             .collect();
         let refs: Vec<&str> = mimes.iter().map(String::as_str).collect();
-        let Some(format) = dnd::pick_format(&refs) else {
+        let offered = dnd::offered_formats(&refs);
+        if offered.is_empty() {
             drop.finish(gdk::DragAction::empty());
             return false;
-        };
+        }
+        // Accepted now: a `drag-ended` that overtakes the read and the `add`
+        // round trip must not hide a drop-zone shelf (§10.2).
+        self.received.set(true);
         let (weak, drop) = (self.me.clone(), drop.clone());
         glib::spawn_future_local(async move {
-            let read = read_drop(&drop, format).await;
+            let source = drop.clone();
+            let read = dnd::resolve_drop(&offered, move |format| {
+                let drop = source.clone();
+                async move { read_format(&drop, format).await }
+            })
+            .await;
             let Some(ui) = weak.upgrade() else {
                 return drop.finish(gdk::DragAction::empty());
             };
-            match read {
-                Ok(dropped) => {
-                    drop.finish(gdk::DragAction::COPY);
-                    ui.add(dropped, tile).await;
-                }
+            let added = match read {
+                Ok(dropped) => ui.add(dropped, tile).await,
                 Err(e) => {
-                    drop.finish(gdk::DragAction::empty());
-                    ui.fail(&e);
+                    ui.fail(&e.message());
+                    false
                 }
+            };
+            // Finished only after the daemon answered: a refusal is a failed drop (§10.3).
+            drop.finish(if added {
+                gdk::DragAction::COPY
+            } else {
+                gdk::DragAction::empty()
+            });
+            if !added {
+                ui.received.set(false);
+                ui.schedule_autohide();
             }
         });
         true
     }
 
-    async fn add(&self, dropped: Dropped, target: Option<String>) {
-        let items = match dnd::items_for(dropped, &dnd::write_spool) {
+    /// Spools and adds one drop; true when the daemon took it.
+    async fn add(&self, dropped: Dropped, target: Option<String>) -> bool {
+        let Some(client) = self.client.borrow().clone() else {
+            self.fail(&gettext("Cannot reach the Ubikit service"));
+            return false;
+        };
+        // Decoding, PNG encoding and spool writes stay off the main loop.
+        let prepared = gio::spawn_blocking(move || {
+            dnd::prepare_items(dropped, &dnd::write_spool, dnd::MAX_IMAGE_PIXELS)
+        })
+        .await
+        .unwrap_or(Err(DropError::Spool));
+        let items = match prepared {
             Ok(items) => items,
             Err(e) => {
-                return self.fail(&fill(
-                    &gettext("Could not add the item: {}"),
-                    &[&e.to_string()],
-                ))
+                self.fail(&e.message());
+                return false;
             }
-        };
-        let Some(client) = self.client.borrow().clone() else {
-            return self.fail(&gettext("Cannot reach the Ubikit service"));
         };
         let mut args = json!({"items": items});
         if let Some(target) = target {
@@ -971,71 +997,28 @@ impl ShelfUi {
         }
         match client.invoke("shelf", "add", args).await {
             Ok(_) => {
-                self.received.set(true);
                 self.cancel(Timer::Shape);
                 self.set_shape(Shape::Card);
                 self.reload();
                 self.schedule_autohide();
+                true
             }
             // The daemon's own text: "Shelf is full (200 items)", "Text is too long", …
-            Err(e) => self.fail(&e),
+            Err(e) => {
+                self.fail(&e);
+                false
+            }
         }
     }
 }
 
-/// Reads a whole drop format into memory, refusing more than the spool takes.
-async fn read_all(drop: &gdk::Drop, mime: &str) -> Result<Vec<u8>, String> {
+/// Reads one format of a drop, refusing it as soon as it passes its limit.
+async fn read_format(drop: &gdk::Drop, format: &'static str) -> Result<Vec<u8>, DropError> {
     let (stream, _) = drop
-        .read_future(&[mime], glib::Priority::DEFAULT)
+        .read_future(&[format], glib::Priority::DEFAULT)
         .await
-        .map_err(|e| e.to_string())?;
-    let out = gio::MemoryOutputStream::new_resizable();
-    out.splice_future(
-        &stream,
-        gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gio::OutputStreamSpliceFlags::CLOSE_TARGET,
-        glib::Priority::DEFAULT,
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-    let bytes = out.steal_as_bytes();
-    if bytes.len() > dnd::MAX_SPOOL_BYTES {
-        return Err(gettext("This item is too large for the shelf."));
-    }
-    Ok(bytes.to_vec())
-}
-
-async fn read_drop(drop: &gdk::Drop, format: &'static str) -> Result<Dropped, String> {
-    if dnd::FILE_MIMES.contains(&format) {
-        let text = String::from_utf8_lossy(&read_all(drop, format).await?).into_owned();
-        let (paths, link) = dnd::parse_uri_list(&text);
-        if !paths.is_empty() {
-            return Ok(Dropped::Files(paths));
-        }
-        return link
-            .map(Dropped::Link)
-            .ok_or_else(|| gettext("Only files on this computer can be added."));
-    }
-    if format == dnd::GIF_MIME {
-        return Ok(Dropped::Gif(read_all(drop, format).await?));
-    }
-    if dnd::IMAGE_MIMES.contains(&format) {
-        let value = drop
-            .read_value_future(gdk::Texture::static_type(), glib::Priority::DEFAULT)
-            .await
-            .map_err(|e| e.to_string())?;
-        let texture = value.get::<gdk::Texture>().map_err(|e| e.to_string())?;
-        return Ok(Dropped::Image(texture.save_to_png_bytes().to_vec()));
-    }
-    if format == dnd::LINK_MIME {
-        return dnd::decode_moz_url(&read_all(drop, format).await?)
-            .map(Dropped::Link)
-            .ok_or_else(|| gettext("Nothing to add."));
-    }
-    let text = String::from_utf8_lossy(&read_all(drop, format).await?).into_owned();
-    Ok(match dnd::link_from_text(&text) {
-        Some(url) => Dropped::Link(url),
-        None => Dropped::Text(text),
-    })
+        .map_err(|e| DropError::Read(e.message().to_string()))?;
+    dnd::read_stream_capped(&stream, dnd::read_limit(format)).await
 }
 
 /// What a tile drag offers: files, a texture for one image, text, URI list.
