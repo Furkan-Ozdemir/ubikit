@@ -524,6 +524,7 @@ olması gerekir (R§2.7).
 - **Görsel:** spool'dan okunan ham ≤ 64 MiB; `image/png` değilse gdk-pixbuf ile PNG'ye çevrilir; PNG > 16 MiB → atılır
   (`too_large`). Boyut (`width × height`) ve SHA-256 hesaplanır; ≤ 320×320 küçük resim üretilir. Çözülemeyen görsel →
   `skip`/`unsupported`.
+  Bildirilen boyutu `MAX_PIXELS = 32_000_000` pikseli (≈ 128 MB RGBA) aşan görsel tam çözülmeden atılır (`too_large`); yalnızca §6.1'deki altı görsel MIME'ı çözülür.
 - **Dosyalar:** yalnızca yollar saklanır (içerik kopyalanmaz); 1–100 yol; `file://` dışı URI'ler atılır; liste boşsa
   `skip`.
 - **Yinelenen içerik:** aynı metin / aynı SHA-256 / aynı yol listesi (sıra dahil) yeni öğe açmaz: mevcut öğenin
