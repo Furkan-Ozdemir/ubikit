@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Validated spool reads (spec §5.6, D6). Writers (the Shell, ubikit-shelf)
 //! put large data in `$XDG_RUNTIME_DIR/ubikit/spool/<uuid>` and pass only
-//! the uuid. The daemon opens without following links, checks the owner,
-//! link count and size, reads, and deletes the file in every case.
+//! the uuid. The daemon opens without following links or blocking, checks
+//! that it is a regular file, its owner, link count and size, reads, and
+//! deletes the file in every case.
 
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -84,9 +85,11 @@ impl Spool {
     }
 
     fn read_checked(path: &Path, max: u64) -> Result<Vec<u8>, SpoolError> {
+        // O_NONBLOCK: opening a FIFO must not wait for a writer (it is then
+        // refused as not regular); it changes nothing for regular files.
         let file = std::fs::File::options()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
             .open(path)
             .map_err(|e| match e.raw_os_error() {
                 Some(libc::ELOOP) => SpoolError::Linked,
@@ -217,6 +220,29 @@ mod tests {
         let s = spool("dirs");
         std::fs::create_dir(s.dir().join(A)).unwrap();
         assert_eq!(s.take(A, 64), Err(SpoolError::NotRegular));
+    }
+
+    #[test]
+    fn a_fifo_is_refused_without_blocking() {
+        let s = spool("fifo");
+        let path =
+            std::ffi::CString::new(s.dir().join(A).into_os_string().into_encoded_bytes()).unwrap();
+        // SAFETY: a valid, NUL-terminated path.
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let dir = s.dir().to_path_buf();
+        // Without O_NONBLOCK, open() waits for a writer forever.
+        std::thread::spawn(move || {
+            let _ = tx.send(Spool::new(dir).take(A, 64));
+        });
+        let result = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("take() must not block on a FIFO");
+        assert_eq!(result, Err(SpoolError::NotRegular));
+        assert!(
+            std::fs::symlink_metadata(s.dir().join(A)).is_err(),
+            "FIFO removed"
+        );
     }
 
     #[test]
