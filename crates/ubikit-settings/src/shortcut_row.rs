@@ -8,6 +8,9 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gettextrs::gettext;
 
+use crate::i18n::fill;
+use crate::shortcut_conflicts;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Accept,
@@ -270,6 +273,10 @@ fn record(
                     status.set_description(Some(&hint()));
                 } else if used_by_other(&accel, others) {
                     status.set_description(Some(&taken_hint()));
+                } else if let Some(conflict) =
+                    shortcut_conflicts::find_conflict(&accel, &shortcut_conflicts::read_bindings())
+                {
+                    confirm_conflict(&weak_dialog, &settings, key, accel.to_string(), &conflict);
                 } else {
                     store(&[accel.as_str()]);
                 }
@@ -283,6 +290,42 @@ fn record(
     });
     dialog.add_controller(controller);
     dialog.present(Some(parent));
+}
+
+/// "This shortcut is used by GNOME for “…”. Use it anyway?" (spec §7.8).
+/// "Use anyway" stores the accelerator and closes the recorder.
+fn confirm_conflict(
+    recorder: &glib::WeakRef<adw::Dialog>,
+    settings: &gio::Settings,
+    key: &'static str,
+    accel: String,
+    conflict: &shortcut_conflicts::Conflict,
+) {
+    let alert = adw::AlertDialog::new(
+        Some(&gettext("Shortcut in use")),
+        Some(&fill(
+            &gettext("This shortcut is used by GNOME for “{}”. Use it anyway?"),
+            &[&shortcut_conflicts::summary_of(conflict)],
+        )),
+    );
+    alert.add_response("cancel", &gettext("Cancel"));
+    alert.add_response("use", &gettext("Use anyway"));
+    alert.set_response_appearance("use", adw::ResponseAppearance::Destructive);
+    alert.set_default_response(Some("cancel"));
+    alert.set_close_response("cancel");
+    let (settings, recorder_for_use) = (settings.clone(), recorder.clone());
+    alert.connect_response(None, move |_, response| {
+        if response != "use" {
+            return;
+        }
+        let value = [accel.as_str()];
+        if settings.set_strv(key, value.as_slice()).is_ok() {
+            if let Some(dialog) = recorder_for_use.upgrade() {
+                dialog.close();
+            }
+        }
+    });
+    alert.present(recorder.upgrade().as_ref());
 }
 
 #[cfg(test)]

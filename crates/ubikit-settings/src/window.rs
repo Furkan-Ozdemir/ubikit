@@ -13,8 +13,8 @@ use gettextrs::gettext;
 use crate::client::{self, Catalog, UbikitProxy};
 use crate::search::{self, Item, Move};
 use crate::{
-    audio_priority, general, hub, keep_awake, landing, mic_mute, mixer, monitor, output_switcher,
-    url_cleaner,
+    audio_priority, clipboard_history, general, hub, keep_awake, landing, mic_mute, mixer, monitor,
+    output_switcher, url_cleaner,
 };
 
 thread_local! {
@@ -384,7 +384,12 @@ impl Ui {
         match page {
             "general" => general::build(proxy, &self.window, &self.toast).upcast(),
             "keep_awake" => keep_awake::build(),
-            "sound_output_switcher" | "audio_priority" | "mic_mute" | "mixer" | "url_cleaner" => {
+            "sound_output_switcher"
+            | "audio_priority"
+            | "mic_mute"
+            | "mixer"
+            | "url_cleaner"
+            | "clipboard_history" => {
                 let mut pages = self.pages.borrow_mut();
                 pages
                     .entry(page.to_string())
@@ -393,6 +398,7 @@ impl Ui {
                         "audio_priority" => audio_priority::build(proxy),
                         "mic_mute" => mic_mute::build(proxy),
                         "url_cleaner" => url_cleaner::build(proxy),
+                        "clipboard_history" => clipboard_history::build(proxy),
                         _ => mixer::build(proxy),
                     })
                     .clone()

@@ -158,6 +158,7 @@ pub fn has_page(id: &str) -> bool {
             | "audio_priority"
             | "mic_mute"
             | "url_cleaner"
+            | "clipboard_history"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -266,6 +267,7 @@ mod tests {
             "audio_priority",
             "mic_mute",
             "url_cleaner",
+            "clipboard_history",
         ] {
             assert!(has_page(id), "{id}");
         }
