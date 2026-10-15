@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! AppImages into ~/Applications with a desktop entry (spec §12.5, D23).
 //! The AppImage is read with unsquashfs and never run, except for the
-//! `--appimage-extract` fallback after the user confirmed the install.
+//! `--appimage-extract` fallback: only when unsquashfs is not installed, and
+//! only after the user confirmed the install.
 
 use std::ffi::OsStr;
 use std::io::Read;
@@ -37,13 +38,51 @@ pub struct ToolOutput {
     pub stdout: String,
 }
 
-/// Runs a tool without a shell. `Err` when it cannot start or overran
-/// `timeout` (then it is killed); `Ok` with its exit status otherwise.
+/// Why a tool gave no output. Only `NotFound` means "not installed".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToolError {
+    /// The program does not exist (named one not on `PATH`, or no such path).
+    NotFound(String),
+    /// It overran its time and was killed.
+    TimedOut,
+    /// It could not start or its output could not be read.
+    Failed(String),
+}
+
+impl std::fmt::Display for ToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ToolError::NotFound(program) => {
+                f.write_str(&fill(&gettext("{} is not installed."), &[program]))
+            }
+            ToolError::TimedOut => f.write_str(&gettext("The tool did not finish in time.")),
+            ToolError::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+fn missing(program: &OsStr) -> bool {
+    let path = Path::new(program);
+    if path.components().count() > 1 {
+        !path.exists()
+    } else {
+        glib::find_program_in_path(path).is_none()
+    }
+}
+
+/// Runs a tool without a shell. `Err` when it is missing, cannot start or
+/// overran `timeout` (then it is killed); `Ok` with its exit status otherwise.
 pub async fn run_tool(
     argv: &[&OsStr],
     cwd: Option<&Path>,
     timeout: Duration,
-) -> Result<ToolOutput, String> {
+) -> Result<ToolOutput, ToolError> {
+    let program = argv
+        .first()
+        .ok_or_else(|| ToolError::Failed("no program".into()))?;
+    if missing(program) {
+        return Err(ToolError::NotFound(program.to_string_lossy().into_owned()));
+    }
     let launcher = gio::SubprocessLauncher::new(
         gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
     );
@@ -51,16 +90,18 @@ pub async fn run_tool(
     if let Some(cwd) = cwd {
         launcher.set_cwd(cwd);
     }
-    let process = launcher.spawn(argv).map_err(|e| e.to_string())?;
+    let process = launcher
+        .spawn(argv)
+        .map_err(|e| ToolError::Failed(e.to_string()))?;
     match glib::future_with_timeout(timeout, process.communicate_utf8_future(None)).await {
         Ok(Ok((stdout, _))) => Ok(ToolOutput {
             success: process.is_successful(),
             stdout: stdout.map(|s| s.to_string()).unwrap_or_default(),
         }),
-        Ok(Err(e)) => Err(e.to_string()),
+        Ok(Err(e)) => Err(ToolError::Failed(e.to_string())),
         Err(_) => {
             process.force_exit();
-            Err(gettext("The tool did not finish in time."))
+            Err(ToolError::TimedOut)
         }
     }
 }
@@ -128,18 +169,33 @@ fn os(s: &str) -> &OsStr {
     OsStr::new(s)
 }
 
-async fn list(image: &Path, offset: u64) -> Result<ToolOutput, String> {
+/// The unsquashfs to run (tests swap in stand-ins).
+struct Unsquash<'a> {
+    program: &'a OsStr,
+    timeout: Duration,
+}
+
+impl Unsquash<'static> {
+    fn system() -> Unsquash<'static> {
+        Unsquash {
+            program: OsStr::new("unsquashfs"),
+            timeout: TOOL_TIMEOUT,
+        }
+    }
+}
+
+async fn list(image: &Path, offset: u64, tool: &Unsquash<'_>) -> Result<ToolOutput, ToolError> {
     let offset = offset.to_string();
     run_tool(
         &[
-            os("unsquashfs"),
+            tool.program,
             os("-o"),
             os(&offset),
             os("-l"),
             image.as_os_str(),
         ],
         None,
-        TOOL_TIMEOUT,
+        tool.timeout,
     )
     .await
 }
@@ -150,11 +206,12 @@ async fn extract(
     offset: u64,
     dir: &Path,
     members: &[&str],
-) -> Result<PathBuf, String> {
+    tool: &Unsquash<'_>,
+) -> Result<PathBuf, ToolError> {
     let offset = offset.to_string();
     let out = dir.join("root");
     let mut argv = vec![
-        os("unsquashfs"),
+        tool.program,
         os("-o"),
         os(&offset),
         os("-d"),
@@ -163,12 +220,13 @@ async fn extract(
         image.as_os_str(),
     ];
     argv.extend(members.iter().map(|m| os(m)));
-    run_tool(&argv, None, TOOL_TIMEOUT).await?;
+    run_tool(&argv, None, tool.timeout).await?;
     Ok(out)
 }
 
 fn read_small(path: &Path) -> Option<String> {
-    let meta = std::fs::metadata(path).ok()?;
+    // Not `metadata`: a link inside the image must not reach outside it.
+    let meta = std::fs::symlink_metadata(path).ok()?;
     (meta.is_file() && meta.len() <= MAX_DESKTOP_BYTES)
         .then(|| std::fs::read_to_string(path).ok())
         .flatten()
@@ -193,11 +251,12 @@ pub async fn inspect_appimage_in(
     let mut electron = Value::Null;
     if kind == 2 && env.unsquashfs() {
         if let Ok(offset) = squashfs_offset(&head) {
-            if let Ok(listing) = list(path, offset).await.map(|o| o.stdout) {
+            let tool = Unsquash::system();
+            if let Ok(listing) = list(path, offset, &tool).await.map(|o| o.stdout) {
                 electron = json!(root_listing_is_electron(&listing));
                 if let Some(desktop) = root_desktop_file(&listing) {
                     let scratch = Scratch::new()?;
-                    if let Ok(root) = extract(path, offset, &scratch.0, &[&desktop]).await {
+                    if let Ok(root) = extract(path, offset, &scratch.0, &[&desktop], &tool).await {
                         if let Some(found) = read_small(&root.join(&desktop))
                             .as_deref()
                             .and_then(entry_name)
@@ -261,22 +320,28 @@ fn icon_ext(path: &Path) -> &'static str {
     }
 }
 
-/// The embedded desktop entry and icon: unsquashfs, or (only when it is
-/// missing) the AppImage's own `--appimage-extract` in a scratch folder.
+/// The embedded desktop entry and icon, read with unsquashfs. Only when
+/// unsquashfs is not installed and the user confirmed the install does the
+/// AppImage's own `--appimage-extract` run, in a scratch folder (D23). Any
+/// other unsquashfs failure (timeout, unreadable output, non-zero exit)
+/// gives the generic entry and never runs the AppImage.
 async fn integration(
     image: &Path,
     head: &[u8],
     scratch: &Path,
+    tool: &Unsquash<'_>,
+    user_confirmed: bool,
 ) -> (Option<String>, Option<PathBuf>) {
     let Ok(offset) = squashfs_offset(head) else {
         return (None, None);
     };
-    match list(image, offset).await {
+    match list(image, offset, tool).await {
         Ok(listing) if listing.success => {
             let Some(desktop) = root_desktop_file(&listing.stdout) else {
                 return (None, None);
             };
-            let Ok(root) = extract(image, offset, scratch, &[&desktop, ".DirIcon"]).await else {
+            let Ok(root) = extract(image, offset, scratch, &[&desktop, ".DirIcon"], tool).await
+            else {
                 return (None, None);
             };
             let text = read_small(&root.join(&desktop));
@@ -284,35 +349,41 @@ async fn integration(
             if let Some(icon) = icon.as_deref() {
                 let png = format!("{icon}.png");
                 let svg = format!("{icon}.svg");
-                let _ = extract(image, offset, scratch, &[&png, &svg]).await;
+                let _ = extract(image, offset, scratch, &[&png, &svg], tool).await;
             }
             let found = pick_icon(&root, icon.as_deref());
             (text, found)
         }
         Ok(_) => (None, None),
-        Err(_) => {
-            // unsquashfs is not installed (spec §12.5 fallback).
-            for pattern in ["*.desktop", ".DirIcon"] {
-                let _ = run_tool(
-                    &[image.as_os_str(), os("--appimage-extract"), os(pattern)],
-                    Some(scratch),
-                    EXTRACT_TIMEOUT,
-                )
-                .await;
-            }
-            let root = scratch.join("squashfs-root");
-            let desktop = std::fs::read_dir(&root).ok().and_then(|entries| {
-                entries
-                    .flatten()
-                    .map(|e| e.path())
-                    .find(|p| p.extension().is_some_and(|x| x == "desktop"))
-            });
-            let text = desktop.as_deref().and_then(read_small);
-            let icon = text.as_deref().and_then(desktop_icon_name);
-            let found = pick_icon(&root, icon.as_deref());
-            (text, found)
+        Err(ToolError::NotFound(_)) if user_confirmed => extract_by_running(image, scratch).await,
+        Err(e) => {
+            tracing::warn!("cannot read the AppImage with unsquashfs: {e}");
+            (None, None)
         }
     }
+}
+
+/// The §12.5 fallback: the AppImage extracts its own entry and icon.
+async fn extract_by_running(image: &Path, scratch: &Path) -> (Option<String>, Option<PathBuf>) {
+    for pattern in ["*.desktop", ".DirIcon"] {
+        let _ = run_tool(
+            &[image.as_os_str(), os("--appimage-extract"), os(pattern)],
+            Some(scratch),
+            EXTRACT_TIMEOUT,
+        )
+        .await;
+    }
+    let root = scratch.join("squashfs-root");
+    let desktop = std::fs::read_dir(&root).ok().and_then(|entries| {
+        entries
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|x| x == "desktop"))
+    });
+    let text = desktop.as_deref().and_then(read_small);
+    let icon = text.as_deref().and_then(desktop_icon_name);
+    let found = pick_icon(&root, icon.as_deref());
+    (text, found)
 }
 
 async fn move_file(from: &Path, to: &Path) -> Result<(), String> {
@@ -339,10 +410,25 @@ fn ensure_dirs(path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-pub async fn install_appimage(path: &Path, home: &Path) -> Result<AppImageResult, String> {
+/// Moves the AppImage into `~/Applications` and writes its desktop entry.
+/// `user_confirmed`: the user pressed "Install" in the confirmation window,
+/// which alone allows the `--appimage-extract` fallback.
+pub async fn install_appimage(
+    path: &Path,
+    home: &Path,
+    user_confirmed: bool,
+) -> Result<AppImageResult, String> {
+    // The desktop entry and the result carry the name as text; a lossy
+    // conversion would point them at a file that does not exist.
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_string)
+        .ok_or_else(|| {
+            gettext("The file name is not valid UTF-8. Rename the file and try again.")
+        })?;
     let head = read_head(path)?;
     let kind = appimage_type(&head).ok_or_else(|| gettext("This file is not an AppImage."))?;
-    let name = file_name(path);
     let apps = home.join("Applications");
     ensure_dirs(&apps)?;
     let target = apps.join(&name);
@@ -355,7 +441,14 @@ pub async fn install_appimage(path: &Path, home: &Path) -> Result<AppImageResult
 
     let scratch = Scratch::new()?;
     let (desktop, icon_src) = if kind == 2 {
-        integration(&target, &head, &scratch.0).await
+        integration(
+            &target,
+            &head,
+            &scratch.0,
+            &Unsquash::system(),
+            user_confirmed,
+        )
+        .await
     } else {
         (None, None)
     };
@@ -527,7 +620,9 @@ mod tests {
         };
         let home = root.join("home");
         let main = glib::MainContext::new();
-        let r = main.block_on(install_appimage(&image, &home)).unwrap();
+        let r = main
+            .block_on(install_appimage(&image, &home, false))
+            .unwrap();
         let target = home.join("Applications/Test.AppImage");
         assert_eq!(r.target, target);
         assert!(!image.exists());
@@ -566,7 +661,9 @@ mod tests {
         );
         // The same name again is refused, and nothing is overwritten.
         let again = fixture(&root.join("dl2"), false).unwrap();
-        let err = main.block_on(install_appimage(&again, &home)).unwrap_err();
+        let err = main
+            .block_on(install_appimage(&again, &home, false))
+            .unwrap_err();
         assert_eq!(err, "Test.AppImage is already in ~/Applications.");
         assert!(again.exists());
         std::fs::remove_dir_all(&root).unwrap();
@@ -606,5 +703,110 @@ mod tests {
                 Duration::from_secs(1)
             ))
             .is_err());
+    }
+
+    #[test]
+    fn tool_errors_are_told_apart() {
+        let root = temp("tool-errors");
+        let main = glib::MainContext::new();
+        let run = |argv: &[&OsStr], timeout| main.block_on(run_tool(argv, None, timeout));
+        assert!(matches!(
+            run(&[OsStr::new("/nonexistent/tool")], Duration::from_secs(1)),
+            Err(ToolError::NotFound(_))
+        ));
+        assert!(matches!(
+            run(&[OsStr::new("ubikit-no-such-tool")], Duration::from_secs(1)),
+            Err(ToolError::NotFound(_))
+        ));
+        assert_eq!(
+            run(
+                &[OsStr::new("sleep"), OsStr::new("5")],
+                Duration::from_millis(200)
+            )
+            .err(),
+            Some(ToolError::TimedOut)
+        );
+        // There but not runnable: an error, not "missing".
+        let plain = root.join("not-executable");
+        std::fs::write(&plain, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(
+            run(&[plain.as_os_str()], Duration::from_secs(1)),
+            Err(ToolError::Failed(_))
+        ));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// An executable script, never an AppImage.
+    fn script(path: &Path, body: &str) -> PathBuf {
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_path_buf()
+    }
+
+    #[test]
+    fn the_extract_fallback_runs_only_without_unsquashfs_and_after_confirmation() {
+        let root = temp("fallback");
+        let Some(image) = fixture(&root.join("dl"), false) else {
+            return;
+        };
+        let head = read_head(&image).unwrap();
+        // Stands in for the AppImage: it only records that it was run.
+        let marker = root.join("ran");
+        let runner = script(
+            &root.join("runner"),
+            &format!("echo \"$@\" >> '{}'", marker.display()),
+        );
+        let slow = script(&root.join("slow-unsquashfs"), "exec sleep 5");
+        let failing = script(&root.join("failing-unsquashfs"), "exit 1");
+        let broken = root.join("broken-unsquashfs");
+        std::fs::write(&broken, "#!/bin/sh\n").unwrap();
+        let missing = root.join("missing-unsquashfs");
+        let main = glib::MainContext::new();
+        let attempt = |program: &Path, confirmed: bool| {
+            let scratch = Scratch::new().unwrap();
+            let tool = Unsquash {
+                program: program.as_os_str(),
+                timeout: Duration::from_millis(300),
+            };
+            main.block_on(integration(&runner, &head, &scratch.0, &tool, confirmed))
+        };
+        for (program, confirmed) in [
+            (&missing, false),
+            (&slow, true),
+            (&failing, true),
+            (&broken, true),
+        ] {
+            assert_eq!(attempt(program, confirmed), (None, None), "{program:?}");
+            assert!(!marker.exists(), "ran the image for {program:?}");
+        }
+        assert_eq!(attempt(&missing, true), (None, None));
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            "--appimage-extract *.desktop\n--appimage-extract .DirIcon\n"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn names_that_are_not_utf8_are_refused() {
+        use std::os::unix::ffi::OsStrExt;
+        let root = temp("utf8");
+        let Some(image) = fixture(&root.join("dl"), false) else {
+            return;
+        };
+        let odd = root.join("dl").join(OsStr::from_bytes(b"T\xffst.AppImage"));
+        std::fs::rename(&image, &odd).unwrap();
+        let home = root.join("home");
+        let err = glib::MainContext::new()
+            .block_on(install_appimage(&odd, &home, false))
+            .unwrap_err();
+        assert_eq!(
+            err,
+            "The file name is not valid UTF-8. Rename the file and try again."
+        );
+        assert!(odd.exists());
+        assert!(!home.join("Applications").exists());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

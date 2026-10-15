@@ -167,7 +167,7 @@ fn identity(path: &Path) -> Option<(u64, u64)> {
 async fn tool(argv: &[&OsStr]) -> Result<appimage_install::ToolOutput, InvokeError> {
     run_tool(argv, None, TOOL_TIMEOUT)
         .await
-        .map_err(InvokeError::Failed)
+        .map_err(|e| InvokeError::Failed(e.to_string()))
 }
 
 async fn compare_versions(installed: &str, candidate: &str) -> std::cmp::Ordering {
@@ -483,7 +483,8 @@ impl PackageInstaller {
             }
             PackageKind::AppImage => {
                 glib::spawn_future_local(async move {
-                    match appimage_install::install_appimage(&path, &home).await {
+                    // `install` comes from the window's "Install" button.
+                    match appimage_install::install_appimage(&path, &home, true).await {
                         Ok(r) => post.post(
                             "_appimage",
                             json!({"job": id, "ok": true, "target": r.target,
