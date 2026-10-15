@@ -15,6 +15,7 @@ use ubikit_core::settings::{DISK_EJECT_EXCLUDED, KEY_ENABLED};
 
 use super::{access, feature_row, write_list, Ctx};
 use crate::client::MONITOR_IDS;
+use crate::plain;
 use crate::schemas;
 
 /// Runs `f` with the changed key on every change of `settings` until
@@ -43,11 +44,11 @@ pub fn group(ctx: &Rc<Ctx>) -> Option<adw::PreferencesGroup> {
 
 fn feature(ctx: &Rc<Ctx>, id: &'static str) -> adw::ExpanderRow {
     let title = catalog::find(id).map_or_else(|| id.to_string(), |e| gettext(e.name));
-    let row = adw::ExpanderRow::builder()
-        .name(feature_row(id))
-        .use_markup(false)
-        .title(title)
-        .build();
+    let row = plain::expander(
+        adw::ExpanderRow::builder().name(feature_row(id)).build(),
+        &title,
+        "",
+    );
     let settings = schemas::open(&schema_id(id));
     let enabled = adw::SwitchRow::builder().title(gettext("Enabled")).build();
     match &settings {
@@ -245,10 +246,7 @@ fn excluded_drives(ctx: &Rc<Ctx>, settings: &gio::Settings) -> adw::ExpanderRow 
             expander.remove(&old);
         }
         for name in excluded_list(&settings) {
-            let row = adw::ActionRow::builder()
-                .use_markup(false)
-                .title(&name)
-                .build();
+            let row = plain::row(adw::ActionRow::new(), &name, "");
             let remove = gtk::Button::builder()
                 .icon_name("user-trash-symbolic")
                 .tooltip_text(gettext("Remove"))

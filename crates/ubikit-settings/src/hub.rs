@@ -10,6 +10,7 @@ use gettextrs::gettext;
 
 use crate::client::{self, Catalog, FeatureInfo, UbikitProxy};
 use crate::labels;
+use crate::plain;
 use crate::preset_offer::OfferRow;
 
 type Installed = Rc<RefCell<HashMap<String, bool>>>;
@@ -41,12 +42,13 @@ impl Hub {
                 .title(glib::markup_escape_text(&group.name).as_str())
                 .build();
             for feature in catalog.features.iter().filter(|f| f.group == group.id) {
-                let row = adw::ActionRow::builder()
-                    .name(format!("feature:{}", feature.id))
-                    .use_markup(false)
-                    .title(feature.name.as_str())
-                    .subtitle(feature.description.as_str())
-                    .build();
+                let row = plain::row(
+                    adw::ActionRow::builder()
+                        .name(format!("feature:{}", feature.id))
+                        .build(),
+                    &feature.name,
+                    &feature.description,
+                );
                 match availability(feature) {
                     Availability::Unsupported => {
                         row.set_sensitive(false);
@@ -176,11 +178,7 @@ fn presets_group(
         ))
         .build();
     for preset in &catalog.presets {
-        let row = adw::ActionRow::builder()
-            .use_markup(false)
-            .title(preset.name.as_str())
-            .subtitle(preset.description.as_str())
-            .build();
+        let row = plain::row(adw::ActionRow::new(), &preset.name, &preset.description);
         let apply = gtk::Button::builder()
             .label(gettext("Apply"))
             .valign(gtk::Align::Center)

@@ -21,6 +21,7 @@ mod nautilus_cut_paste;
 mod output_switcher;
 mod package_installer;
 mod paste_plain;
+mod plain;
 mod preset_offer;
 mod request;
 mod schemas;

@@ -12,6 +12,7 @@ use ubikit_core::catalog::ROOT_SCHEMA;
 use ubikit_core::settings::KEY_HAS_ONBOARDED;
 
 use crate::client::{self, Catalog, UbikitProxy};
+use crate::plain;
 use crate::{labels, schemas, window, APP_ID};
 
 thread_local! {
@@ -218,12 +219,11 @@ impl Wizard {
                     *wizard.choice.borrow_mut() = id.clone();
                 }
             });
-            let row = adw::ActionRow::builder()
-                .use_markup(false)
-                .title(title)
-                .subtitle(subtitle)
-                .activatable_widget(&check)
-                .build();
+            let row = plain::row(
+                adw::ActionRow::builder().activatable_widget(&check).build(),
+                &title,
+                &subtitle,
+            );
             row.add_prefix(&check);
             group.add(&row);
         }

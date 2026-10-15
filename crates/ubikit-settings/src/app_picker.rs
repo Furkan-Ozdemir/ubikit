@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::plain;
 use adw::prelude::*;
 use gettextrs::gettext;
 use ubikit_core::clipboard::paste_rules::app_key;
@@ -127,12 +128,11 @@ pub fn app_display(key: &str) -> (String, Option<gio::Icon>) {
 }
 
 fn app_row(name: &str, key: &str, icon: Option<&gio::Icon>) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(name)
-        .subtitle(key)
-        .activatable(true)
-        .build();
+    let row = plain::row(
+        adw::ActionRow::builder().activatable(true).build(),
+        name,
+        key,
+    );
     let image = match icon {
         Some(icon) => gtk::Image::from_gicon(icon),
         None => gtk::Image::from_icon_name("application-x-executable-symbolic"),

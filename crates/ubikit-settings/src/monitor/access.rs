@@ -14,6 +14,7 @@ use super::helper_install::{self, PkexecOutcome};
 use super::Ctx;
 use crate::i18n::fill;
 use crate::live;
+use crate::plain;
 
 #[derive(Debug, PartialEq)]
 pub enum Suffix {
@@ -133,12 +134,11 @@ fn build_row(ctx: &Rc<Ctx>, key: &str, entry: &Value, model: RowModel) -> adw::A
     } else {
         model.subtitle
     };
-    let row = adw::ActionRow::builder()
-        .name(row_name(key))
-        .use_markup(false)
-        .title(model.title)
-        .subtitle(subtitle)
-        .build();
+    let row = plain::row(
+        adw::ActionRow::builder().name(row_name(key)).build(),
+        &model.title,
+        &subtitle,
+    );
     let cap = capability(key);
     match (model.suffix, cap) {
         (Suffix::Grant, Some((feature, cap))) => {

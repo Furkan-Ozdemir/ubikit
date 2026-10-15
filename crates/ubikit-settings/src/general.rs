@@ -5,6 +5,7 @@ use adw::prelude::*;
 use gettextrs::gettext;
 
 use crate::client::{self, ImportReport, UbikitProxy};
+use crate::plain;
 
 pub fn build(
     proxy: UbikitProxy<'static>,
@@ -60,11 +61,7 @@ fn button_row(
     subtitle: &str,
     label: &str,
 ) -> (adw::ActionRow, gtk::Button) {
-    let row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(subtitle)
-        .build();
+    let row = plain::row(adw::ActionRow::new(), title, subtitle);
     let button = gtk::Button::builder()
         .label(label)
         .valign(gtk::Align::Center)

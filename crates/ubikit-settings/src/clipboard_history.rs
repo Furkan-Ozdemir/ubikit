@@ -21,6 +21,7 @@ use crate::app_picker::{app_display, pick_app};
 use crate::client::UbikitProxy;
 use crate::i18n::fill;
 use crate::live;
+use crate::plain;
 use crate::schemas;
 use crate::shortcut_row::{shortcut_row, Other};
 
@@ -106,11 +107,7 @@ fn ignored_apps_row(settings: &gio::Settings, owner: &gtk::Widget) -> adw::Expan
                 .collect();
             for key in &list {
                 let (name, icon) = app_display(key);
-                let row = adw::ActionRow::builder()
-                    .use_markup(false)
-                    .title(name.as_str())
-                    .subtitle(key.as_str())
-                    .build();
+                let row = plain::row(adw::ActionRow::new(), &name, key);
                 let image = match icon {
                     Some(icon) => gtk::Image::from_gicon(&icon),
                     None => gtk::Image::from_icon_name("application-x-executable-symbolic"),

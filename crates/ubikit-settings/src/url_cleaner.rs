@@ -19,6 +19,7 @@ use ubikit_core::url_clean::{rule_groups, site_key, validate_name, Rules};
 use crate::client::UbikitProxy;
 use crate::i18n::fill;
 use crate::live;
+use crate::plain;
 use crate::schemas;
 
 const ID: &str = "url_cleaner";
@@ -273,12 +274,13 @@ fn fill_rules(
         ..RuleWidgets::default()
     };
     for g in groups.iter() {
-        let expander = adw::ExpanderRow::builder()
-            .use_markup(false)
-            .title(g.title.as_str())
-            .subtitle(g.subtitle.as_str())
-            .expanded(expanded.contains(&g.site))
-            .build();
+        let expander = plain::expander(
+            adw::ExpanderRow::builder()
+                .expanded(expanded.contains(&g.site))
+                .build(),
+            &g.title,
+            &g.subtitle,
+        );
         let builtin: Vec<String> = g
             .names
             .iter()
@@ -305,11 +307,11 @@ fn fill_rules(
         for (name, is_builtin, enabled) in &g.names {
             let (s, site, name) = (settings.clone(), g.site.clone(), name.clone());
             if *is_builtin {
-                let row = adw::SwitchRow::builder()
-                    .use_markup(false)
-                    .title(name.as_str())
-                    .active(*enabled)
-                    .build();
+                let row = plain::row(
+                    adw::SwitchRow::builder().active(*enabled).build(),
+                    &name,
+                    "",
+                );
                 built
                     .switches
                     .push((site.clone(), name.clone(), row.clone()));
@@ -320,10 +322,7 @@ fn fill_rules(
                 });
                 expander.add_row(&row);
             } else {
-                let row = adw::ActionRow::builder()
-                    .use_markup(false)
-                    .title(name.as_str())
-                    .build();
+                let row = plain::row(adw::ActionRow::new(), &name, "");
                 let delete = flat_button("user-trash-symbolic", &gettext("Delete name"));
                 delete.connect_clicked(move |_| {
                     let (c, si) = removed(

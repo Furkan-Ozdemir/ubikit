@@ -9,6 +9,7 @@ use adw::prelude::*;
 use gettextrs::gettext;
 
 use crate::i18n::fill;
+use crate::plain;
 use crate::shortcut_conflicts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,11 +157,11 @@ pub fn shortcut_row(
     title: &str,
     others: &'static [Other],
 ) -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .activatable(true)
-        .build();
+    let row = plain::row(
+        adw::ActionRow::builder().activatable(true).build(),
+        title,
+        "",
+    );
     let label = gtk::ShortcutLabel::builder()
         .valign(gtk::Align::Center)
         .disabled_text(gettext("Disabled"))
@@ -257,7 +258,8 @@ fn record(
         };
         let store = |accel: &[&str]| match settings.set_strv(key, accel) {
             Ok(()) => close(),
-            Err(e) => status.set_description(Some(&e.to_string())),
+            // A status page description is always markup.
+            Err(e) => status.set_description(Some(&glib::markup_escape_text(&e.to_string()))),
         };
         match verdict(&name, primary) {
             Verdict::Accept => {
@@ -368,7 +370,7 @@ fn confirm_conflict(
             }
             Err(e) => {
                 if let Some(status) = status.upgrade() {
-                    status.set_description(Some(&e.to_string()));
+                    status.set_description(Some(&glib::markup_escape_text(&e.to_string())));
                 }
             }
         }

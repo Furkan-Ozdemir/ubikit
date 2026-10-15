@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::plain;
 use adw::prelude::*;
 use gettextrs::gettext;
 
@@ -120,10 +121,7 @@ impl DeviceList {
         } else {
             format!("{}. {}", index + 1, item.title)
         };
-        let row = adw::ActionRow::builder()
-            .use_markup(false)
-            .title(title)
-            .build();
+        let row = plain::row(adw::ActionRow::new(), &title, "");
         let hidden = item.toggle == Some(Toggle::Eye(false));
         if let Some(subtitle) = &item.subtitle {
             row.set_subtitle(subtitle);

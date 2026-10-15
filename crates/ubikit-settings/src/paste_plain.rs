@@ -17,6 +17,7 @@ use crate::app_picker::{app_display, pick_app};
 use crate::client::UbikitProxy;
 use crate::i18n::fill;
 use crate::live;
+use crate::plain;
 use crate::schemas;
 use crate::shortcut_row::{shortcut_row, Other};
 
@@ -128,16 +129,17 @@ fn rule_row(settings: &gio::Settings, rule: &Rule, rows: &[Rule]) -> adw::ComboR
         &[&accel_label(&native)],
     );
     let generic = gettext("Ubikit plain paste");
-    let row = adw::ComboRow::builder()
-        .use_markup(false)
-        .title(name.as_str())
-        .subtitle(rule.app.as_str())
-        .model(&gtk::StringList::new(&[own.as_str(), generic.as_str()]))
-        .selected(match rule.mode {
-            Mode::Native(_) => 0,
-            Mode::Generic => 1,
-        })
-        .build();
+    let row = plain::row(
+        adw::ComboRow::builder()
+            .model(&gtk::StringList::new(&[own.as_str(), generic.as_str()]))
+            .selected(match rule.mode {
+                Mode::Native(_) => 0,
+                Mode::Generic => 1,
+            })
+            .build(),
+        &name,
+        &rule.app,
+    );
     let image = match icon {
         Some(icon) => gtk::Image::from_gicon(&icon),
         None => gtk::Image::from_icon_name("application-x-executable-symbolic"),

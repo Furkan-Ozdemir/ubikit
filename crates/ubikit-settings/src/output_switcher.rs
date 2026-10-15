@@ -12,6 +12,7 @@ use ubikit_core::settings::{MIC_SHORTCUT, SWITCHER_SHORTCUT, SWITCHER_SHORTCUT_E
 
 use crate::client::UbikitProxy;
 use crate::live::{self, is_live};
+use crate::plain;
 use crate::schemas;
 use crate::shortcut_row::{shortcut_row, Other};
 
@@ -172,11 +173,11 @@ fn device_row(
         .active(device["selected"] == true)
         .valign(gtk::Align::Center)
         .build();
-    let row = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .activatable_widget(&check)
-        .build();
+    let row = plain::row(
+        adw::ActionRow::builder().activatable_widget(&check).build(),
+        &title,
+        "",
+    );
     row.add_prefix(&check);
     let id = device["id"].as_str().unwrap_or_default().to_string();
     let (proxy, toast, live_now) = (proxy.clone(), toast.clone(), live_now.clone());
