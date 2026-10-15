@@ -43,6 +43,17 @@ impl Selection {
         self.anchor = Some(id.to_string());
     }
 
+    /// Button press. Pressing a selected tile without Shift waits: the press
+    /// may start a drag of the whole selection, so the click is applied on
+    /// release (true) instead of now (false), as file managers do.
+    pub fn press(&mut self, order: &[String], id: &str, ctrl: bool, shift: bool) -> bool {
+        if !shift && self.contains(id) {
+            return true;
+        }
+        self.click(order, id, ctrl, shift);
+        false
+    }
+
     pub fn select_all(&mut self, order: &[String]) {
         self.ids = order.to_vec();
     }
@@ -414,6 +425,30 @@ mod tests {
         s.click(&order, "c", true, false);
         assert_eq!(drag_ids(&s, "c"), ["a", "c"]);
         assert_eq!(drag_ids(&s, "b"), ["b"]);
+    }
+
+    #[test]
+    fn pressing_a_selected_tile_waits_for_release() {
+        let order = ids(&["a", "b", "c"]);
+        let mut s = Selection::default();
+        s.click(&order, "a", false, false);
+        s.click(&order, "c", true, false);
+        // A press on a selected tile leaves the selection for the drag…
+        assert!(s.press(&order, "c", false, false));
+        assert_eq!(s.ids(), ["a", "c"]);
+        assert_eq!(drag_ids(&s, "c"), ["a", "c"]);
+        assert!(s.press(&order, "a", true, false));
+        assert_eq!(drag_ids(&s, "a"), ["a", "c"]);
+        // …and a release without a drag finishes the click.
+        s.click(&order, "a", true, false);
+        assert_eq!(s.ids(), ["c"]);
+        // Unselected tiles and Shift act at once.
+        assert!(!s.press(&order, "b", false, false));
+        assert_eq!(s.ids(), ["b"]);
+        assert!(!s.press(&order, "c", false, true));
+        assert_eq!(s.ids(), ["b", "c"]);
+        assert!(!s.press(&order, "b", false, true));
+        assert_eq!(s.ids(), ["b"]);
     }
 
     fn shelf() -> Vec<serde_json::Value> {

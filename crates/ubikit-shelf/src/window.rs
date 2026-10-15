@@ -122,6 +122,8 @@ pub struct ShelfUi {
     drag_cancelled: Cell<bool>,
     internal_drop: Cell<bool>,
     dragged: RefCell<Vec<String>>,
+    /// A press on a selected tile, applied on release unless a drag starts.
+    pending_click: RefCell<Option<(String, bool)>>,
     hide_timer: RefCell<Option<glib::SourceId>>,
     shape_timer: RefCell<Option<glib::SourceId>>,
     message_timer: RefCell<Option<glib::SourceId>>,
@@ -151,6 +153,7 @@ impl ShelfUi {
             drag_cancelled: Cell::new(false),
             internal_drop: Cell::new(false),
             dragged: RefCell::new(Vec::new()),
+            pending_click: RefCell::new(None),
             hide_timer: RefCell::new(None),
             shape_timer: RefCell::new(None),
             message_timer: RefCell::new(None),
@@ -817,13 +820,25 @@ impl ShelfUi {
                 return;
             }
             let order = ui.shown_ids();
-            ui.selection.borrow_mut().click(
+            let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let deferred = ui.selection.borrow_mut().press(
                 &order,
                 &tile_id,
-                mods.contains(gdk::ModifierType::CONTROL_MASK),
+                ctrl,
                 mods.contains(gdk::ModifierType::SHIFT_MASK),
             );
+            *ui.pending_click.borrow_mut() = deferred.then(|| (tile_id.clone(), ctrl));
             ui.refresh_selection();
+        });
+        let (weak, tile_id) = (self.me.clone(), id.to_string());
+        click.connect_released(move |_, _, _, _| {
+            let Some(ui) = weak.upgrade() else { return };
+            let pending = ui.pending_click.take();
+            if let Some((id, ctrl)) = pending.filter(|(id, _)| *id == tile_id) {
+                let order = ui.shown_ids();
+                ui.selection.borrow_mut().click(&order, &id, ctrl, false);
+                ui.refresh_selection();
+            }
         });
         tile.add_controller(click);
 
@@ -851,6 +866,7 @@ impl ShelfUi {
         source.connect_drag_begin(move |_, _| {
             if let Some(ui) = weak.upgrade() {
                 ui.dragging.set(true);
+                ui.pending_click.take();
                 ui.drag_cancelled.set(false);
                 ui.internal_drop.set(false);
                 ui.cancel(Timer::Hide);
