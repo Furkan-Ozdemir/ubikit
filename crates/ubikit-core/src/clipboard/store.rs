@@ -143,6 +143,42 @@ impl HistoryStore {
         new_id: impl FnOnce() -> String,
         prefs: &HistoryPrefs,
     ) -> Recorded {
+        self.record_with(content, app_id, now, new_id, prefs, false)
+    }
+
+    /// `record` for a copy whose result arrives after newer copies (an image
+    /// decoded off the main loop): the item goes among the recent ones by
+    /// `copied_at` instead of on top, and an update never moves an item's
+    /// copy time back.
+    pub fn record_late(
+        &mut self,
+        content: Content,
+        app_id: Option<String>,
+        copied_at: f64,
+        new_id: impl FnOnce() -> String,
+        prefs: &HistoryPrefs,
+    ) -> Recorded {
+        self.record_with(content, app_id, copied_at, new_id, prefs, true)
+    }
+
+    /// The recent-group index for an item copied at `copied_at`.
+    fn slot_by_time(&self, copied_at: f64) -> usize {
+        let first = self.pinned_count();
+        self.items[first..]
+            .iter()
+            .position(|i| i.copied_at < copied_at)
+            .map_or(self.items.len(), |p| first + p)
+    }
+
+    fn record_with(
+        &mut self,
+        content: Content,
+        app_id: Option<String>,
+        now: f64,
+        new_id: impl FnOnce() -> String,
+        prefs: &HistoryPrefs,
+        late: bool,
+    ) -> Recorded {
         if !prefs.save_history {
             return Recorded::Skipped(SkipReason::Paused);
         }
@@ -175,20 +211,28 @@ impl HistoryStore {
         };
         if let Some(at) = self.items.iter().position(|i| i.content.same(&content)) {
             let mut item = self.items.remove(at);
-            item.copied_at = now;
+            item.copied_at = if late { item.copied_at.max(now) } else { now };
             let id = item.id.clone();
             if item.pinned {
                 self.items.insert(at, item);
             } else {
-                let top = self.pinned_count();
-                self.items.insert(top, item);
+                let slot = if late {
+                    self.slot_by_time(item.copied_at)
+                } else {
+                    self.pinned_count()
+                };
+                self.items.insert(slot, item);
             }
             return Recorded::Updated(id);
         }
         let id = new_id();
-        let top = self.pinned_count();
+        let slot = if late {
+            self.slot_by_time(now)
+        } else {
+            self.pinned_count()
+        };
         self.items.insert(
-            top,
+            slot,
             Item {
                 id: id.clone(),
                 content,
@@ -235,11 +279,7 @@ impl HistoryStore {
             let mut item = self.items.remove(at);
             item.pinned = false;
             // Back among the recent items by copy time.
-            let first = self.pinned_count();
-            let pos = self.items[first..]
-                .iter()
-                .position(|i| i.copied_at < item.copied_at)
-                .map_or(self.items.len(), |p| first + p);
+            let pos = self.slot_by_time(item.copied_at);
             self.items.insert(pos, item);
         }
         Ok(())
@@ -717,5 +757,40 @@ mod tests {
         assert_eq!(s.delete(&["id4".into(), "zz".into()]), 1);
         assert_eq!(s.clear_unpinned(), 2);
         assert_eq!(order(&s), ["id1"]);
+    }
+
+    #[test]
+    fn a_late_copy_goes_in_by_its_copy_time_and_never_back_in_time() {
+        let (mut s, ids) = (HistoryStore::new(Vec::new()), Ids::new());
+        add(&mut s, &ids, text("old"), 1.0); // id1
+        add(&mut s, &ids, text("pinned"), 2.0); // id2
+        s.pin("id2", true).unwrap();
+        add(&mut s, &ids, text("newer"), 5.0); // id3
+        let late = s.record_late(image("a"), None, 3.0, || ids.next(), &prefs());
+        assert_eq!(late, Recorded::Added("id4".into()));
+        assert_eq!(order(&s), ["id2", "id3", "id4", "id1"]);
+        // A later copy of the same content that already landed keeps its time.
+        add(&mut s, &ids, image("b"), 9.0); // id5
+        assert_eq!(
+            s.record_late(image("b"), None, 4.0, || ids.next(), &prefs()),
+            Recorded::Updated("id5".into())
+        );
+        assert_eq!(s.find("id5").unwrap().copied_at, 9.0);
+        assert_eq!(order(&s), ["id2", "id5", "id3", "id4", "id1"]);
+        // An older duplicate moves up to its new time, pinned ones stay.
+        assert_eq!(
+            s.record_late(text("old"), None, 6.0, || ids.next(), &prefs()),
+            Recorded::Updated("id1".into())
+        );
+        assert_eq!(order(&s), ["id2", "id5", "id1", "id3", "id4"]);
+        assert_eq!(
+            s.record_late(text("pinned"), None, 7.0, || ids.next(), &prefs()),
+            Recorded::Updated("id2".into())
+        );
+        assert_eq!(order(&s), ["id2", "id5", "id1", "id3", "id4"]);
+        assert_eq!(
+            s.record_late(text(" "), None, 8.0, || ids.next(), &prefs()),
+            Recorded::Skipped(SkipReason::Empty)
+        );
     }
 }

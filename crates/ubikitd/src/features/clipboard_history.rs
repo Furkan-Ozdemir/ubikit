@@ -113,6 +113,16 @@ fn base_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+/// An image copy whose decoding is still running.
+struct PendingImage {
+    app_id: Option<String>,
+    copied_at: f64,
+    /// `copies` and `wipes` when the copy was made: a newer copy, a clear
+    /// or a cleared history in between makes the result late.
+    copies: u64,
+    wipes: u64,
+}
+
 pub struct ClipboardHistory {
     desktop: Rc<Desktop>,
     post: Rc<dyn Post>,
@@ -138,8 +148,12 @@ pub struct ClipboardHistory {
     shortcut_ready: bool,
     takeover: Option<Snapshot>,
     results: ImageResults,
-    pending: HashMap<u64, (Option<String>, f64)>,
+    pending: HashMap<u64, PendingImage>,
     next_job: u64,
+    /// Clipboard changes seen: every record, use and auto-clear.
+    copies: u64,
+    /// `clear_unpinned` calls.
+    wipes: u64,
 }
 
 impl ClipboardHistory {
@@ -173,6 +187,8 @@ impl ClipboardHistory {
             results: Rc::default(),
             pending: HashMap::new(),
             next_job: 0,
+            copies: 0,
+            wipes: 0,
         }
     }
 
@@ -283,6 +299,7 @@ impl ClipboardHistory {
         let now = self.now();
         if self.autoclear.on_trigger(t, now, &self.prefs.auto_clear) {
             self.clear_seq += 1;
+            self.copies += 1;
             self.autoclear.cleared(now);
             self.latest = None;
         }
@@ -403,7 +420,9 @@ impl ClipboardHistory {
 
     // --- recording (§7.2, §15.1) ---
 
-    fn after_record(&mut self, recorded: Recorded) -> Value {
+    /// `newest`: no newer copy or clear happened since this copy, so it is
+    /// what the clipboard holds now (`latest`).
+    fn after_record(&mut self, recorded: Recorded, newest: bool) -> Value {
         let (outcome, reason, id) = match &recorded {
             Recorded::Added(id) => ("added", None, Some(id.clone())),
             Recorded::Updated(id) => ("updated", None, Some(id.clone())),
@@ -411,11 +430,14 @@ impl ClipboardHistory {
         };
         match &id {
             Some(id) => {
-                self.latest = self.store.find(id).map(|i| i.content.clone());
+                if newest {
+                    self.latest = self.store.find(id).map(|i| i.content.clone());
+                }
                 self.store.retain(self.prefs.limit);
                 self.changed();
             }
-            None => self.latest = None,
+            None if newest => self.latest = None,
+            None => {}
         }
         self.reschedule_delay();
         let mut m = self.state();
@@ -459,6 +481,7 @@ impl ClipboardHistory {
                     return Err(invalid("spool"));
                 }
                 let mime = str_arg(args, "mime")?.to_string();
+                self.copies += 1;
                 self.autoclear.on_change(now);
                 self.start_image(spool, mime, app_id, now);
                 self.reschedule_delay();
@@ -469,14 +492,23 @@ impl ClipboardHistory {
             _ => return Err(invalid("kind")),
         };
         // Every copy, skipped or not, restarts the auto-clear delay.
+        self.copies += 1;
         self.autoclear.on_change(now);
-        Ok(self.after_record(recorded))
+        Ok(self.after_record(recorded, true))
     }
 
     fn start_image(&mut self, uuid: &str, mime: String, app_id: Option<String>, now: f64) {
         self.next_job += 1;
         let job = self.next_job;
-        self.pending.insert(job, (app_id, now));
+        self.pending.insert(
+            job,
+            PendingImage {
+                app_id,
+                copied_at: now,
+                copies: self.copies,
+                wipes: self.wipes,
+            },
+        );
         let dir = self.spool.dir().to_path_buf();
         let uuid = uuid.to_string();
         let (results, post) = (self.results.clone(), self.post.clone());
@@ -493,15 +525,29 @@ impl ClipboardHistory {
         }));
     }
 
+    /// Results of jobs from before a stop are never recorded.
+    fn drop_image_jobs(&mut self) {
+        self.pending.clear();
+        self.results.borrow_mut().clear();
+    }
+
     fn image_ready(&mut self, args: &Value) -> Result<Value, InvokeError> {
         let job = args
             .get("job")
             .and_then(Value::as_u64)
             .ok_or_else(|| invalid("job"))?;
         let result = self.results.borrow_mut().remove(&job);
-        let (Some(result), Some((app_id, copied_at))) = (result, self.pending.remove(&job)) else {
+        let (Some(result), Some(copy)) = (result, self.pending.remove(&job)) else {
             return Ok(Value::Object(self.state()));
         };
+        if copy.wipes != self.wipes {
+            // The history was cleared after this copy: it goes too.
+            return Ok(Value::Object(self.state()));
+        }
+        // Newer copies landed meanwhile: this one goes below them by its
+        // copy time and leaves `latest` alone.
+        let newest = copy.copies == self.copies;
+        let (app_id, copied_at) = (copy.app_id, copy.copied_at);
         let recorded = match result {
             Ok(img) => {
                 let id = new_id();
@@ -512,13 +558,14 @@ impl ClipboardHistory {
                     width: img.width,
                     height: img.height,
                 };
-                let r = self.store.record(
-                    Content::Image(meta.clone()),
-                    app_id,
-                    copied_at,
-                    || id.clone(),
-                    &self.prefs,
-                );
+                let content = Content::Image(meta.clone());
+                let r = if newest {
+                    self.store
+                        .record(content, app_id, copied_at, || id.clone(), &self.prefs)
+                } else {
+                    self.store
+                        .record_late(content, app_id, copied_at, || id.clone(), &self.prefs)
+                };
                 if r == Recorded::Added(id.clone()) {
                     let dir = self.images_dir();
                     let written = persist::write_private_atomic(&dir.join(&meta.file), &img.png)
@@ -542,7 +589,7 @@ impl ClipboardHistory {
             Err(ImageError::TooLarge) => Recorded::Skipped(SkipReason::TooLarge),
             Err(ImageError::Undecodable) => Recorded::Skipped(SkipReason::Unsupported),
         };
-        Ok(self.after_record(recorded))
+        Ok(self.after_record(recorded, newest))
     }
 
     // --- reading (§15.1.1) ---
@@ -667,6 +714,7 @@ impl ClipboardHistory {
         let now = self.now();
         self.store.use_items(&ids, now).map_err(store_error)?;
         self.latest = Some(latest);
+        self.copies += 1;
         // The pasted content now sits on the clipboard: a new delay.
         self.autoclear.on_change(now);
         self.changed();
@@ -718,6 +766,7 @@ impl Feature for ClipboardHistory {
         self.save_now();
         self.delay_timer = None;
         self.session = None;
+        self.drop_image_jobs();
         self.sync_takeover();
         self.shortcut_ready = false;
     }
@@ -728,6 +777,7 @@ impl Feature for ClipboardHistory {
         self.save_now();
         self.delay_timer = None;
         self.session = None;
+        self.drop_image_jobs();
         self.shortcut_ready = false;
     }
 
@@ -772,6 +822,7 @@ impl Feature for ClipboardHistory {
                 self.changed();
             }
             "clear_unpinned" => {
+                self.wipes += 1;
                 let removed = self.store.clear_unpinned();
                 if removed > 0 {
                     self.changed();
@@ -796,10 +847,10 @@ impl Feature for ClipboardHistory {
                 }
             }
             "set_window_size" => {
-                if args.get("width").is_none() {
+                if args.get("width").is_none_or(Value::is_null) {
                     return Err(invalid("width"));
                 }
-                if args.get("height").is_none() {
+                if args.get("height").is_none_or(Value::is_null) {
                     return Err(invalid("height"));
                 }
                 let width = opt_count(&args, "width", 0, 0, u64::MAX)?;
@@ -1713,5 +1764,129 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    fn image_files(b: &Bench) -> usize {
+        std::fs::read_dir(b.dir().join("images")).map_or(0, |d| d.count())
+    }
+
+    #[test]
+    fn a_late_image_goes_below_newer_copies_and_keeps_their_label() {
+        let mut b = Bench::new("late-image");
+        b.set(CH_TOPBAR_PREVIEW, SettingValue::Bool(true));
+        let uuid = spool_file(&b, &png(64, 48));
+        b.ok(
+            "record",
+            json!({"kind": "image", "spool": uuid, "mime": "image/png"}),
+        );
+        // The text is copied while the image is still being decoded.
+        b.fake.advance_ms(1_000);
+        let text = b.text("copied after the image")["id"].clone();
+        b.pump();
+        let list = b.ok("list", json!({}));
+        assert_eq!(list["total"], 2);
+        assert_eq!(list["items"][0]["id"], text);
+        assert_eq!(list["items"][1]["kind"], "image");
+        let (image_at, text_at) = (
+            list["items"][1]["copied_at"].as_f64().unwrap(),
+            list["items"][0]["copied_at"].as_f64().unwrap(),
+        );
+        assert_eq!(text_at - image_at, 1.0);
+        assert_eq!(
+            b.state()["latest"],
+            json!({"kind": "text", "label": "copied after the ima…"})
+        );
+        // Alone, an image still lands on top and becomes the latest copy.
+        let again = spool_file(&b, &png(32, 16));
+        b.ok(
+            "record",
+            json!({"kind": "image", "spool": again, "mime": "image/png"}),
+        );
+        b.pump();
+        assert_eq!(b.ok("list", json!({}))["items"][0]["image"]["width"], 32);
+        assert_eq!(b.state()["latest"]["kind"], "image");
+    }
+
+    #[test]
+    fn a_late_image_does_not_bring_back_a_cleared_label() {
+        let mut b = Bench::new("late-clear");
+        b.set(CH_TOPBAR_PREVIEW, SettingValue::Bool(true));
+        b.set(CH_AUTO_CLEAR_ON_LOCK, SettingValue::Bool(true));
+        let uuid = spool_file(&b, &png(64, 48));
+        b.ok(
+            "record",
+            json!({"kind": "image", "spool": uuid, "mime": "image/png"}),
+        );
+        b.fake
+            .apply(&json!({"op": "desk_session", "event": "lock"}))
+            .unwrap();
+        b.pump();
+        let s = b.state();
+        assert_eq!(s["clear_seq"], 1);
+        assert_eq!(s["latest"], Value::Null);
+        // Auto-clear leaves the history alone: the image is still recorded.
+        assert_eq!(s["counts"]["recent"], 1);
+    }
+
+    #[test]
+    fn a_late_image_after_clearing_the_history_is_dropped() {
+        let mut b = Bench::new("late-wipe");
+        b.set(CH_TOPBAR_PREVIEW, SettingValue::Bool(true));
+        b.text("older");
+        let uuid = spool_file(&b, &png(64, 48));
+        b.ok(
+            "record",
+            json!({"kind": "image", "spool": uuid, "mime": "image/png"}),
+        );
+        assert_eq!(b.ok("clear_unpinned", json!({}))["removed"], 1);
+        b.pump();
+        assert_eq!(b.state()["counts"], json!({"pinned": 0, "recent": 0}));
+        assert_eq!(image_files(&b), 0);
+        assert!(!b.root.join("spool").join(&uuid).exists());
+    }
+
+    #[test]
+    fn stopping_drops_images_still_being_decoded() {
+        let mut b = Bench::new("late-stop");
+        let uuid = spool_file(&b, &png(64, 48));
+        b.ok(
+            "record",
+            json!({"kind": "image", "spool": uuid, "mime": "image/png"}),
+        );
+        block_on(b.f.stop());
+        let Bench {
+            settings,
+            writes,
+            f,
+            ..
+        } = &mut b;
+        block_on(f.start(&FeatureCtx { settings, writes })).unwrap();
+        b.pump();
+        assert_eq!(b.state()["counts"]["recent"], 0);
+        assert_eq!(image_files(&b), 0);
+    }
+
+    #[test]
+    fn shutdown_flushes_a_pending_save() {
+        let mut b = Bench::new("shutdown-save");
+        b.text("one");
+        block_on(b.f.shutdown());
+        let file = b.dir().join("history.json");
+        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(doc["items"][0]["text"], "one");
+    }
+
+    #[test]
+    fn a_null_window_size_is_refused() {
+        let mut b = Bench::new("null-size");
+        for args in [
+            json!({"width": null, "height": 600}),
+            json!({"width": 600, "height": null}),
+        ] {
+            assert!(matches!(
+                b.call("set_window_size", args),
+                Err(InvokeError::InvalidArgs(_))
+            ));
+        }
     }
 }
