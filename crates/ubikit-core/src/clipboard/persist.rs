@@ -110,7 +110,11 @@ fn prune_bad(dir: &Path) {
 }
 
 fn set_aside(dir: &Path, path: &Path) -> Loaded {
-    let bad_path = dir.join(format!("{FILE}.bad-{}", unix_now()));
+    // A free name, so a second set-aside in the same second keeps the first.
+    let bad_path = (unix_now()..)
+        .map(|n| dir.join(format!("{FILE}.bad-{n}")))
+        .find(|p| fs::symlink_metadata(p).is_err())
+        .unwrap_or_else(|| dir.join(format!("{FILE}.bad-{}", unix_now())));
     if let Err(e) = fs::rename(path, &bad_path) {
         tracing::warn!("cannot set the unreadable clipboard history aside: {e}");
     }
@@ -119,23 +123,26 @@ fn set_aside(dir: &Path, path: &Path) -> Loaded {
     Loaded::SetAside { bad_path }
 }
 
-/// Reads `<dir>/history.json` without following links (§14.1).
+/// Reads `<dir>/history.json` without following links (§14.1). Only a
+/// missing file or a link reads as empty; a file that exists but cannot be
+/// opened is set aside, so the next save cannot replace unread history.
 pub fn load(dir: &Path) -> Loaded {
     let path = dir.join(FILE);
     let file = match OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
         .open(&path)
     {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Loaded::Empty,
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Loaded::Empty,
         Err(e) => {
             tracing::warn!("cannot open the clipboard history: {e}");
-            return Loaded::Empty;
+            return set_aside(dir, &path);
         }
     };
     let Ok(meta) = file.metadata() else {
-        return Loaded::Empty;
+        return set_aside(dir, &path);
     };
     if !meta.is_file() {
         return Loaded::Empty;
@@ -401,6 +408,54 @@ mod tests {
         let big = File::create(d.join(FILE)).unwrap();
         big.set_len(STORE_CAP as u64 + 1).unwrap();
         assert!(matches!(load(&d), Loaded::SetAside { .. }));
+    }
+
+    #[test]
+    fn a_history_that_cannot_be_opened_is_set_aside_not_overwritten() {
+        let d = dir("denied");
+        save(&d, &items()).unwrap();
+        let path = d.join(FILE);
+        fs::set_permissions(&path, Permissions::from_mode(0o000)).unwrap();
+        if File::open(&path).is_ok() {
+            return; // root ignores file modes
+        }
+        let Loaded::SetAside { bad_path } = load(&d) else {
+            panic!("not set aside")
+        };
+        assert!(!path.exists());
+        save(&d, &[]).unwrap();
+        fs::set_permissions(&bad_path, Permissions::from_mode(0o600)).unwrap();
+        fs::rename(&bad_path, &path).unwrap();
+        assert_eq!(load(&d), Loaded::Ok(items()), "the unread history survived");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_fifo_in_place_of_the_history_does_not_block() {
+        let d = dir("fifo");
+        fs::create_dir_all(&d).unwrap();
+        let c = std::ffi::CString::new(d.join(FILE).into_os_string().into_encoded_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        assert_eq!(load(&d), Loaded::Empty);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn set_aside_files_never_replace_each_other() {
+        let d = dir("collide");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join(FILE), "first").unwrap();
+        let Loaded::SetAside { bad_path: one } = load(&d) else {
+            panic!("not set aside")
+        };
+        fs::write(d.join(FILE), "second").unwrap();
+        let Loaded::SetAside { bad_path: two } = load(&d) else {
+            panic!("not set aside")
+        };
+        assert_ne!(one, two);
+        assert_eq!(fs::read_to_string(&one).unwrap(), "first");
+        assert_eq!(fs::read_to_string(&two).unwrap(), "second");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
