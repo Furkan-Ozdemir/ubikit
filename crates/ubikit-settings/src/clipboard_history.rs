@@ -8,7 +8,7 @@ use adw::prelude::*;
 use gettextrs::gettext;
 use serde_json::{json, Value};
 use ubikit_core::catalog::schema_id;
-use ubikit_core::clipboard::paste_rules::app_key;
+use ubikit_core::clipboard::prefs::clean_app_list;
 use ubikit_core::settings::{
     CH_AUTO_CLEAR_DELAY, CH_AUTO_CLEAR_DELAY_SECONDS, CH_AUTO_CLEAR_ON_LOCK,
     CH_AUTO_CLEAR_ON_SCREEN_OFF, CH_AUTO_CLEAR_ON_SLEEP, CH_IGNORED_APPS, CH_INCLUDE_IMAGES_FILES,
@@ -25,7 +25,6 @@ use crate::schemas;
 use crate::shortcut_row::{shortcut_row, Other};
 
 const ID: &str = "clipboard_history";
-const MAX_APPS: usize = 256;
 
 const OTHERS: &[Other] = &[
     Other {
@@ -56,14 +55,12 @@ pub fn limit_index(limit: u32) -> u32 {
     at(limit).or_else(|| at(50)).unwrap_or(0) as u32
 }
 
-/// `list` plus `raw` as an app key; unchanged when blank, present or full.
+/// `list` plus `raw` as an app key, cleaned as the service reads it (§13.1);
+/// unchanged when blank, present or full.
 pub fn with_app(list: &[String], raw: &str) -> Vec<String> {
-    let key = app_key(raw);
-    let mut out = list.to_vec();
-    if !key.is_empty() && !out.contains(&key) && out.len() < MAX_APPS {
-        out.push(key);
-    }
-    out
+    let mut all = list.to_vec();
+    all.push(raw.to_string());
+    clean_app_list(&all)
 }
 
 pub fn without_app(list: &[String], key: &str) -> Vec<String> {

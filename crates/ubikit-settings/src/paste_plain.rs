@@ -46,8 +46,15 @@ const OTHERS: &[Other] = &[
     },
 ];
 
-/// `user` with `app` set to `mode` (replaced in place or appended).
+/// `user` with `app` set to `mode` (replaced in place or appended); a rule
+/// equal to the built-in one is dropped instead of kept as an override.
 pub fn set_rule(user: &[(String, Mode)], app: &str, mode: Mode) -> Vec<(String, Mode)> {
+    let builtin = paste_rules::builtin_rules()
+        .into_iter()
+        .any(|b| b.app == app && b.mode == mode);
+    if builtin {
+        return remove_rule(user, app);
+    }
     let mut out = user.to_vec();
     match out.iter_mut().find(|(a, _)| a == app) {
         Some(slot) => slot.1 = mode,
@@ -96,7 +103,9 @@ fn user_rules(settings: &gio::Settings) -> Vec<Rule> {
 }
 
 fn store_user(settings: &gio::Settings, user: &[(String, Mode)]) {
-    let _ = settings.set_string(PP_APP_RULES, &paste_rules::encode_user_rules(user));
+    if let Err(e) = settings.set_string(PP_APP_RULES, &paste_rules::encode_user_rules(user)) {
+        eprintln!("ubikit-settings: cannot save the paste rules: {e}");
+    }
 }
 
 fn as_pairs(user: &[Rule]) -> Vec<(String, Mode)> {
@@ -323,6 +332,13 @@ mod tests {
             ]
         );
         assert_eq!(set_rule(&user, "new", Mode::Generic).len(), 3);
+        // Back to what the built-in rule says: no override is kept.
+        let overridden = set_rule(&user, "firefox", Mode::Generic);
+        assert_eq!(overridden.len(), 3);
+        assert_eq!(
+            set_rule(&overridden, "firefox", Mode::Native(PLAIN_PASTE.into())),
+            user
+        );
         assert_eq!(remove_rule(&user, "gedit"), vec![user[1].clone()]);
     }
 
