@@ -14,8 +14,8 @@ use ubikit_core::catalog::schema_id;
 use ubikit_core::clipboard::autoclear::{AutoClear, Trigger};
 use ubikit_core::clipboard::batch::{build_batch, Batch};
 use ubikit_core::clipboard::keybinding::{
-    self, conflicts, load_snapshot, plan_apply, plan_restore, remove_snapshot, save_snapshot, Plan,
-    Snapshot,
+    self, conflicts, load_snapshot, plan_apply, plan_restore, remove_snapshot, save_snapshot,
+    LoadError, Plan, Snapshot,
 };
 use ubikit_core::clipboard::paste_rules::app_key;
 use ubikit_core::clipboard::persist::{self, Loaded};
@@ -33,6 +33,7 @@ use ubikit_core::settings::{
 use super::args::{bool_arg, invalid, str_arg};
 use super::output_switcher::rejected_shortcut;
 use crate::desktop::images::{self, ImageError, ProcessedImage};
+use crate::desktop::keybindings::recover_corrupt;
 use crate::desktop::spool::{valid_name, Spool, SpoolError};
 use crate::desktop::{Desktop, Post, SessionEvent, SessionWants, WatchHandle};
 use crate::i18n::fill;
@@ -294,7 +295,19 @@ impl ClipboardHistory {
         let kb = self.desktop.keybindings.clone();
         let wanted = self.prefs.shortcut.clone();
         let want = self.running && self.prefs.shortcut_enabled;
-        let snapshot = load_snapshot(&self.snapshot_path).unwrap_or(None);
+        let failed = |e: String| fill(&gettext("Could not change the GNOME shortcut: {}"), &[&e]);
+        let (snapshot, corrupt) = match load_snapshot(&self.snapshot_path) {
+            Ok(s) => (s, false),
+            Err(LoadError::Unreadable(e)) => {
+                // Without the snapshot neither taking nor giving back is
+                // safe: leave GNOME's binding alone until it reads again.
+                tracing::warn!("cannot read the keybinding takeover snapshot: {e}");
+                self.takeover_error = Some(failed(e));
+                self.shortcut_ready = false;
+                return;
+            }
+            Err(LoadError::Corrupt) => (None, true),
+        };
         let current = match kb.get() {
             Ok(c) => c,
             Err(e) => {
@@ -306,7 +319,21 @@ impl ClipboardHistory {
                 return;
             }
         };
-        let failed = |e: String| fill(&gettext("Could not change the GNOME shortcut: {}"), &[&e]);
+        // §20: Super+V comes back first; the file is set aside only after
+        // that worked, then a takeover starts afresh with a new snapshot.
+        let current = if corrupt {
+            match recover_corrupt(&*kb, &self.snapshot_path) {
+                Ok(value) => value,
+                Err(e) => {
+                    self.takeover_error = Some(failed(e));
+                    self.takeover = None;
+                    self.shortcut_ready = false;
+                    return;
+                }
+            }
+        } else {
+            current
+        };
         let moved_away = snapshot.as_ref().is_some_and(|s| {
             conflicts(&s.removed, &wanted).is_empty() && conflicts(&current, &wanted).is_empty()
         });
@@ -902,7 +929,8 @@ impl Feature for ClipboardHistory {
 mod tests {
     use super::*;
     use crate::desktop::fake::FakeDesktop;
-    use crate::desktop::RecordingPost;
+    use crate::desktop::keybindings::Flaky;
+    use crate::desktop::{ForeignKeybindings, RecordingPost};
     use futures_executor::block_on;
     use futures_util::future::LocalBoxFuture;
     use serde_json::json;
@@ -965,10 +993,24 @@ mod tests {
         }
 
         fn open(root: PathBuf, fake: Rc<FakeDesktop>, settings: MemoryBackend) -> Bench {
+            Bench::open_with(root, fake, settings, None)
+        }
+
+        /// `kb` replaces the fake's GNOME keybindings port.
+        fn open_with(
+            root: PathBuf,
+            fake: Rc<FakeDesktop>,
+            settings: MemoryBackend,
+            kb: Option<Rc<dyn ForeignKeybindings>>,
+        ) -> Bench {
             let post = Rc::new(RecordingPost::default());
             let spawner = Rc::new(TestSpawner::default());
+            let mut desktop = Desktop::fake(&fake);
+            if let Some(kb) = kb {
+                desktop.keybindings = kb;
+            }
             let f = ClipboardHistory::new(
-                Rc::new(Desktop::fake(&fake)),
+                Rc::new(desktop),
                 post.clone(),
                 root.join("data/clipboard"),
                 Spool::new(root.join("spool")),
@@ -1104,6 +1146,133 @@ mod tests {
             vec![json!({"call": "keybindings_set", "value": ["<Super>v", "<Super>m"]})]
         );
         assert!(!b.root.join("state/keybinding-takeover.json").exists());
+    }
+
+    fn snapshot_file(root: &Path) -> PathBuf {
+        root.join("state/keybinding-takeover.json")
+    }
+
+    fn set_aside_count(root: &Path) -> usize {
+        std::fs::read_dir(root.join("state"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".bad-"))
+            .count()
+    }
+
+    #[test]
+    fn a_corrupt_snapshot_gives_super_v_back_before_a_new_takeover() {
+        let r = root("corrupt");
+        let fake = FakeDesktop::new();
+        fake.apply(&json!({"op": "desk_keybindings", "value": ["<Super>m"]}))
+            .unwrap();
+        std::fs::create_dir_all(r.join("state")).unwrap();
+        std::fs::write(snapshot_file(&r), "{").unwrap();
+        let mut b = Bench::open(r, fake, MemoryBackend::with_defaults());
+        b.pump();
+        let calls = b.fake.calls();
+        assert_eq!(
+            calls[0],
+            json!({"call": "keybindings_set", "value": ["<Super>v", "<Super>m"]})
+        );
+        assert_eq!(
+            calls[1],
+            json!({"call": "keybindings_set", "value": ["<Super>m"]})
+        );
+        assert_eq!(set_aside_count(&b.root), 1);
+        let snap = load_snapshot(&snapshot_file(&b.root)).unwrap().unwrap();
+        assert_eq!(snap.original, vec!["<Super>v", "<Super>m"]);
+        let s = b.state();
+        assert_eq!(s["shortcut_ready"], true);
+        assert_eq!(s["shortcut_error"], Value::Null);
+    }
+
+    #[test]
+    fn a_corrupt_snapshot_is_kept_while_super_v_cannot_come_back() {
+        let r = root("corrupt-locked");
+        std::fs::create_dir_all(r.join("state")).unwrap();
+        std::fs::write(snapshot_file(&r), "{").unwrap();
+        let kb = Rc::new(Flaky::new(&["<Super>m"], true));
+        let mut b = Bench::open_with(
+            r,
+            FakeDesktop::new(),
+            MemoryBackend::with_defaults(),
+            Some(kb.clone()),
+        );
+        b.pump();
+        assert_eq!(*kb.value.borrow(), vec!["<Super>m"]);
+        assert!(snapshot_file(&b.root).exists());
+        assert_eq!(set_aside_count(&b.root), 0);
+        let s = b.state();
+        assert_eq!(s["shortcut_ready"], false);
+        assert!(s["shortcut_error"].is_string(), "{s:?}");
+        // GNOME takes writes again: giving back now works and sets it aside.
+        kb.locked.set(false);
+        block_on(b.f.stop());
+        assert_eq!(*kb.value.borrow(), vec!["<Super>v", "<Super>m"]);
+        assert!(!snapshot_file(&b.root).exists());
+        assert_eq!(set_aside_count(&b.root), 1);
+    }
+
+    #[test]
+    fn an_unreadable_snapshot_leaves_gnome_alone() {
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root reads mode 000 files");
+            return;
+        }
+        let r = root("eacces");
+        let fake = FakeDesktop::new();
+        fake.apply(&json!({"op": "desk_keybindings", "value": ["<Super>m"]}))
+            .unwrap();
+        let snap = Snapshot {
+            version: 1,
+            schema: keybinding::SCHEMA.into(),
+            key: keybinding::KEY.into(),
+            original: vec!["<Super>v".into(), "<Super>m".into()],
+            applied: vec!["<Super>m".into()],
+            removed: vec!["<Super>v".into()],
+        };
+        save_snapshot(&snapshot_file(&r), &snap).unwrap();
+        std::fs::set_permissions(snapshot_file(&r), std::fs::Permissions::from_mode(0o000))
+            .unwrap();
+        let mut b = Bench::open(r, fake, MemoryBackend::with_defaults());
+        b.pump();
+        assert!(b.fake.calls().is_empty(), "no takeover, no write");
+        let s = b.state();
+        assert_eq!(s["shortcut_ready"], false);
+        assert!(s["shortcut_error"].is_string(), "{s:?}");
+        block_on(b.f.stop());
+        assert!(b.fake.calls().is_empty(), "no blind give-back either");
+        assert!(snapshot_file(&b.root).exists());
+        assert_eq!(set_aside_count(&b.root), 0);
+        // Readable again: the next start finds the takeover as it was.
+        std::fs::set_permissions(
+            snapshot_file(&b.root),
+            std::fs::Permissions::from_mode(0o600),
+        )
+        .unwrap();
+        let fake = b.fake.clone();
+        let Bench { root, .. } = b;
+        let mut b = Bench::open(root, fake, MemoryBackend::with_defaults());
+        b.pump();
+        assert!(b.fake.calls().is_empty());
+        assert_eq!(b.state()["takeover"]["active"], true);
+        assert_eq!(b.state()["shortcut_ready"], true);
+    }
+
+    #[test]
+    fn moving_the_shortcut_onto_super_m_takes_that_too() {
+        let mut b = Bench::new("onto-m");
+        b.pump();
+        b.fake.calls();
+        b.set(CH_SHORTCUT, SettingValue::StrList(vec!["<Super>m".into()]));
+        assert_eq!(
+            b.fake.calls(),
+            vec![json!({"call": "keybindings_set", "value": []})]
+        );
+        let snap = load_snapshot(&snapshot_file(&b.root)).unwrap().unwrap();
+        assert_eq!(snap.original, vec!["<Super>v", "<Super>m"]);
+        assert_eq!(snap.removed, vec!["<Super>v", "<Super>m"]);
     }
 
     #[test]

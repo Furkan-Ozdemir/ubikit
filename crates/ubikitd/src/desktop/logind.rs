@@ -49,6 +49,7 @@ impl LogindEvents {
                         sink(sleep_event(*args.start()));
                     }
                 }
+                tracing::warn!("logind sleep signals ended");
                 zbus::Result::Ok(())
             };
             if let Err(e) = follow.await {

@@ -6,7 +6,8 @@ use std::process::ExitCode;
 
 use gio::prelude::*;
 use ubikit_core::clipboard::keybinding::{
-    load_snapshot, plan_recover, plan_restore, remove_snapshot, snapshot_path, KEY, SCHEMA,
+    load_snapshot, plan_recover, plan_restore, remove_snapshot, set_aside, snapshot_path,
+    LoadError, KEY, SCHEMA,
 };
 
 use super::ForeignKeybindings;
@@ -64,32 +65,48 @@ impl ForeignKeybindings for GioKeybindings {
     }
 }
 
-/// §7.8 "Give back" outside the service: `Ok(false)` (nothing written)
-/// without a snapshot; the snapshot is removed after a successful write.
+/// §20: gives Super+V back when the snapshot is corrupt, and only then sets
+/// the file aside. On failure the file stays, so the next run retries.
+/// Returns GNOME's value afterwards.
+pub fn recover_corrupt(kb: &dyn ForeignKeybindings, path: &Path) -> Result<Vec<String>, String> {
+    tracing::warn!("restoring Super+V without a readable takeover snapshot");
+    let current = kb.get()?;
+    let value = plan_recover(&current);
+    if value != current {
+        kb.set(&value)?;
+    }
+    set_aside(path).map_err(|e| format!("cannot set the corrupt snapshot aside: {e}"))?;
+    Ok(value)
+}
+
+/// §7.8 "Give back" outside the service. `Ok(true)` when GNOME's value was
+/// written, `Ok(false)` when there was nothing to give back. The snapshot
+/// goes only after GNOME's binding is back; an unreadable one is an error
+/// and is kept, so a rerun retries.
 pub fn restore_keybindings(kb: &dyn ForeignKeybindings, path: &Path) -> Result<bool, String> {
-    let next = match load_snapshot(path) {
-        Ok(None) => return Ok(false),
+    match load_snapshot(path) {
+        Ok(None) => Ok(false),
         Ok(Some(snapshot)) => {
             let current = kb.get()?;
             let value = plan_restore(&current, &snapshot);
-            (value != current).then_some(value)
+            let write = value != current;
+            if write {
+                kb.set(&value)?;
+            }
+            remove_snapshot(path);
+            Ok(write)
         }
-        Err(_) => {
+        Err(LoadError::Unreadable(e)) => Err(format!("cannot read {}: {e}", path.display())),
+        Err(LoadError::Corrupt) => {
             let current = kb.get()?;
-            let value = plan_recover(&current);
-            tracing::warn!("restoring Super+V without a readable snapshot");
-            (value != current).then_some(value)
+            Ok(recover_corrupt(kb, path)? != current)
         }
-    };
-    if let Some(value) = next {
-        kb.set(&value)?;
     }
-    remove_snapshot(path);
-    Ok(true)
 }
 
 /// `ubikitd --restore-keybindings` (§23): run by the uninstaller after the
-/// service stopped. Exit 0 when restored or nothing to do, 1 on failure.
+/// service stopped. Exit 0 when restored or nothing to do, 1 on failure
+/// (the snapshot is kept, so running it again retries).
 pub fn restore_cli() -> ExitCode {
     let path: PathBuf = snapshot_path();
     match restore_keybindings(&GioKeybindings::new(), &path) {
@@ -102,6 +119,38 @@ pub fn restore_cli() -> ExitCode {
             eprintln!("ubikitd: cannot restore the GNOME shortcut: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// For tests: GSettings that may refuse writes (locked key, dconf error).
+#[cfg(test)]
+pub struct Flaky {
+    pub value: std::cell::RefCell<Vec<String>>,
+    pub locked: std::cell::Cell<bool>,
+}
+
+#[cfg(test)]
+impl Flaky {
+    pub fn new(value: &[&str], locked: bool) -> Flaky {
+        Flaky {
+            value: std::cell::RefCell::new(value.iter().map(|a| a.to_string()).collect()),
+            locked: std::cell::Cell::new(locked),
+        }
+    }
+}
+
+#[cfg(test)]
+impl ForeignKeybindings for Flaky {
+    fn get(&self) -> Result<Vec<String>, String> {
+        Ok(self.value.borrow().clone())
+    }
+
+    fn set(&self, value: &[String]) -> Result<(), String> {
+        if self.locked.get() {
+            return Err("the key is not writable".into());
+        }
+        *self.value.borrow_mut() = value.to_vec();
+        Ok(())
     }
 }
 
@@ -149,6 +198,19 @@ mod tests {
             vec![json!({"call": "keybindings_set", "value": ["<Super>v", "<Super>m"]})]
         );
         assert!(!p.exists());
+        done(&p);
+    }
+
+    fn bad_files(p: &Path) -> usize {
+        std::fs::read_dir(p.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains(".bad-"))
+            .count()
+    }
+
+    fn done(p: &Path) {
+        let _ = std::fs::remove_dir_all(p.parent().unwrap());
     }
 
     #[test]
@@ -164,6 +226,79 @@ mod tests {
             fake.calls(),
             vec![json!({"call": "keybindings_set", "value": ["<Super>v", "<Super>m"]})]
         );
+        assert!(!p.exists());
+        assert_eq!(bad_files(&p), 1, "set aside only after Super+V is back");
+        assert_eq!(restore_keybindings(&*fake, &p), Ok(false));
+        assert!(fake.calls().is_empty());
+        done(&p);
+    }
+
+    #[test]
+    fn a_broken_snapshot_stays_until_super_v_is_back() {
+        let kb = Flaky::new(&["<Super>m"], true);
+        let p = path("broken-locked");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, "{").unwrap();
+        assert!(restore_keybindings(&kb, &p).is_err());
+        assert!(p.exists() && bad_files(&p) == 0, "kept for a rerun");
+        assert!(restore_keybindings(&kb, &p).is_err(), "a rerun retries");
+        kb.locked.set(false);
+        assert_eq!(restore_keybindings(&kb, &p), Ok(true));
+        assert_eq!(*kb.value.borrow(), vec!["<Super>v", "<Super>m"]);
+        assert!(!p.exists());
+        assert_eq!(bad_files(&p), 1);
+        assert_eq!(restore_keybindings(&kb, &p), Ok(false));
+        done(&p);
+    }
+
+    #[test]
+    fn a_snapshot_that_cannot_be_written_back_is_kept() {
+        let kb = Flaky::new(&["<Super>m"], true);
+        let p = path("valid-locked");
+        save_snapshot(&p, &snapshot()).unwrap();
+        assert!(restore_keybindings(&kb, &p).is_err());
+        assert_eq!(load_snapshot(&p), Ok(Some(snapshot())));
+        kb.locked.set(false);
+        assert_eq!(restore_keybindings(&kb, &p), Ok(true));
+        assert_eq!(*kb.value.borrow(), vec!["<Super>v", "<Super>m"]);
+        assert!(!p.exists());
+        done(&p);
+    }
+
+    #[test]
+    fn an_unreadable_snapshot_is_an_error_and_is_kept() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root reads mode 000 files");
+            return;
+        }
+        let fake = FakeDesktop::new();
+        fake.apply(&json!({"op": "desk_keybindings", "value": ["<Super>m"]}))
+            .unwrap();
+        let p = path("eacces");
+        save_snapshot(&p, &snapshot()).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(restore_keybindings(&*fake, &p).is_err());
+        assert!(fake.calls().is_empty(), "GNOME's value is left alone");
+        assert!(p.exists() && bad_files(&p) == 0);
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(restore_keybindings(&*fake, &p), Ok(true));
+        assert_eq!(
+            fake.calls(),
+            vec![json!({"call": "keybindings_set", "value": ["<Super>v", "<Super>m"]})]
+        );
+        done(&p);
+    }
+
+    #[test]
+    fn a_snapshot_already_given_back_goes_without_a_write() {
+        let fake = FakeDesktop::new();
+        let p = path("already");
+        save_snapshot(&p, &snapshot()).unwrap();
+        assert_eq!(restore_keybindings(&*fake, &p), Ok(false));
+        assert!(fake.calls().is_empty());
+        assert!(!p.exists());
+        done(&p);
     }
 
     #[test]

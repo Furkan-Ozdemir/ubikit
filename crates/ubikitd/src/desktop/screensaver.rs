@@ -77,6 +77,7 @@ impl ScreenEvents {
                         sink(lock_event(*args.active()));
                     }
                 }
+                tracing::warn!("screen lock signals ended");
                 zbus::Result::Ok(())
             };
             if let Err(e) = follow.await {
@@ -101,6 +102,7 @@ impl ScreenEvents {
                     }
                     last.set(now);
                 }
+                tracing::warn!("display power changes ended");
                 zbus::Result::Ok(())
             };
             if let Err(e) = follow.await {
