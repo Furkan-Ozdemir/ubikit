@@ -187,3 +187,26 @@
 .ubikit-topbar-extras { spacing: 6px; }
 .ubikit-topbar-preview { max-width: 18em; padding: 0 6px; font-size: 0.9em; }
 .ubikit-topbar-preview:hover { color: #ffffff; }
+
+/* Shelf (Phase 5, spec §16.5) */
+.ubikit-shelf-card {
+    spacing: 6px;
+    padding: 6px 12px;
+}
+
+.ubikit-shelf-card-title {
+    font-weight: bold;
+}
+
+.ubikit-shelf-card-buttons {
+    spacing: 8px;
+}
+
+.ubikit-shelf-button {
+    padding: 0 4px;
+}
+
+.ubikit-shelf-count {
+    font-feature-settings: "tnum";
+    padding-left: 2px;
+}

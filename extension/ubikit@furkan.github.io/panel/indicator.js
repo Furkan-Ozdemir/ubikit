@@ -13,6 +13,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {UbikitClient} from '../dbus/client.js';
+import {activeShelfShell} from '../shelf/shelf-shell.js';
 import {clipboardCore, ShortcutManager, showMicOutcome} from '../shortcuts.js';
 import {ClipboardCard} from './clipboard-card.js';
 import {HistoryStore} from './graph-model.js';
@@ -20,10 +21,11 @@ import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
 import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender} from './model.js';
 import {ReadoutView} from './readouts.js';
+import {ShelfCard, shelfIcon} from './shelf-card.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 import {SystemView} from './system.js';
 import {monitorPrefs} from './system-model.js';
-import {TopbarExtras} from './topbar-extras.js';
+import {ShelfButton, TopbarExtras} from './topbar-extras.js';
 import {visibleToolCards} from './tools-model.js';
 import {UrlCard} from './url-card.js';
 
@@ -50,6 +52,8 @@ registerToolCard('clipboard', ({client, extensionPath, getStates}) =>
     new ClipboardCard({client, extensionPath, getState: () => getStates().get('clipboard_history') ?? null}));
 registerToolCard('url', ({client, extensionPath, getStates}) =>
     new UrlCard({client, extensionPath, getState: () => getStates().get('url_cleaner') ?? null}));
+registerToolCard('shelf', ({client, extensionPath, getStates}) =>
+    new ShelfCard({client, extensionPath, getState: () => getStates().get('shelf') ?? null}));
 
 const DURATIONS = [
     [15, () => _('For 15 minutes')],
@@ -162,6 +166,10 @@ class UbikitIndicator extends PanelMenu.Button {
                     return quickWindow !== null;
                 },
             }});
+        this._topbarExtras.addShelfButton(new ShelfButton({
+            gicon: shelfIcon(extension.path),
+            onClick: () => activeShelfShell()?.toggle('panel'),
+        }));
         this._shortcuts = new ShortcutManager(extension, this._client);
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
@@ -183,6 +191,12 @@ class UbikitIndicator extends PanelMenu.Button {
 
     get client() {
         return this._client;
+    }
+
+    /** Bottom-left corner of the Ubikit button, where panel-opened windows go. */
+    anchorPoint() {
+        const [x, y] = this.get_transformed_position();
+        return {x: Math.round(x), y: Math.round(y + this.height)};
     }
 
     // A missing schema (half-installed update) leaves the defaults in place.
