@@ -84,7 +84,8 @@ impl DesktopLauncher for GioLauncher {
 
     /// gio 0.22 moved `DesktopAppInfo` to the separate gio-unix crate, so the
     /// file is checked with `glib::KeyFile` and started by `gio launch`
-    /// (libglib2.0-bin, which gnome-shell depends on).
+    /// (libglib2.0-bin, which gnome-shell depends on) in the app's own
+    /// systemd scope, so restarting ubikitd.service leaves the app running.
     fn launch_desktop_file(&self, path: &Path) -> Result<(), String> {
         let invalid = || format!("{} is not a valid desktop file", path.display());
         let entry = glib::KeyFile::new();
@@ -96,19 +97,24 @@ impl DesktopLauncher for GioLauncher {
         if !application || entry.string("Desktop Entry", "Exec").is_err() {
             return Err(invalid());
         }
-        let mut child = std::process::Command::new("gio")
-            .arg("launch")
-            .arg(path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        // Reap it so it never lingers as a zombie.
-        std::thread::spawn(move || match child.wait() {
-            Ok(status) if !status.success() => tracing::warn!("gio launch exited with {status}"),
-            Ok(_) => {}
-            Err(e) => tracing::warn!("cannot wait for gio launch: {e}"),
-        });
-        Ok(())
+        let (args, app_id) = gio_launch(path)?;
+        crate::launcher::spawn_scoped(Path::new("gio"), &args, Some(&app_id))
+            .map_err(|e| e.to_string())
     }
+}
+
+/// `gio launch <path>` arguments and the desktop file id (its file name
+/// without `.desktop`) that names the app's scope.
+fn gio_launch(path: &Path) -> Result<(Vec<String>, String), String> {
+    let text = path
+        .to_str()
+        .ok_or_else(|| format!("{} is not a UTF-8 path", path.display()))?;
+    let app_id = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .to_string();
+    Ok((vec!["launch".to_string(), text.to_string()], app_id))
 }
 
 /// D-Bus-activates ubikit-shelf through org.freedesktop.Application.
@@ -273,6 +279,20 @@ mod tests {
         assert!(GioLauncher
             .launch_desktop_file(&root.join("link.desktop"))
             .is_err());
+    }
+
+    #[test]
+    fn desktop_files_open_through_gio_launch() {
+        assert_eq!(
+            gio_launch(Path::new("/h/ubikit-appimage-x.desktop")).unwrap(),
+            (
+                vec![
+                    "launch".to_string(),
+                    "/h/ubikit-appimage-x.desktop".to_string()
+                ],
+                "ubikit-appimage-x".to_string()
+            )
+        );
     }
 
     #[test]

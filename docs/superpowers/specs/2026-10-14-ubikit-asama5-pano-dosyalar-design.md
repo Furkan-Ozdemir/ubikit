@@ -1047,7 +1047,7 @@ Kendi yardımcımız kullanılmaz: Aşama 2'nin `ubikit-helper`'ı salt okunur t
    kullanıcı ad alanlarını kısıtlıyor; Electron tabanlı bu uygulama “sandbox” hatasıyla açılmayabilir. Kalıcı çözüm,
    yönetici yetkisiyle uygulamaya özel bir AppArmor profilidir; Ubikit bunu yapmaz." (liste alınamadıysa "…açılmayabilir"
    yerine "Electron tabanlıysa açılmayabilir").
-7. Sonuç bildirimi "Kuruldu: {Name}" + eylem "Aç" (`gio::DesktopAppInfo::from_filename(…).launch`).
+7. Sonuç bildirimi "Kuruldu: {Name}" + eylem "Aç" (`.desktop` `glib::KeyFile` ile doğrulanır, `gio launch <yol>` kendi `systemd-run --user --scope` kapsamında `app-ubikit-<kaçışlı kimlik>-<rastgele>.scope` çalışır; gio 0.22'de `DesktopAppInfo` yok).
 
 ## 13. GSettings
 
