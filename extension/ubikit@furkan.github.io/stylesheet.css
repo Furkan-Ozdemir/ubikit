@@ -131,3 +131,41 @@
 .ubikit-readout-dot-caution { background-color: #f6d32d; }
 .ubikit-readout-dot-critical { background-color: #e01b24; }
 .ubikit-readout-dot-unknown { background-color: rgba(255, 255, 255, 0.4); }
+
+/* Clipboard quick window (spec §16.2) */
+.ubikit-quick {
+    background-color: rgba(30, 30, 30, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 8px;
+    spacing: 6px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.ubikit-quick-top { spacing: 6px; }
+.ubikit-quick-search { min-height: 32px; }
+.ubikit-quick-band { spacing: 8px; padding: 6px 8px; border-radius: 8px; background-color: rgba(229, 165, 10, 0.18); }
+.ubikit-quick-body { spacing: 8px; }
+.ubikit-quick-list { spacing: 2px; }
+.ubikit-quick-section { font-size: 0.85em; font-weight: bold; color: rgba(255, 255, 255, 0.6); padding: 6px 8px 2px; }
+.ubikit-quick-row { border-radius: 8px; padding: 6px 8px; }
+.ubikit-quick-row:hover { background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-quick-row-highlight { background-color: rgba(53, 132, 228, 0.28); }
+.ubikit-quick-row-selected { border: 1px solid rgba(53, 132, 228, 0.8); }
+.ubikit-quick-row-box { spacing: 8px; }
+.ubikit-quick-row-right { spacing: 6px; }
+.ubikit-quick-pile { padding: 2px; border-radius: 999px; }
+.ubikit-quick-time { font-size: 0.85em; font-feature-settings: "tnum"; }
+.ubikit-quick-empty { padding: 24px; color: rgba(255, 255, 255, 0.6); }
+.ubikit-quick-preview { width: 280px; spacing: 6px; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.ubikit-quick-preview-text { font-family: monospace; font-size: 0.9em; }
+.ubikit-quick-preview-buttons { spacing: 6px; }
+.ubikit-quick-edit { min-height: 120px; }
+.ubikit-quick-footer { spacing: 6px; padding-top: 4px; }
+.ubikit-quick-small { padding: 3px 10px; font-size: 0.9em; }
+.ubikit-destructive { color: #ff7b63; }
+.ubikit-quick-resize { width: 14px; height: 14px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.15); }
+.ubikit-clip-text { min-height: 1.2em; }
+.ubikit-clip-match { background-color: rgba(53, 132, 228, 0.3); font-weight: bold; }
+.ubikit-clip-swatch { width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; border: 1px solid rgba(255, 255, 255, 0.3); }
+.ubikit-clip-thumb { border-radius: 4px; margin-right: 6px; }
+.ubikit-clip-missing { color: rgba(255, 255, 255, 0.45); }

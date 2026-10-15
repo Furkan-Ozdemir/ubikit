@@ -12,6 +12,7 @@ import Shell from 'gi://Shell';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {QuickWindow} from '../history/quick-window.js';
 import {setClipboardCore, suspendShortcut} from '../shortcuts.js';
 import {Paster} from './paster.js';
 import {clearSelections, currentOwner, MULTI_MIME, releaseSelection, useSelection, writeClipboard}
@@ -91,10 +92,38 @@ export class ClipboardCore {
         this._pasterTimeouts = new Map();
         this._pasterReads = new Set();
         setClipboardCore(this);
+        this._quickWindow = null;
     }
 
     get paster() {
         return this._paster ?? null;
+    }
+
+    get quickWindow() {
+        return this._quickWindow ?? null;
+    }
+
+    // The quick window object lives while the history feature is installed;
+    // its actors exist only while it is open.
+    _syncQuickWindow() {
+        const status = this._states.get('clipboard_history')?.status;
+        const want = status === 'running' || status === 'error';
+        if (want && !this._quickWindow) {
+            const core = this;
+            this._quickWindow = new QuickWindow({
+                client: this._client,
+                paster: {
+                    rememberTarget: () => core._paster?.rememberTarget() ?? global.display.focus_window,
+                    pasteFromHistory: (target, payload) => core._paster
+                        ? core._paster.pasteFromHistory(target, payload)
+                        : writeClipboard(payload).then(() => false),
+                },
+                getState: () => core._states.get('clipboard_history') ?? null,
+            });
+        } else if (!want && this._quickWindow) {
+            this._quickWindow.destroy();
+            this._quickWindow = null;
+        }
     }
 
     // A Paster (and its virtual keyboard) exists only while a feature that
@@ -147,6 +176,8 @@ export class ClipboardCore {
         }
         this._followClearSeq(states.get('clipboard_history'));
         this._syncPaster();
+        this._syncQuickWindow();
+        this._quickWindow?.onState(this._states.get('clipboard_history'));
     }
 
     // §7.7: the daemon decides, the Shell clears CLIPBOARD and PRIMARY.
@@ -167,6 +198,8 @@ export class ClipboardCore {
     }
 
     destroy() {
+        this._quickWindow?.destroy();
+        this._quickWindow = null;
         this._dropPaster();
         setClipboardCore(null);
         this._watcher?.disable();
