@@ -10,6 +10,7 @@ use ubikit_core::catalog::schema_id;
 use ubikit_core::settings::{PI_TRASH_AFTER_INSTALL, PI_WATCH_DOWNLOADS};
 
 use crate::client::UbikitProxy;
+use crate::i18n::fill;
 use crate::install_package;
 use crate::live;
 use crate::nautilus_cut_paste;
@@ -194,14 +195,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             gettext("Not found. .deb packages cannot be installed.")
         });
         let has_fuse = env["fuse2"] == true;
-        fuse.set_subtitle(&if has_fuse {
-            gettext("Installed")
-        } else {
-            format!(
-                "{} {FUSE_COMMAND}",
-                gettext("Not installed. To run AppImages, run in a terminal:")
-            )
-        });
+        fuse.set_subtitle(&fuse_subtitle(has_fuse));
         fuse_copy.set_visible(!has_fuse);
         apparmor.set_visible(env["userns_restricted"] == true);
         if let Some(row) = watch_row.upgrade() {
@@ -227,9 +221,30 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     shell.root.upcast()
 }
 
+/// The libfuse2 row: translators place the command within the sentence.
+fn fuse_subtitle(has_fuse: bool) -> String {
+    if has_fuse {
+        gettext("Installed")
+    } else {
+        fill(
+            &gettext("Not installed. To run AppImages, run in a terminal: {}"),
+            &[FUSE_COMMAND],
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fuse_row_names_the_command_in_its_sentence() {
+        assert_eq!(fuse_subtitle(true), "Installed");
+        assert_eq!(
+            fuse_subtitle(false),
+            "Not installed. To run AppImages, run in a terminal: sudo apt install libfuse2t64"
+        );
+    }
 
     #[test]
     fn files_row_explains_what_is_missing() {

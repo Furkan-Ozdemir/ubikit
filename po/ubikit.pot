@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-15 22:14+0300\n"
+"POT-Creation-Date: 2026-10-15 23:01+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -282,7 +282,7 @@ msgid "Copied links lose their tracking junk."
 msgstr ""
 
 #: crates/ubikit-core/src/catalog.rs:548
-#: crates/ubikit-settings/src/package_installer.rs:51
+#: crates/ubikit-settings/src/package_installer.rs:52
 msgid "Package Installer"
 msgstr ""
 
@@ -1103,26 +1103,26 @@ msgstr ""
 msgid "Pinned items exceed the storage limit."
 msgstr ""
 
-#: crates/ubikitd/src/features/clipboard_history.rs:250
-#: crates/ubikitd/src/features/clipboard_history.rs:580
+#: crates/ubikitd/src/features/clipboard_history.rs:255
+#: crates/ubikitd/src/features/clipboard_history.rs:585
 msgid "The clipboard history could not be saved: {}"
 msgstr ""
 
-#: crates/ubikitd/src/features/clipboard_history.rs:317
+#: crates/ubikitd/src/features/clipboard_history.rs:322
 msgid "Could not change the GNOME shortcut: {}"
 msgstr ""
 
-#: crates/ubikitd/src/features/clipboard_history.rs:412
+#: crates/ubikitd/src/features/clipboard_history.rs:417
 msgid "Super+V now opens clipboard history"
 msgstr ""
 
-#: crates/ubikitd/src/features/clipboard_history.rs:414
+#: crates/ubikitd/src/features/clipboard_history.rs:419
 msgid ""
 "Use Super+M for the GNOME notification list. Super+V goes back to GNOME when "
 "Ubikit clipboard history is removed."
 msgstr ""
 
-#: crates/ubikitd/src/features/clipboard_history.rs:749
+#: crates/ubikitd/src/features/clipboard_history.rs:754
 msgid "The clipboard history could not be read and was set aside."
 msgstr ""
 
@@ -1146,125 +1146,146 @@ msgstr ""
 msgid "This item is no longer on the shelf."
 msgstr ""
 
-#: crates/ubikitd/src/features/shelf.rs:430
+#: crates/ubikitd/src/features/shelf.rs:429
 msgid "The shelf record could not be read and was set aside."
 msgstr ""
 
-#: crates/ubikitd/src/features/shelf.rs:436
+#: crates/ubikitd/src/features/shelf.rs:435
 msgid ""
 "The shelf record could not be read. The shelf cannot be changed until it can "
 "be read."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:142
-#: crates/ubikitd/src/features/package_installer.rs:143
+#: crates/ubikitd/src/features/shelf.rs:580
+msgid "There is not enough disk space to keep this item."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:583
+msgid "Ubikit cannot write to its shelf folder."
+msgstr ""
+
+#: crates/ubikitd/src/features/shelf.rs:585
+msgid "This item could not be saved to the shelf."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:147
+#: crates/ubikit-settings/src/install_package.rs:599
+msgid "The file could not be checked."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:189
+#: crates/ubikitd/src/features/package_installer.rs:190
 #: crates/ubikit-settings/src/install_package.rs:144
 msgid "The file was not found."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:145
+#: crates/ubikitd/src/features/package_installer.rs:192
 msgid "This is not a regular file."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:153
+#: crates/ubikitd/src/features/package_installer.rs:200
 msgid "Only .deb packages and AppImages can be installed."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:156
+#: crates/ubikitd/src/features/package_installer.rs:203
 msgid "The file cannot be read."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:200
+#: crates/ubikitd/src/features/package_installer.rs:247
 msgid "This is not a valid .deb package."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:249
+#: crates/ubikitd/src/features/package_installer.rs:296
 msgid "This package does not fit this computer's architecture ({})."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:253
+#: crates/ubikitd/src/features/package_installer.rs:300
 msgid "This version is already installed."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:255
-#: crates/ubikitd/src/features/package_installer.rs:822
+#: crates/ubikitd/src/features/package_installer.rs:302
+#: crates/ubikitd/src/features/package_installer.rs:953
 msgid "The PackageKit service was not found."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:257
-#: crates/ubikitd/src/features/package_installer.rs:803
-#: crates/ubikit-settings/src/install_package.rs:272
+#: crates/ubikitd/src/features/package_installer.rs:304
+#: crates/ubikitd/src/features/package_installer.rs:933
+#: crates/ubikit-settings/src/install_package.rs:319
 msgid "Another installation is in progress."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:278
+#: crates/ubikitd/src/features/package_installer.rs:325
 msgid "The installation was cancelled; nothing was changed."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:575
+#: crates/ubikitd/src/features/package_installer.rs:548
+msgid "Check the file in the install window first."
+msgstr ""
+
+#: crates/ubikitd/src/features/package_installer.rs:708
 msgid "Permission was not granted; nothing was changed."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:579
-#: crates/ubikitd/src/features/package_installer.rs:588
-#: crates/ubikitd/src/features/package_installer.rs:626
-#: crates/ubikitd/src/features/package_installer.rs:640
+#: crates/ubikitd/src/features/package_installer.rs:712
+#: crates/ubikitd/src/features/package_installer.rs:721
+#: crates/ubikitd/src/features/package_installer.rs:759
+#: crates/ubikitd/src/features/package_installer.rs:773
 #: crates/ubikit-settings/src/install_package.rs:123
 msgid "Could not install: {}"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:581
+#: crates/ubikitd/src/features/package_installer.rs:714
 msgid "The installation failed."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:605
-#: crates/ubikitd/src/features/package_installer.rs:657
+#: crates/ubikitd/src/features/package_installer.rs:738
+#: crates/ubikitd/src/features/package_installer.rs:790
 #: crates/ubikit-settings/src/install_package.rs:122
 msgid "Installed: {}"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:611
+#: crates/ubikitd/src/features/package_installer.rs:744
 msgid "The downloaded file could not be moved to the Trash."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:660
+#: crates/ubikitd/src/features/package_installer.rs:793
 msgid "The app icon was not found."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:664
+#: crates/ubikitd/src/features/package_installer.rs:797
 #: crates/ubikit-settings/src/shelf.rs:135
-#: crates/ubikit-settings/src/install_package.rs:324
+#: crates/ubikit-settings/src/install_package.rs:371
 #: crates/ubikit-shelf/src/tiles.rs:278 crates/ubikit-shelf/src/tiles.rs:283
 #: crates/ubikit-shelf/src/tiles.rs:287
 #: extension/ubikit@furkan.github.io/panel/system.js:867
 msgid "Open"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:708
+#: crates/ubikitd/src/features/package_installer.rs:841
 #: crates/ubikit-settings/src/preset_offer.rs:47
-#: crates/ubikit-settings/src/install_package.rs:319
+#: crates/ubikit-settings/src/install_package.rs:366
 msgid "Install"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:708
+#: crates/ubikitd/src/features/package_installer.rs:841
 msgid "Ignore"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:710
+#: crates/ubikitd/src/features/package_installer.rs:843
 msgid "Package downloaded"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:711
+#: crates/ubikitd/src/features/package_installer.rs:844
 msgid "{} — install it?"
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:816
+#: crates/ubikitd/src/features/package_installer.rs:947
 #: crates/ubikitd/src/features/appimage_install.rs:269
-#: crates/ubikitd/src/features/appimage_install.rs:432
+#: crates/ubikitd/src/features/appimage_install.rs:464
 msgid "{} is already in ~/Applications."
 msgstr ""
 
-#: crates/ubikitd/src/features/package_installer.rs:837
+#: crates/ubikitd/src/features/package_installer.rs:968
 msgid "Could not open the install window: {}"
 msgstr ""
 
@@ -1277,11 +1298,15 @@ msgid "The tool did not finish in time."
 msgstr ""
 
 #: crates/ubikitd/src/features/appimage_install.rs:241
-#: crates/ubikitd/src/features/appimage_install.rs:427
+#: crates/ubikitd/src/features/appimage_install.rs:459
 msgid "This file is not an AppImage."
 msgstr ""
 
-#: crates/ubikitd/src/features/appimage_install.rs:424
+#: crates/ubikitd/src/features/appimage_install.rs:434
+msgid "The file changed after it was checked. Open it again to confirm."
+msgstr ""
+
+#: crates/ubikitd/src/features/appimage_install.rs:453
 msgid "The file name is not valid UTF-8. Rename the file and try again."
 msgstr ""
 
@@ -1316,7 +1341,7 @@ msgid "The disk service did not answer in time"
 msgstr ""
 
 #: crates/ubikit-settings/src/client.rs:81
-#: crates/ubikit-settings/src/install_package.rs:523
+#: crates/ubikit-settings/src/install_package.rs:580
 msgid "Unexpected reply from the Ubikit service"
 msgstr ""
 
@@ -1390,7 +1415,7 @@ msgid "Import failed"
 msgstr ""
 
 #: crates/ubikit-settings/src/general.rs:131
-#: crates/ubikit-settings/src/install_package.rs:636
+#: crates/ubikit-settings/src/install_package.rs:718
 #: crates/ubikit-shelf/src/window.rs:504
 #: extension/ubikit@furkan.github.io/history/quick-window.js:244
 msgid "Close"
@@ -1464,7 +1489,7 @@ msgstr ""
 #: crates/ubikit-settings/src/clipboard_history.rs:195
 #: crates/ubikit-settings/src/shelf.rs:127
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:103
-#: crates/ubikit-settings/src/package_installer.rs:58
+#: crates/ubikit-settings/src/package_installer.rs:59
 msgid "Enabled"
 msgstr ""
 
@@ -1991,9 +2016,9 @@ msgstr ""
 #: crates/ubikit-settings/src/monitor/helper_install.rs:357
 #: crates/ubikit-settings/src/clipboard_history.rs:409
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:67
-#: crates/ubikit-settings/src/install_package.rs:317
-#: crates/ubikit-settings/src/install_package.rs:482
-#: crates/ubikit-settings/src/install_package.rs:638
+#: crates/ubikit-settings/src/install_package.rs:364
+#: crates/ubikit-settings/src/install_package.rs:530
+#: crates/ubikit-settings/src/install_package.rs:720
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:321
 #: extension/ubikit@furkan.github.io/history/widgets.js:239
 #: extension/ubikit@furkan.github.io/history/widgets.js:340
@@ -2749,41 +2774,41 @@ msgid "deb, AppImage, install, apt"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:809
-#: crates/ubikit-settings/src/package_installer.rs:64
+#: crates/ubikit-settings/src/package_installer.rs:65
 msgid "Watch the Downloads folder"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:811
-#: crates/ubikit-settings/src/package_installer.rs:66
+#: crates/ubikit-settings/src/package_installer.rs:67
 msgid ""
 "When a new .deb or AppImage is downloaded, you are asked whether to install "
 "it. Nothing is installed by itself."
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:818
-#: crates/ubikit-settings/src/package_installer.rs:73
-#: crates/ubikit-settings/src/install_package.rs:303
+#: crates/ubikit-settings/src/package_installer.rs:74
+#: crates/ubikit-settings/src/install_package.rs:350
 msgid "Move the download to Trash after installing"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:819
-#: crates/ubikit-settings/src/package_installer.rs:74
+#: crates/ubikit-settings/src/package_installer.rs:75
 msgid "Only for .deb packages."
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:825
-#: crates/ubikit-settings/src/package_installer.rs:82
-#: crates/ubikit-settings/src/package_installer.rs:146
+#: crates/ubikit-settings/src/package_installer.rs:83
+#: crates/ubikit-settings/src/package_installer.rs:147
 msgid "Choose a file and install…"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:832
-#: crates/ubikit-settings/src/package_installer.rs:89
+#: crates/ubikit-settings/src/package_installer.rs:90
 msgid "AppImage location"
 msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:839
-#: crates/ubikit-settings/src/package_installer.rs:102
+#: crates/ubikit-settings/src/package_installer.rs:103
 msgid "Requirements"
 msgstr ""
 
@@ -3382,7 +3407,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/url_cleaner.rs:391
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:114
-#: crates/ubikit-settings/src/package_installer.rs:36
+#: crates/ubikit-settings/src/package_installer.rs:37
 #: crates/ubikit-shelf/src/tiles.rs:284 crates/ubikit-shelf/src/tiles.rs:286
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:231
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:250
@@ -3577,65 +3602,65 @@ msgstr ""
 msgid "Shelf is not installed"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:28
+#: crates/ubikit-settings/src/package_installer.rs:29
 msgid "The Files Shortcuts feature is not installed"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:53
+#: crates/ubikit-settings/src/package_installer.rs:54
 msgid ""
 "Install .deb packages and AppImages you downloaded. You always confirm first."
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:93
+#: crates/ubikit-settings/src/package_installer.rs:94
 msgid "Open Folder"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:106
+#: crates/ubikit-settings/src/package_installer.rs:107
 msgid "PackageKit"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:110
+#: crates/ubikit-settings/src/package_installer.rs:111
 msgid "FUSE 2 (to run AppImages)"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:116
+#: crates/ubikit-settings/src/package_installer.rs:117
 msgid "Electron AppImages"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:118
+#: crates/ubikit-settings/src/package_installer.rs:119
 msgid ""
 "Ubuntu 24.04 restricts unprivileged user namespaces, so some Electron-based "
 "AppImages fail with a “sandbox” error. The lasting fix is an app-specific "
 "AppArmor profile, which needs administrator rights; Ubikit does not do this."
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:123
+#: crates/ubikit-settings/src/package_installer.rs:124
 msgid "“Install with Ubikit” in Files"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:139
+#: crates/ubikit-settings/src/package_installer.rs:140
 msgid "Packages"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:192
+#: crates/ubikit-settings/src/package_installer.rs:193
 #: extension/ubikit@furkan.github.io/panel/system.js:1113
 msgid "Available"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:194
+#: crates/ubikit-settings/src/package_installer.rs:195
 msgid "Not found. .deb packages cannot be installed."
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:198
+#: crates/ubikit-settings/src/package_installer.rs:203
+msgid "The Downloads folder was not found."
+msgstr ""
+
+#: crates/ubikit-settings/src/package_installer.rs:227
 msgid "Installed"
 msgstr ""
 
-#: crates/ubikit-settings/src/package_installer.rs:202
-msgid "Not installed. To run AppImages, run in a terminal:"
-msgstr ""
-
-#: crates/ubikit-settings/src/package_installer.rs:209
-msgid "The Downloads folder was not found."
+#: crates/ubikit-settings/src/package_installer.rs:230
+msgid "Not installed. To run AppImages, run in a terminal: {}"
 msgstr ""
 
 #: crates/ubikit-settings/src/install_package.rs:47
@@ -3735,11 +3760,11 @@ msgstr ""
 msgid "Path"
 msgstr ""
 
-#: crates/ubikit-settings/src/install_package.rs:363
+#: crates/ubikit-settings/src/install_package.rs:410
 msgid "Install package"
 msgstr ""
 
-#: crates/ubikit-settings/src/install_package.rs:436
+#: crates/ubikit-settings/src/install_package.rs:484
 msgid "The app could not be opened."
 msgstr ""
 

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-15 22:14+0300\n"
+"POT-Creation-Date: 2026-10-15 23:01+0300\n"
 "PO-Revision-Date: 2026-10-15 23:30+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -294,7 +294,7 @@ msgid "Copied links lose their tracking junk."
 msgstr "Kopyalanan bağlantılar izleme kalıntılarından arınır."
 
 #: crates/ubikit-core/src/catalog.rs:548
-#: crates/ubikit-settings/src/package_installer.rs:51
+#: crates/ubikit-settings/src/package_installer.rs:52
 msgid "Package Installer"
 msgstr "Paket Yükleyici"
 
@@ -1139,20 +1139,20 @@ msgstr "Bu öğe artık kullanılamıyor."
 msgid "Pinned items exceed the storage limit."
 msgstr "Sabitlenen öğeler depolama sınırını aşıyor."
 
-#: crates/ubikitd/src/features/clipboard_history.rs:250
-#: crates/ubikitd/src/features/clipboard_history.rs:580
+#: crates/ubikitd/src/features/clipboard_history.rs:255
+#: crates/ubikitd/src/features/clipboard_history.rs:585
 msgid "The clipboard history could not be saved: {}"
 msgstr "Pano geçmişi kaydedilemedi: {}"
 
-#: crates/ubikitd/src/features/clipboard_history.rs:317
+#: crates/ubikitd/src/features/clipboard_history.rs:322
 msgid "Could not change the GNOME shortcut: {}"
 msgstr "GNOME kısayolu değiştirilemedi: {}"
 
-#: crates/ubikitd/src/features/clipboard_history.rs:412
+#: crates/ubikitd/src/features/clipboard_history.rs:417
 msgid "Super+V now opens clipboard history"
 msgstr "Super+V artık pano geçmişini açar"
 
-#: crates/ubikitd/src/features/clipboard_history.rs:414
+#: crates/ubikitd/src/features/clipboard_history.rs:419
 msgid ""
 "Use Super+M for the GNOME notification list. Super+V goes back to GNOME when "
 "Ubikit clipboard history is removed."
@@ -1160,7 +1160,7 @@ msgstr ""
 "GNOME bildirim listesi için Super+M'yi kullanın. Ubikit pano geçmişi "
 "kaldırıldığında Super+V GNOME'a geri verilir."
 
-#: crates/ubikitd/src/features/clipboard_history.rs:749
+#: crates/ubikitd/src/features/clipboard_history.rs:754
 msgid "The clipboard history could not be read and was set aside."
 msgstr "Pano geçmişi okunamadı ve bir kenara ayrıldı."
 
@@ -1184,125 +1184,146 @@ msgstr "Yığınlar en çok dört düzey iç içe olabilir"
 msgid "This item is no longer on the shelf."
 msgstr "Bu öğe artık rafta değil."
 
-#: crates/ubikitd/src/features/shelf.rs:430
+#: crates/ubikitd/src/features/shelf.rs:429
 msgid "The shelf record could not be read and was set aside."
 msgstr "Raf kaydı okunamadı ve bir kenara ayrıldı."
 
-#: crates/ubikitd/src/features/shelf.rs:436
+#: crates/ubikitd/src/features/shelf.rs:435
 msgid ""
 "The shelf record could not be read. The shelf cannot be changed until it can "
 "be read."
 msgstr "Raf kaydı okunamadı. Kayıt okunabilene kadar raf değiştirilemez."
 
-#: crates/ubikitd/src/features/package_installer.rs:142
-#: crates/ubikitd/src/features/package_installer.rs:143
+#: crates/ubikitd/src/features/shelf.rs:580
+msgid "There is not enough disk space to keep this item."
+msgstr "Bu öğeyi saklamak için yeterli disk alanı yok."
+
+#: crates/ubikitd/src/features/shelf.rs:583
+msgid "Ubikit cannot write to its shelf folder."
+msgstr "Ubikit raf klasörüne yazamıyor."
+
+#: crates/ubikitd/src/features/shelf.rs:585
+msgid "This item could not be saved to the shelf."
+msgstr "Bu öğe rafa kaydedilemedi."
+
+#: crates/ubikitd/src/features/package_installer.rs:147
+#: crates/ubikit-settings/src/install_package.rs:599
+msgid "The file could not be checked."
+msgstr "Dosya denetlenemedi."
+
+#: crates/ubikitd/src/features/package_installer.rs:189
+#: crates/ubikitd/src/features/package_installer.rs:190
 #: crates/ubikit-settings/src/install_package.rs:144
 msgid "The file was not found."
 msgstr "Dosya bulunamadı."
 
-#: crates/ubikitd/src/features/package_installer.rs:145
+#: crates/ubikitd/src/features/package_installer.rs:192
 msgid "This is not a regular file."
 msgstr "Bu normal bir dosya değil."
 
-#: crates/ubikitd/src/features/package_installer.rs:153
+#: crates/ubikitd/src/features/package_installer.rs:200
 msgid "Only .deb packages and AppImages can be installed."
 msgstr "Yalnızca .deb paketleri ve AppImage'lar kurulabilir."
 
-#: crates/ubikitd/src/features/package_installer.rs:156
+#: crates/ubikitd/src/features/package_installer.rs:203
 msgid "The file cannot be read."
 msgstr "Dosya okunamıyor."
 
-#: crates/ubikitd/src/features/package_installer.rs:200
+#: crates/ubikitd/src/features/package_installer.rs:247
 msgid "This is not a valid .deb package."
 msgstr "Bu geçerli bir .deb paketi değil."
 
-#: crates/ubikitd/src/features/package_installer.rs:249
+#: crates/ubikitd/src/features/package_installer.rs:296
 msgid "This package does not fit this computer's architecture ({})."
 msgstr "Bu paket bu bilgisayarın mimarisine uygun değil ({})."
 
-#: crates/ubikitd/src/features/package_installer.rs:253
+#: crates/ubikitd/src/features/package_installer.rs:300
 msgid "This version is already installed."
 msgstr "Bu sürüm zaten kurulu."
 
-#: crates/ubikitd/src/features/package_installer.rs:255
-#: crates/ubikitd/src/features/package_installer.rs:822
+#: crates/ubikitd/src/features/package_installer.rs:302
+#: crates/ubikitd/src/features/package_installer.rs:953
 msgid "The PackageKit service was not found."
 msgstr "PackageKit hizmeti bulunamadı."
 
-#: crates/ubikitd/src/features/package_installer.rs:257
-#: crates/ubikitd/src/features/package_installer.rs:803
-#: crates/ubikit-settings/src/install_package.rs:272
+#: crates/ubikitd/src/features/package_installer.rs:304
+#: crates/ubikitd/src/features/package_installer.rs:933
+#: crates/ubikit-settings/src/install_package.rs:319
 msgid "Another installation is in progress."
 msgstr "Başka bir kurulum sürüyor."
 
-#: crates/ubikitd/src/features/package_installer.rs:278
+#: crates/ubikitd/src/features/package_installer.rs:325
 msgid "The installation was cancelled; nothing was changed."
 msgstr "Kurulum iptal edildi; hiçbir şey değişmedi."
 
-#: crates/ubikitd/src/features/package_installer.rs:575
+#: crates/ubikitd/src/features/package_installer.rs:548
+msgid "Check the file in the install window first."
+msgstr "Önce dosyayı kurulum penceresinde denetleyin."
+
+#: crates/ubikitd/src/features/package_installer.rs:708
 msgid "Permission was not granted; nothing was changed."
 msgstr "Yetki verilmedi; hiçbir şey değişmedi."
 
-#: crates/ubikitd/src/features/package_installer.rs:579
-#: crates/ubikitd/src/features/package_installer.rs:588
-#: crates/ubikitd/src/features/package_installer.rs:626
-#: crates/ubikitd/src/features/package_installer.rs:640
+#: crates/ubikitd/src/features/package_installer.rs:712
+#: crates/ubikitd/src/features/package_installer.rs:721
+#: crates/ubikitd/src/features/package_installer.rs:759
+#: crates/ubikitd/src/features/package_installer.rs:773
 #: crates/ubikit-settings/src/install_package.rs:123
 msgid "Could not install: {}"
 msgstr "Kurulamadı: {}"
 
-#: crates/ubikitd/src/features/package_installer.rs:581
+#: crates/ubikitd/src/features/package_installer.rs:714
 msgid "The installation failed."
 msgstr "Kurulum başarısız oldu."
 
-#: crates/ubikitd/src/features/package_installer.rs:605
-#: crates/ubikitd/src/features/package_installer.rs:657
+#: crates/ubikitd/src/features/package_installer.rs:738
+#: crates/ubikitd/src/features/package_installer.rs:790
 #: crates/ubikit-settings/src/install_package.rs:122
 msgid "Installed: {}"
 msgstr "Kuruldu: {}"
 
-#: crates/ubikitd/src/features/package_installer.rs:611
+#: crates/ubikitd/src/features/package_installer.rs:744
 msgid "The downloaded file could not be moved to the Trash."
 msgstr "İndirilen dosya Çöp'e taşınamadı."
 
-#: crates/ubikitd/src/features/package_installer.rs:660
+#: crates/ubikitd/src/features/package_installer.rs:793
 msgid "The app icon was not found."
 msgstr "Uygulama simgesi bulunamadı."
 
-#: crates/ubikitd/src/features/package_installer.rs:664
+#: crates/ubikitd/src/features/package_installer.rs:797
 #: crates/ubikit-settings/src/shelf.rs:135
-#: crates/ubikit-settings/src/install_package.rs:324
+#: crates/ubikit-settings/src/install_package.rs:371
 #: crates/ubikit-shelf/src/tiles.rs:278 crates/ubikit-shelf/src/tiles.rs:283
 #: crates/ubikit-shelf/src/tiles.rs:287
 #: extension/ubikit@furkan.github.io/panel/system.js:867
 msgid "Open"
 msgstr "Aç"
 
-#: crates/ubikitd/src/features/package_installer.rs:708
+#: crates/ubikitd/src/features/package_installer.rs:841
 #: crates/ubikit-settings/src/preset_offer.rs:47
-#: crates/ubikit-settings/src/install_package.rs:319
+#: crates/ubikit-settings/src/install_package.rs:366
 msgid "Install"
 msgstr "Kur"
 
-#: crates/ubikitd/src/features/package_installer.rs:708
+#: crates/ubikitd/src/features/package_installer.rs:841
 msgid "Ignore"
 msgstr "Yok say"
 
-#: crates/ubikitd/src/features/package_installer.rs:710
+#: crates/ubikitd/src/features/package_installer.rs:843
 msgid "Package downloaded"
 msgstr "Paket indirildi"
 
-#: crates/ubikitd/src/features/package_installer.rs:711
+#: crates/ubikitd/src/features/package_installer.rs:844
 msgid "{} — install it?"
 msgstr "{} kurulsun mu?"
 
-#: crates/ubikitd/src/features/package_installer.rs:816
+#: crates/ubikitd/src/features/package_installer.rs:947
 #: crates/ubikitd/src/features/appimage_install.rs:269
-#: crates/ubikitd/src/features/appimage_install.rs:432
+#: crates/ubikitd/src/features/appimage_install.rs:464
 msgid "{} is already in ~/Applications."
 msgstr "{} zaten ~/Applications içinde."
 
-#: crates/ubikitd/src/features/package_installer.rs:837
+#: crates/ubikitd/src/features/package_installer.rs:968
 msgid "Could not open the install window: {}"
 msgstr "Kurulum penceresi açılamadı: {}"
 
@@ -1315,11 +1336,15 @@ msgid "The tool did not finish in time."
 msgstr "Araç zamanında bitmedi."
 
 #: crates/ubikitd/src/features/appimage_install.rs:241
-#: crates/ubikitd/src/features/appimage_install.rs:427
+#: crates/ubikitd/src/features/appimage_install.rs:459
 msgid "This file is not an AppImage."
 msgstr "Bu dosya bir AppImage değil."
 
-#: crates/ubikitd/src/features/appimage_install.rs:424
+#: crates/ubikitd/src/features/appimage_install.rs:434
+msgid "The file changed after it was checked. Open it again to confirm."
+msgstr "Dosya denetlendikten sonra değişti. Onaylamak için yeniden açın."
+
+#: crates/ubikitd/src/features/appimage_install.rs:453
 msgid "The file name is not valid UTF-8. Rename the file and try again."
 msgstr ""
 "Dosya adı geçerli UTF-8 değil. Dosyayı yeniden adlandırıp tekrar deneyin."
@@ -1355,7 +1380,7 @@ msgid "The disk service did not answer in time"
 msgstr "Disk hizmeti zamanında yanıt vermedi"
 
 #: crates/ubikit-settings/src/client.rs:81
-#: crates/ubikit-settings/src/install_package.rs:523
+#: crates/ubikit-settings/src/install_package.rs:580
 msgid "Unexpected reply from the Ubikit service"
 msgstr "Ubikit hizmetinden beklenmeyen yanıt geldi"
 
@@ -1435,7 +1460,7 @@ msgid "Import failed"
 msgstr "İçe aktarma başarısız"
 
 #: crates/ubikit-settings/src/general.rs:131
-#: crates/ubikit-settings/src/install_package.rs:636
+#: crates/ubikit-settings/src/install_package.rs:718
 #: crates/ubikit-shelf/src/window.rs:504
 #: extension/ubikit@furkan.github.io/history/quick-window.js:244
 msgid "Close"
@@ -1511,7 +1536,7 @@ msgstr "Üst çubuktaki Ubikit menüsünün Kontroller sekmesinden açın."
 #: crates/ubikit-settings/src/clipboard_history.rs:195
 #: crates/ubikit-settings/src/shelf.rs:127
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:103
-#: crates/ubikit-settings/src/package_installer.rs:58
+#: crates/ubikit-settings/src/package_installer.rs:59
 msgid "Enabled"
 msgstr "Etkin"
 
@@ -2050,9 +2075,9 @@ msgstr "Bu kısayolu GNOME “{}” için kullanıyor. Yine de kullanılsın mı
 #: crates/ubikit-settings/src/monitor/helper_install.rs:357
 #: crates/ubikit-settings/src/clipboard_history.rs:409
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:67
-#: crates/ubikit-settings/src/install_package.rs:317
-#: crates/ubikit-settings/src/install_package.rs:482
-#: crates/ubikit-settings/src/install_package.rs:638
+#: crates/ubikit-settings/src/install_package.rs:364
+#: crates/ubikit-settings/src/install_package.rs:530
+#: crates/ubikit-settings/src/install_package.rs:720
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:321
 #: extension/ubikit@furkan.github.io/history/widgets.js:239
 #: extension/ubikit@furkan.github.io/history/widgets.js:340
@@ -2831,12 +2856,12 @@ msgid "deb, AppImage, install, apt"
 msgstr "deb, AppImage, kur, kurulum, apt"
 
 #: crates/ubikit-settings/src/search.rs:809
-#: crates/ubikit-settings/src/package_installer.rs:64
+#: crates/ubikit-settings/src/package_installer.rs:65
 msgid "Watch the Downloads folder"
 msgstr "İndirilenler klasörünü izle"
 
 #: crates/ubikit-settings/src/search.rs:811
-#: crates/ubikit-settings/src/package_installer.rs:66
+#: crates/ubikit-settings/src/package_installer.rs:67
 msgid ""
 "When a new .deb or AppImage is downloaded, you are asked whether to install "
 "it. Nothing is installed by itself."
@@ -2845,29 +2870,29 @@ msgstr ""
 "sorulur. Hiçbir şey kendiliğinden kurulmaz."
 
 #: crates/ubikit-settings/src/search.rs:818
-#: crates/ubikit-settings/src/package_installer.rs:73
-#: crates/ubikit-settings/src/install_package.rs:303
+#: crates/ubikit-settings/src/package_installer.rs:74
+#: crates/ubikit-settings/src/install_package.rs:350
 msgid "Move the download to Trash after installing"
 msgstr "Kurulumdan sonra indirileni Çöp'e taşı"
 
 #: crates/ubikit-settings/src/search.rs:819
-#: crates/ubikit-settings/src/package_installer.rs:74
+#: crates/ubikit-settings/src/package_installer.rs:75
 msgid "Only for .deb packages."
 msgstr "Yalnızca .deb paketleri için."
 
 #: crates/ubikit-settings/src/search.rs:825
-#: crates/ubikit-settings/src/package_installer.rs:82
-#: crates/ubikit-settings/src/package_installer.rs:146
+#: crates/ubikit-settings/src/package_installer.rs:83
+#: crates/ubikit-settings/src/package_installer.rs:147
 msgid "Choose a file and install…"
 msgstr "Dosya seç ve kur…"
 
 #: crates/ubikit-settings/src/search.rs:832
-#: crates/ubikit-settings/src/package_installer.rs:89
+#: crates/ubikit-settings/src/package_installer.rs:90
 msgid "AppImage location"
 msgstr "AppImage konumu"
 
 #: crates/ubikit-settings/src/search.rs:839
-#: crates/ubikit-settings/src/package_installer.rs:102
+#: crates/ubikit-settings/src/package_installer.rs:103
 msgid "Requirements"
 msgstr "Gereksinimler"
 
@@ -3489,7 +3514,7 @@ msgstr "Yapıştır"
 
 #: crates/ubikit-settings/src/url_cleaner.rs:391
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:114
-#: crates/ubikit-settings/src/package_installer.rs:36
+#: crates/ubikit-settings/src/package_installer.rs:37
 #: crates/ubikit-shelf/src/tiles.rs:284 crates/ubikit-shelf/src/tiles.rs:286
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:231
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:250
@@ -3693,34 +3718,34 @@ msgstr "Özellik Merkezi'nde göster"
 msgid "Shelf is not installed"
 msgstr "Raf kurulu değil"
 
-#: crates/ubikit-settings/src/package_installer.rs:28
+#: crates/ubikit-settings/src/package_installer.rs:29
 msgid "The Files Shortcuts feature is not installed"
 msgstr "Dosyalar Kısayolları özelliği kurulu değil"
 
-#: crates/ubikit-settings/src/package_installer.rs:53
+#: crates/ubikit-settings/src/package_installer.rs:54
 msgid ""
 "Install .deb packages and AppImages you downloaded. You always confirm first."
 msgstr ""
 "İndirdiğiniz .deb paketlerini ve AppImage'ları kurun. Her zaman önce siz "
 "onaylarsınız."
 
-#: crates/ubikit-settings/src/package_installer.rs:93
+#: crates/ubikit-settings/src/package_installer.rs:94
 msgid "Open Folder"
 msgstr "Klasörü Aç"
 
-#: crates/ubikit-settings/src/package_installer.rs:106
+#: crates/ubikit-settings/src/package_installer.rs:107
 msgid "PackageKit"
 msgstr "PackageKit"
 
-#: crates/ubikit-settings/src/package_installer.rs:110
+#: crates/ubikit-settings/src/package_installer.rs:111
 msgid "FUSE 2 (to run AppImages)"
 msgstr "FUSE 2 (AppImage çalıştırmak için)"
 
-#: crates/ubikit-settings/src/package_installer.rs:116
+#: crates/ubikit-settings/src/package_installer.rs:117
 msgid "Electron AppImages"
 msgstr "Electron AppImage'ları"
 
-#: crates/ubikit-settings/src/package_installer.rs:118
+#: crates/ubikit-settings/src/package_installer.rs:119
 msgid ""
 "Ubuntu 24.04 restricts unprivileged user namespaces, so some Electron-based "
 "AppImages fail with a “sandbox” error. The lasting fix is an app-specific "
@@ -3731,34 +3756,34 @@ msgstr ""
 "yönetici yetkisiyle uygulamaya özel bir AppArmor profilidir; Ubikit bunu "
 "yapmaz."
 
-#: crates/ubikit-settings/src/package_installer.rs:123
+#: crates/ubikit-settings/src/package_installer.rs:124
 msgid "“Install with Ubikit” in Files"
 msgstr "Dosyalar'da “Ubikit ile kur”"
 
-#: crates/ubikit-settings/src/package_installer.rs:139
+#: crates/ubikit-settings/src/package_installer.rs:140
 msgid "Packages"
 msgstr "Paketler"
 
-#: crates/ubikit-settings/src/package_installer.rs:192
+#: crates/ubikit-settings/src/package_installer.rs:193
 #: extension/ubikit@furkan.github.io/panel/system.js:1113
 msgid "Available"
 msgstr "Kullanılabilir"
 
-#: crates/ubikit-settings/src/package_installer.rs:194
+#: crates/ubikit-settings/src/package_installer.rs:195
 msgid "Not found. .deb packages cannot be installed."
 msgstr "Bulunamadı. .deb paketleri kurulamaz."
 
-#: crates/ubikit-settings/src/package_installer.rs:198
+#: crates/ubikit-settings/src/package_installer.rs:203
+msgid "The Downloads folder was not found."
+msgstr "İndirilenler klasörü bulunamadı."
+
+#: crates/ubikit-settings/src/package_installer.rs:227
 msgid "Installed"
 msgstr "Kurulu"
 
-#: crates/ubikit-settings/src/package_installer.rs:202
-msgid "Not installed. To run AppImages, run in a terminal:"
-msgstr "Kurulu değil. AppImage çalıştırmak için terminalde çalıştırın:"
-
-#: crates/ubikit-settings/src/package_installer.rs:209
-msgid "The Downloads folder was not found."
-msgstr "İndirilenler klasörü bulunamadı."
+#: crates/ubikit-settings/src/package_installer.rs:230
+msgid "Not installed. To run AppImages, run in a terminal: {}"
+msgstr "Kurulu değil. AppImage çalıştırmak için terminalde çalıştırın: {}"
 
 #: crates/ubikit-settings/src/install_package.rs:47
 msgid ""
@@ -3869,11 +3894,11 @@ msgstr "Dosya"
 msgid "Path"
 msgstr "Yol"
 
-#: crates/ubikit-settings/src/install_package.rs:363
+#: crates/ubikit-settings/src/install_package.rs:410
 msgid "Install package"
 msgstr "Paket kur"
 
-#: crates/ubikit-settings/src/install_package.rs:436
+#: crates/ubikit-settings/src/install_package.rs:484
 msgid "The app could not be opened."
 msgstr "Uygulama açılamadı."
 
