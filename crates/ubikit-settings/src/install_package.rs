@@ -222,6 +222,52 @@ impl JobTracker {
     }
 }
 
+/// Which inspection this window waits for. `inspect` answers at once with
+/// the inspection's id; the service runs its tools afterwards and puts the
+/// result in its state, which may be handled before or after that reply.
+#[derive(Default)]
+pub struct InspectWait {
+    waiting: bool,
+    id: Option<u64>,
+    latest: Option<Value>,
+}
+
+impl InspectWait {
+    /// `inspect` was sent.
+    pub fn request(&mut self) {
+        self.waiting = true;
+        self.id = None;
+    }
+
+    /// The `inspect` reply's inspection; the finished one to show, if any.
+    pub fn started(&mut self, inspection: &Value) -> Option<Value> {
+        self.id = inspection["id"].as_u64();
+        let latest = self.latest.clone()?;
+        self.check(&latest)
+    }
+
+    /// The inspection in a state update.
+    pub fn offer(&mut self, inspection: &Value) -> Option<Value> {
+        self.latest = Some(inspection.clone());
+        self.check(inspection)
+    }
+
+    fn check(&mut self, inspection: &Value) -> Option<Value> {
+        let id = self.id.filter(|_| self.waiting)?;
+        let seen = inspection["id"].as_u64()?;
+        if seen > id {
+            // Another inspection replaced ours before it finished.
+            self.waiting = false;
+            return Some(json!({"id": id, "status": "failed", "info": null, "error": null}));
+        }
+        if seen != id || inspection["status"] == "running" {
+            return None;
+        }
+        self.waiting = false;
+        Some(inspection.clone())
+    }
+}
+
 /// The installed app's entry. gio 0.22 keeps `DesktopAppInfo` in the
 /// separate gio-unix crate, so the entry is found among the apps GIO knows
 /// by its desktop id (the file name in ~/.local/share/applications).
@@ -238,6 +284,7 @@ struct Ui {
     /// The canonical path of the file shown, `None` when it cannot be used.
     path: RefCell<Option<PathBuf>>,
     tracker: RefCell<JobTracker>,
+    inspect: RefCell<InspectWait>,
     icon: gtk::Image,
     title: gtk::Label,
     rows: adw::PreferencesGroup,
@@ -371,6 +418,7 @@ impl Ui {
             proxy,
             path: RefCell::new(None),
             tracker: RefCell::new(JobTracker::new(PathBuf::new())),
+            inspect: RefCell::new(InspectWait::default()),
             icon,
             title,
             rows,
@@ -512,19 +560,46 @@ impl Ui {
         let text = path.to_string_lossy().into_owned();
         let weak = Rc::downgrade(self);
         let proxy = self.proxy.clone();
+        self.inspect.borrow_mut().request();
         glib::spawn_future_local(async move {
+            // The reply only names the inspection; its result comes with a
+            // state update once the service's tools finished.
             let result = live::invoke(&proxy, ID, "inspect", json!({"path": text})).await;
             let Some(ui) = weak.upgrade() else { return };
             if ui.path.borrow().as_ref() != Some(&path) {
                 return; // a newer request replaced this one
             }
             match result {
-                Ok(reply) if reply["info"].is_object() => ui.show_info(&path, &reply["info"]),
-                Ok(_) => ui.show_reason(&gettext("Unexpected reply from the Ubikit service")),
-                Err(e) => ui.show_reason(&e),
+                Ok(reply) if reply["inspection"]["id"].is_u64() => {
+                    let done = ui.inspect.borrow_mut().started(&reply["inspection"]);
+                    if let Some(inspection) = done {
+                        ui.show_inspection(&path, &inspection);
+                    }
+                }
+                Ok(_) => {
+                    ui.show_reason(&gettext("Unexpected reply from the Ubikit service"));
+                    ui.present_once_loaded();
+                }
+                Err(e) => {
+                    ui.show_reason(&e);
+                    ui.present_once_loaded();
+                }
             }
-            ui.present_once_loaded();
         });
+    }
+
+    fn show_inspection(&self, path: &Path, inspection: &Value) {
+        if inspection["status"] == "done" && inspection["info"].is_object() {
+            self.show_info(path, &inspection["info"]);
+        } else {
+            self.show_reason(
+                &inspection["error"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| gettext("The file could not be checked.")),
+            );
+        }
+        self.present_once_loaded();
     }
 
     fn present_once_loaded(&self) {
@@ -613,6 +688,13 @@ impl Ui {
     }
 
     fn follow(&self, state: &Value) {
+        if state["inspection"].is_object() {
+            let done = self.inspect.borrow_mut().offer(&state["inspection"]);
+            let path = self.path.borrow().clone();
+            if let (Some(inspection), Some(path)) = (done, path) {
+                self.show_inspection(&path, &inspection);
+            }
+        }
         let shown = self.tracker.borrow_mut().offer(&state["job"]);
         if let Some(job) = shown {
             self.show_job(&job);
@@ -923,5 +1005,49 @@ mod tests {
         t.request_failed();
         assert!(!t.requested());
         assert_eq!(t.offer(&job(5, "/d/x.deb", "done")), None);
+    }
+
+    fn inspection(id: u64, status: &str) -> Value {
+        json!({"id": id, "path": "/d/a.deb", "status": status,
+               "info": if status == "done" { json!({"kind": "deb"}) } else { Value::Null },
+               "error": if status == "failed" { json!("bad") } else { Value::Null }})
+    }
+
+    #[test]
+    fn the_inspection_result_is_taken_from_state_after_the_reply() {
+        let mut wait = InspectWait::default();
+        wait.request();
+        assert_eq!(wait.offer(&inspection(3, "done")), None, "not ours yet");
+        assert_eq!(wait.started(&inspection(4, "running")), None);
+        assert_eq!(wait.offer(&inspection(4, "running")), None);
+        assert_eq!(
+            wait.offer(&inspection(4, "done")),
+            Some(inspection(4, "done"))
+        );
+        // Shown once.
+        assert_eq!(wait.offer(&inspection(4, "done")), None);
+    }
+
+    #[test]
+    fn a_result_seen_before_the_reply_is_kept() {
+        let mut wait = InspectWait::default();
+        wait.request();
+        assert_eq!(wait.offer(&inspection(7, "failed")), None);
+        assert_eq!(
+            wait.started(&inspection(7, "running")),
+            Some(inspection(7, "failed"))
+        );
+    }
+
+    #[test]
+    fn a_newer_inspection_means_ours_will_not_come() {
+        let mut wait = InspectWait::default();
+        wait.request();
+        wait.started(&inspection(2, "running"));
+        assert_eq!(
+            wait.offer(&inspection(5, "running")),
+            Some(json!({"id": 2, "status": "failed", "info": null, "error": null}))
+        );
+        assert_eq!(wait.offer(&inspection(2, "done")), None);
     }
 }

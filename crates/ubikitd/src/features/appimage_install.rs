@@ -406,13 +406,42 @@ fn ensure_dirs(path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The file a user confirmed: the same inode, size and modification time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileStamp {
+    dev: u64,
+    ino: u64,
+    size: u64,
+    mtime: i64,
+    mtime_nsec: i64,
+}
+
+impl FileStamp {
+    pub fn of(path: &Path) -> Option<FileStamp> {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::metadata(path).ok()?;
+        Some(FileStamp {
+            dev: m.dev(),
+            ino: m.ino(),
+            size: m.size(),
+            mtime: m.mtime(),
+            mtime_nsec: m.mtime_nsec(),
+        })
+    }
+}
+
+pub fn changed_message() -> String {
+    gettext("The file changed after it was checked. Open it again to confirm.")
+}
+
 /// Moves the AppImage into `~/Applications` and writes its desktop entry.
-/// `user_confirmed`: the user pressed "Install" in the confirmation window,
-/// which alone allows the `--appimage-extract` fallback.
+/// `confirmed`: the file as the user saw it in the confirmation window. A
+/// different file is refused, and only the confirmed file, still the same
+/// after the move, may run its own `--appimage-extract`.
 pub async fn install_appimage(
     path: &Path,
     home: &Path,
-    user_confirmed: bool,
+    confirmed: Option<FileStamp>,
 ) -> Result<AppImageResult, String> {
     // The desktop entry and the result carry the name as text; a lossy
     // conversion would point them at a file that does not exist.
@@ -423,6 +452,9 @@ pub async fn install_appimage(
         .ok_or_else(|| {
             gettext("The file name is not valid UTF-8. Rename the file and try again.")
         })?;
+    if confirmed.is_some() && FileStamp::of(path) != confirmed {
+        return Err(changed_message());
+    }
     let head = read_head(path)?;
     let kind = appimage_type(&head).ok_or_else(|| gettext("This file is not an AppImage."))?;
     let apps = home.join("Applications");
@@ -435,6 +467,9 @@ pub async fn install_appimage(
     std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
         .map_err(|e| e.to_string())?;
 
+    // A rename keeps the inode; a copy across file systems does not, and
+    // then the image is not run.
+    let still_confirmed = confirmed.is_some() && FileStamp::of(&target) == confirmed;
     let scratch = Scratch::new()?;
     let (desktop, icon_src) = if kind == 2 {
         integration(
@@ -442,7 +477,7 @@ pub async fn install_appimage(
             &head,
             &scratch.0,
             &Unsquash::system(),
-            user_confirmed,
+            still_confirmed,
         )
         .await
     } else {
@@ -617,7 +652,7 @@ mod tests {
         let home = root.join("home");
         let main = glib::MainContext::new();
         let r = main
-            .block_on(install_appimage(&image, &home, false))
+            .block_on(install_appimage(&image, &home, FileStamp::of(&image)))
             .unwrap();
         let target = home.join("Applications/Test.AppImage");
         assert_eq!(r.target, target);
@@ -658,7 +693,7 @@ mod tests {
         // The same name again is refused, and nothing is overwritten.
         let again = fixture(&root.join("dl2"), false).unwrap();
         let err = main
-            .block_on(install_appimage(&again, &home, false))
+            .block_on(install_appimage(&again, &home, None))
             .unwrap_err();
         assert_eq!(err, "Test.AppImage is already in ~/Applications.");
         assert!(again.exists());
@@ -795,13 +830,41 @@ mod tests {
         std::fs::rename(&image, &odd).unwrap();
         let home = root.join("home");
         let err = glib::MainContext::new()
-            .block_on(install_appimage(&odd, &home, false))
+            .block_on(install_appimage(&odd, &home, None))
             .unwrap_err();
         assert_eq!(
             err,
             "The file name is not valid UTF-8. Rename the file and try again."
         );
         assert!(odd.exists());
+        assert!(!home.join("Applications").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_changed_since_the_check_is_refused_before_it_moves() {
+        let root = temp("changed");
+        let Some(image) = fixture(&root.join("dl"), false) else {
+            return;
+        };
+        let checked = FileStamp::of(&image).unwrap();
+        {
+            use std::io::Write;
+            let mut f = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&image)
+                .unwrap();
+            f.write_all(b"x").unwrap();
+        }
+        let home = root.join("home");
+        let err = glib::MainContext::new()
+            .block_on(install_appimage(&image, &home, Some(checked)))
+            .unwrap_err();
+        assert_eq!(
+            err,
+            "The file changed after it was checked. Open it again to confirm."
+        );
+        assert!(image.exists());
         assert!(!home.join("Applications").exists());
         std::fs::remove_dir_all(&root).unwrap();
     }

@@ -21,7 +21,7 @@ use ubikit_core::packages::downloads::{self, Seen, Stability, StabilityVerdict};
 use ubikit_core::packages::{kind_for_name, PackageKind};
 use ubikit_core::settings::{get_bool, PI_TRASH_AFTER_INSTALL, PI_WATCH_DOWNLOADS};
 
-use super::appimage_install::{self, entry_name, run_tool};
+use super::appimage_install::{self, changed_message, entry_name, run_tool, FileStamp};
 use super::args::str_arg;
 use super::downloads::DownloadsWatch;
 use crate::desktop::packagekit::hints;
@@ -102,6 +102,51 @@ enum Pending {
     Installed(PathBuf),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Checked {
+    Running,
+    Done,
+    Failed,
+}
+
+/// The file the confirmation window shows (§12.3). The tools run outside
+/// the runtime; their answer comes back as `_inspected`, and `install`
+/// accepts only this file, unchanged since.
+struct Inspection {
+    id: u64,
+    path: PathBuf,
+    stamp: Option<FileStamp>,
+    status: Checked,
+    info: Value,
+    error: Option<String>,
+}
+
+impl Inspection {
+    fn to_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "path": self.path,
+            "status": match self.status {
+                Checked::Running => "running",
+                Checked::Done => "done",
+                Checked::Failed => "failed",
+            },
+            "info": self.info,
+            "error": self.error,
+        })
+    }
+}
+
+fn message_of(e: InvokeError) -> String {
+    match e {
+        InvokeError::Failed(m) | InvokeError::InvalidArgs(m) | InvokeError::UnknownAction(m) => m,
+    }
+}
+
+fn not_checked() -> String {
+    gettext("The file could not be checked.")
+}
+
 #[derive(Clone, Copy, Default)]
 struct Env {
     packagekit: bool,
@@ -124,6 +169,8 @@ pub struct PackageInstaller {
     action_watch: Option<WatchHandle>,
     job: Option<Job>,
     next_job: u64,
+    inspection: Option<Inspection>,
+    next_inspection: u64,
     env: Env,
 }
 
@@ -321,6 +368,8 @@ impl PackageInstaller {
             action_watch: None,
             job: None,
             next_job: 0,
+            inspection: None,
+            next_inspection: 0,
             env: Env::default(),
         }
     }
@@ -424,9 +473,89 @@ impl PackageInstaller {
         }
     }
 
+    // ---- inspection ------------------------------------------------------
+
+    fn start_inspection(&mut self, path: PathBuf, kind: PackageKind) {
+        self.next_inspection += 1;
+        let id = self.next_inspection;
+        self.inspection = Some(Inspection {
+            id,
+            path: path.clone(),
+            stamp: FileStamp::of(&path),
+            status: Checked::Running,
+            info: Value::Null,
+            error: None,
+        });
+        let (desktop, post, home) = (self.desktop.clone(), self.post.clone(), self.home.clone());
+        let (packagekit, busy) = (self.env.packagekit, self.busy());
+        glib::spawn_future_local(async move {
+            let result = match kind {
+                PackageKind::Deb => inspect_deb(&path, packagekit, busy)
+                    .await
+                    .map_err(message_of),
+                PackageKind::AppImage => {
+                    appimage_install::inspect_appimage_in(&path, &*desktop.env, &home).await
+                }
+            };
+            post.post(
+                "_inspected",
+                match result {
+                    Ok(info) => json!({"id": id, "info": info}),
+                    Err(error) => json!({"id": id, "error": error}),
+                },
+            );
+        });
+    }
+
+    fn on_inspected(&mut self, args: &Value) {
+        let id = args["id"].as_u64();
+        let Some(inspection) = self
+            .inspection
+            .as_mut()
+            .filter(|i| Some(i.id) == id && i.status == Checked::Running)
+        else {
+            return; // a newer inspection replaced this one
+        };
+        if inspection.stamp.is_none() || FileStamp::of(&inspection.path) != inspection.stamp {
+            inspection.status = Checked::Failed;
+            inspection.error = Some(changed_message());
+            return;
+        }
+        match args.get("info").filter(|i| i.is_object()) {
+            Some(info) => {
+                inspection.status = Checked::Done;
+                inspection.info = info.clone();
+            }
+            None => {
+                inspection.status = Checked::Failed;
+                inspection.error = Some(
+                    args["error"]
+                        .as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(not_checked),
+                );
+            }
+        }
+    }
+
+    /// The file as the user saw it in the confirmation window.
+    fn confirmed(&self, path: &Path) -> Result<FileStamp, InvokeError> {
+        let inspection = self
+            .inspection
+            .as_ref()
+            .filter(|i| i.path == path && i.status == Checked::Done)
+            .ok_or_else(|| {
+                InvokeError::Failed(gettext("Check the file in the install window first."))
+            })?;
+        match inspection.stamp {
+            Some(stamp) if FileStamp::of(path) == Some(stamp) => Ok(stamp),
+            _ => Err(InvokeError::Failed(changed_message())),
+        }
+    }
+
     // ---- installs --------------------------------------------------------
 
-    fn start_job(&mut self, path: PathBuf, kind: PackageKind, trash: bool) {
+    fn start_job(&mut self, path: PathBuf, kind: PackageKind, trash: bool, stamp: FileStamp) {
         self.next_job += 1;
         let id = self.next_job;
         let name = file_name(&path);
@@ -470,6 +599,13 @@ impl PackageInstaller {
                     if cancelled.get() {
                         return post.post("_pk", json!({"job": id, "event": "cancelled"}));
                     }
+                    if FileStamp::of(&path) != Some(stamp) {
+                        let message = changed_message();
+                        return post.post(
+                            "_pk",
+                            json!({"job": id, "event": "failed", "message": message}),
+                        );
+                    }
                     match checked {
                         Ok(info) if info["installable"] == true => post.post(
                             "_pk",
@@ -479,10 +615,7 @@ impl PackageInstaller {
                             return post.post("_pk", json!({"job": id, "event": "failed", "message": info["reason"]}))
                         }
                         Err(e) => {
-                            let message = match e {
-                                InvokeError::Failed(m) | InvokeError::InvalidArgs(m) => m,
-                                InvokeError::UnknownAction(m) => m,
-                            };
+                            let message = message_of(e);
                             return post.post("_pk", json!({"job": id, "event": "failed", "message": message}));
                         }
                     }
@@ -507,8 +640,8 @@ impl PackageInstaller {
                             json!({"job": id, "ok": false, "cancelled": true}),
                         );
                     }
-                    // `install` comes from the window's "Install" button.
-                    match appimage_install::install_appimage(&path, &home, true).await {
+                    // The file the user confirmed with the window's "Install".
+                    match appimage_install::install_appimage(&path, &home, Some(stamp)).await {
                         Ok(r) => post.post(
                             "_appimage",
                             json!({"job": id, "ok": true, "target": r.target,
@@ -763,8 +896,16 @@ impl Feature for PackageInstaller {
         self.tracking.clear();
         self.pending.clear();
         self.action_watch = None;
-        // A stopped feature hears no posts, so a job that can still be
-        // called off ends here.
+        // A stopped feature hears no posts: an open inspection ends here, and
+        // so does a job that can still be called off.
+        if let Some(i) = self
+            .inspection
+            .as_mut()
+            .filter(|i| i.status == Checked::Running)
+        {
+            i.status = Checked::Failed;
+            i.error = Some(not_checked());
+        }
         if self.cancel_job() {
             self.job_failed(cancelled_message()).await;
         }
@@ -781,21 +922,10 @@ impl Feature for PackageInstaller {
         action: &str,
         args: Value,
     ) -> Result<Value, InvokeError> {
-        let mut extra = Map::new();
         match action {
             "inspect" => {
                 let (path, kind) = package_path(&args)?;
-                let info = match kind {
-                    PackageKind::Deb => {
-                        inspect_deb(&path, self.env.packagekit, self.busy()).await?
-                    }
-                    PackageKind::AppImage => {
-                        appimage_install::inspect_appimage_in(&path, &*self.desktop.env, &self.home)
-                            .await
-                            .map_err(InvokeError::Failed)?
-                    }
-                };
-                extra.insert("info".into(), info);
+                self.start_inspection(path, kind);
             }
             "install" => {
                 if self.busy() {
@@ -804,6 +934,7 @@ impl Feature for PackageInstaller {
                     )));
                 }
                 let (path, kind) = package_path(&args)?;
+                let stamp = self.confirmed(&path)?;
                 let trash = args
                     .get("trash_download")
                     .and_then(Value::as_bool)
@@ -822,7 +953,7 @@ impl Feature for PackageInstaller {
                         "The PackageKit service was not found.",
                     )));
                 }
-                self.start_job(path, kind, trash);
+                self.start_job(path, kind, trash, stamp);
             }
             "cancel" => {
                 self.cancel_job();
@@ -840,15 +971,14 @@ impl Feature for PackageInstaller {
                     })?;
             }
             "refresh_env" => self.refresh_env(),
+            "_inspected" => self.on_inspected(&args),
             "_pk" => self.on_pk(&args).await,
             "_appimage" => self.on_appimage(&args).await,
             "_download" => self.on_download(&args).await?,
             "_notify_action" => self.on_notify_action(&args),
             other => return Err(InvokeError::UnknownAction(other.to_string())),
         }
-        let mut state = self.state();
-        state.extend(extra);
-        Ok(Value::Object(state))
+        Ok(Value::Object(self.state()))
     }
 
     fn state(&self) -> Map<String, Value> {
@@ -871,6 +1001,12 @@ impl Feature for PackageInstaller {
         m.insert(
             "job".into(),
             self.job.as_ref().map_or(Value::Null, Job::to_json),
+        );
+        m.insert(
+            "inspection".into(),
+            self.inspection
+                .as_ref()
+                .map_or(Value::Null, Inspection::to_json),
         );
         m
     }
@@ -970,6 +1106,22 @@ mod tests {
             }
         }
 
+        /// `inspect` answers at once; its result comes back as `_inspected`.
+        fn inspect(&mut self, path: &Path) -> Value {
+            let out = self.call("inspect", json!({"path": path})).unwrap();
+            assert_eq!(out["inspection"]["status"], "running", "{out}");
+            assert!(out.get("info").is_none(), "{out}");
+            let id = out["inspection"]["id"].clone();
+            loop {
+                let posts = self.posts();
+                self.deliver(posts);
+                let inspection = Value::Object(self.feature.state())["inspection"].clone();
+                if inspection["id"] == id && inspection["status"] != "running" {
+                    return inspection;
+                }
+            }
+        }
+
         fn job(&self) -> Value {
             Value::Object(self.feature.state())["job"].clone()
         }
@@ -1032,8 +1184,10 @@ mod tests {
         };
         with_main(&mut b, |b| {
             b.start();
-            let out = b.call("inspect", json!({"path": deb})).unwrap();
-            let info = &out["info"];
+            let inspection = b.inspect(&deb);
+            assert_eq!(inspection["status"], "done");
+            assert_eq!(inspection["path"], deb.to_str().unwrap());
+            let info = &inspection["info"];
             assert_eq!(info["kind"], "deb");
             assert_eq!(info["package"], "ubikit-test-pkg");
             assert_eq!(info["version"], "1.0");
@@ -1072,6 +1226,7 @@ mod tests {
         };
         with_main(&mut b, |b| {
             b.start();
+            b.inspect(&deb);
             let out = b.call("install", json!({"path": deb})).unwrap();
             assert_eq!(out["job"]["phase"], "preparing");
             assert_eq!(out["job"]["kind"], "deb");
@@ -1129,6 +1284,7 @@ mod tests {
                     {"finished": "failed"}
                 ]}))
                 .unwrap();
+            b.inspect(&deb);
             b.call("install", json!({"path": deb})).unwrap();
             let posts = b.posts();
             b.deliver(posts);
@@ -1160,6 +1316,7 @@ mod tests {
         };
         with_main(&mut b, |b| {
             b.start();
+            b.inspect(&deb);
             b.call("install", json!({"path": deb})).unwrap();
             assert_eq!(b.job()["phase"], "preparing");
             b.call("cancel", json!({})).unwrap();
@@ -1175,6 +1332,7 @@ mod tests {
             );
             assert!(!calls.iter().any(|c| c["call"] == "trash"));
             // Not busy any more.
+            b.inspect(&deb);
             b.call("install", json!({"path": deb})).unwrap();
         });
     }
@@ -1192,6 +1350,7 @@ mod tests {
         };
         with_main(&mut b, |b| {
             b.start();
+            b.inspect(&deb);
             b.call("install", json!({"path": deb})).unwrap();
             b.main.block_on(b.feature.stop());
             // A stopped feature hears no posts: the job ends now.
@@ -1235,6 +1394,7 @@ mod tests {
                     {"finished": "failed"}
                 ]}))
                 .unwrap();
+            b.inspect(&deb);
             b.call("install", json!({"path": deb})).unwrap();
             let posts = b.posts();
             b.deliver(posts);
@@ -1261,6 +1421,7 @@ mod tests {
                     {"finished": "failed"}
                 ]}))
                 .unwrap();
+            b.inspect(&deb);
             b.call("install", json!({"path": deb, "trash_download": false}))
                 .unwrap();
             let posts = b.posts();
@@ -1283,7 +1444,7 @@ mod tests {
                 .apply(&json!({"op": "desk_pk_available", "value": false}))
                 .unwrap();
             b.start();
-            let info = b.call("inspect", json!({"path": deb})).unwrap()["info"].clone();
+            let info = b.inspect(&deb)["info"].clone();
             assert_eq!(info["installable"], false);
             assert_eq!(info["reason"], "The PackageKit service was not found.");
             assert_eq!(
@@ -1315,6 +1476,7 @@ mod tests {
                 b.call("request_install", json!({"path": zip})),
                 Err(InvokeError::InvalidArgs(_))
             ));
+            b.inspect(&deb);
             b.call("install", json!({"path": deb})).unwrap();
             b.call("cancel", json!({})).unwrap();
             assert_eq!(b.calls("pk_cancel").len(), 1);
@@ -1411,7 +1573,7 @@ mod tests {
         };
         with_main(&mut b, |b| {
             b.start();
-            let info = b.call("inspect", json!({"path": image})).unwrap()["info"].clone();
+            let info = b.inspect(&image)["info"].clone();
             assert_eq!(info["name"], "Ubikit Test");
             assert_eq!(info["fuse2"], false);
             let out = b.call("install", json!({"path": image})).unwrap();
@@ -1448,12 +1610,119 @@ mod tests {
                 [json!({"call": "launch_desktop_file", "path": desktop.to_str().unwrap()})]
             );
             let again = script("make-test-appimage.sh", &b.root.join("again"), &[]).unwrap();
+            b.inspect(&again);
             assert_eq!(
                 b.call("install", json!({"path": again})),
                 Err(InvokeError::Failed(
                     "Test.AppImage is already in ~/Applications.".into()
                 ))
             );
+        });
+    }
+
+    const CHECK_FIRST: &str = "Check the file in the install window first.";
+    const CHANGED: &str = "The file changed after it was checked. Open it again to confirm.";
+
+    fn append(path: &Path) {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+        f.write_all(b"x").unwrap();
+    }
+
+    #[test]
+    fn inspect_answers_before_its_tools_finish() {
+        let mut b = Bench::new("inspect-async");
+        let Some(deb) = script("make-test-deb.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        with_main(&mut b, |b| {
+            b.start();
+            let out = b.call("inspect", json!({"path": deb})).unwrap();
+            assert_eq!(out["inspection"]["status"], "running");
+            // Other actions are answered while the tools run.
+            let env = b.call("refresh_env", json!({})).unwrap();
+            assert_eq!(env["inspection"]["status"], "running");
+            let posts = b.posts();
+            assert!(posts.iter().all(|(a, _)| *a == "_inspected"), "{posts:?}");
+            // A newer inspection makes the older result stale.
+            let newer = b.call("inspect", json!({"path": deb})).unwrap();
+            b.deliver(posts);
+            let state = Value::Object(b.feature.state());
+            assert_eq!(state["inspection"]["id"], newer["inspection"]["id"]);
+            assert_eq!(state["inspection"]["status"], "running");
+            // Errors come back the same way.
+            std::fs::write(&deb, b"not a deb").unwrap();
+            let failed = b.inspect(&deb);
+            assert_eq!(failed["status"], "failed");
+            assert_eq!(failed["error"], "This is not a valid .deb package.");
+            assert_eq!(failed["info"], Value::Null);
+        });
+    }
+
+    #[test]
+    fn stopping_ends_an_open_inspection() {
+        let mut b = Bench::new("inspect-stop");
+        let Some(deb) = script("make-test-deb.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        with_main(&mut b, |b| {
+            b.start();
+            b.call("inspect", json!({"path": deb})).unwrap();
+            b.main.block_on(b.feature.stop());
+            let inspection = Value::Object(b.feature.state())["inspection"].clone();
+            assert_eq!(inspection["status"], "failed");
+            assert_eq!(inspection["error"], "The file could not be checked.");
+            // Its late answer changes nothing.
+            let posts = b.posts();
+            b.deliver(posts);
+            assert_eq!(
+                Value::Object(b.feature.state())["inspection"]["status"],
+                "failed"
+            );
+        });
+    }
+
+    #[test]
+    fn install_takes_only_the_file_that_was_checked() {
+        if test_pkg_installed() {
+            return eprintln!(
+                "skipped: ubikit-test-pkg is installed (sudo apt remove ubikit-test-pkg)"
+            );
+        }
+        let mut b = Bench::new("bound");
+        let Some(deb) = script("make-test-deb.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        let Some(image) = script("make-test-appimage.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        with_main(&mut b, |b| {
+            b.start();
+            for path in [&deb, &image] {
+                assert_eq!(
+                    b.call("install", json!({"path": path})),
+                    Err(InvokeError::Failed(CHECK_FIRST.into()))
+                );
+                assert_eq!(b.inspect(path)["status"], "done");
+                append(path);
+                assert_eq!(
+                    b.call("install", json!({"path": path})),
+                    Err(InvokeError::Failed(CHANGED.into()))
+                );
+            }
+            // Checking one file does not confirm another.
+            b.inspect(&deb);
+            assert_eq!(
+                b.call("install", json!({"path": image})),
+                Err(InvokeError::Failed(CHECK_FIRST.into()))
+            );
+            let calls = b.fake.calls();
+            assert!(
+                !calls.iter().any(|c| c["call"] == "pk_install"),
+                "{calls:?}"
+            );
+            assert!(image.exists());
+            assert!(!b.home().join("Applications").exists());
         });
     }
 
