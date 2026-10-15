@@ -19,7 +19,7 @@ export class ShelfCard {
         this._getState = getState;
         this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'ubikit-shelf-card'});
 
-        const header = new St.BoxLayout({x_expand: true});
+        const header = new St.BoxLayout({style_class: 'ubikit-tool-header', x_expand: true});
         header.add_child(new St.Icon({gicon: shelfIcon(extensionPath), style_class: 'popup-menu-icon'}));
         header.add_child(new St.Label({text: _('Shelf'), style_class: 'ubikit-shelf-card-title',
             y_align: Clutter.ActorAlign.CENTER}));
