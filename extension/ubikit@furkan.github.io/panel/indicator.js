@@ -155,7 +155,13 @@ class UbikitIndicator extends PanelMenu.Button {
         });
         this._readouts.setPrefs(this._monitorPrefs);
         this._topbarExtras = new TopbarExtras({box: this._box, client: this._client,
-            quickWindow: {open: () => clipboardCore()?.quickWindow?.open()}});
+            quickWindow: {
+                open: () => {
+                    const quickWindow = clipboardCore()?.quickWindow ?? null;
+                    quickWindow?.open();
+                    return quickWindow !== null;
+                },
+            }});
         this._shortcuts = new ShortcutManager(extension, this._client);
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {

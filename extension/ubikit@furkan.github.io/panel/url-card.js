@@ -13,7 +13,8 @@ import {readMime} from '../clipboard/watcher.js';
 import {urlStatus} from './tools-model.js';
 
 const DELAY_MS = 150;
-const MAX_TEXT = 4 << 20;
+// The cleaner takes links of at most 64 KiB (ubikit_core::url_clean::MAX_URL).
+const MAX_TEXT = 64 << 10;
 
 export class UrlCard {
     constructor({client, getState, extensionPath}) {
@@ -89,7 +90,8 @@ export class UrlCard {
         const res = text ? await this._client.invoke('url_cleaner', 'clean', {text}, {quiet: true}) : null;
         if (seq !== this._seq)
             return;
-        this._show(text ? urlStatus(res ?? {outcome: 'not_a_url'}) : urlStatus(null));
+        // No reply (service down) is not an invalid URL: show nothing.
+        this._show(text && res ? urlStatus(res) : urlStatus(null));
     }
 
     _show(result) {
@@ -122,8 +124,8 @@ export class UrlCard {
     }
 
     async _copy() {
-        if (this._result.text !== null)
-            await writeClipboard({kind: 'text', text: this._result.text});
+        if (this._result.text !== null && !(await writeClipboard({kind: 'text', text: this._result.text})))
+            global.display.get_sound_player().play_from_theme('bell', _('Cannot copy'), null);
     }
 
     destroy() {

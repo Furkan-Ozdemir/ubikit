@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Tools tab model (spec §16.3, §16.4, §16.6). Run: gjs -m tests/extension/tools-model.test.js
-import {clipboardCardModel, latestLabel, TOOL_CARDS, urlStatus, visibleToolCards}
+import {CARD_MAX_ROWS, cardFetchRange, clipboardCardModel, latestLabel, planRows, rowSignature, TOOL_CARDS, urlStatus,
+    visibleToolCards}
     from '../../extension/ubikit@furkan.github.io/panel/tools-model.js';
-import {done, eq, test} from './harness.js';
+import {done, eq, ok, test} from './harness.js';
 
 const all = new Set(['clipboard_history', 'url_cleaner', 'shelf']);
 
@@ -39,6 +40,8 @@ test('latest copy label only while the history runs and has one', () => {
     eq(latestLabel(new Map([['clipboard_history', {status: 'running', latest: null}]])), null);
     eq(latestLabel(new Map([['clipboard_history', {status: 'stopped', latest: {kind: 'text', label: 'x'}}]])), null);
     eq(latestLabel(new Map()), null);
+    eq(latestLabel(new Map([['clipboard_history',
+        {status: 'running', topbar_preview: false, latest: {kind: 'text', label: 'x'}}]])), null);
 });
 
 test('clipboard card model: switch, shortcut hint, counts', () => {
@@ -48,6 +51,45 @@ test('clipboard card model: switch, shortcut hint, counts', () => {
     eq(clipboardCardModel({status: 'running', recording: false, shortcut_enabled: false, shortcut: ['<Super>v'],
         counts: {pinned: 0, recent: 0}, rev: 0}).shortcut, null);
     eq(clipboardCardModel(null), {running: false, recording: false, shortcut: null, pinned: 0, recent: 0, rev: null});
+});
+
+test('card paging: a refetch keeps what is loaded, pages stop at the daemon cap', () => {
+    eq(CARD_MAX_ROWS, 200);
+    eq(cardFetchRange(true, 0, 0), {offset: 0, limit: 30});
+    eq(cardFetchRange(true, 90, 500), {offset: 0, limit: 90});
+    eq(cardFetchRange(true, 500, 900), {offset: 0, limit: 200});
+    eq(cardFetchRange(false, 30, 100), {offset: 30, limit: 30});
+    eq(cardFetchRange(false, 90, 100), {offset: 90, limit: 10});
+    eq(cardFetchRange(false, 100, 100), null);
+    eq(cardFetchRange(false, 180, 900), {offset: 180, limit: 20});
+    eq(cardFetchRange(false, 200, 900), null);
+});
+
+test('row signature changes only with what the row shows', () => {
+    const a = {id: 'a', kind: 'text', pinned: false, copied_at: 1, preview: [{t: 'x', m: false}], app_id: 'p'};
+    eq(rowSignature(a, false), rowSignature({...a, app_id: 'q', lines: 3}, false));
+    ok(rowSignature(a, false) !== rowSignature(a, true));
+    ok(rowSignature(a, false) !== rowSignature({...a, pinned: true}, false));
+    ok(rowSignature(a, false) !== rowSignature({...a, preview: [{t: 'x', m: true}]}, false));
+    const img = {id: 'b', kind: 'image', pinned: false, copied_at: 1, image: {thumb: '/t', width: 2, height: 3}};
+    ok(rowSignature(img, false) !== rowSignature({...img, image: {thumb: '/t', width: 4, height: 3}}, false));
+    const files = {id: 'c', kind: 'files', pinned: false, copied_at: 1, files: {count: 1, names: ['r.pdf'], missing: 0}};
+    ok(rowSignature(files, false) !== rowSignature({...files, files: {count: 1, names: ['s.pdf'], missing: 0}}, false));
+});
+
+test('row plan: unchanged lists do nothing, others patch only what changed', () => {
+    const r = (id, sig = id) => ({id, sig});
+    eq(planRows([r('a'), r('b')], [r('a'), r('b')]), {same: true, drop: [], rows: [{id: 'a', reuse: true}, {id: 'b', reuse: true}]});
+    eq(planRows([], []).same, true);
+    eq(planRows([r('a')], [r('a'), r('b'), r('c')]),
+        {same: false, drop: [], rows: [{id: 'a', reuse: true}, {id: 'b', reuse: false}, {id: 'c', reuse: false}]});
+    eq(planRows([r('a'), r('b'), r('c')], [r('a'), r('c')]),
+        {same: false, drop: ['b'], rows: [{id: 'a', reuse: true}, {id: 'c', reuse: true}]});
+    eq(planRows([r('a'), r('b')], [r('a', 'a2'), r('b')]),
+        {same: false, drop: ['a'], rows: [{id: 'a', reuse: false}, {id: 'b', reuse: true}]});
+    eq(planRows([r('a'), r('b')], [r('b'), r('a')]),
+        {same: false, drop: [], rows: [{id: 'b', reuse: true}, {id: 'a', reuse: true}]});
+    eq(planRows([r('a')], []), {same: false, drop: ['a'], rows: []});
 });
 
 done();

@@ -8,7 +8,7 @@ import St from 'gi://St';
 import {latestLabel} from './tools-model.js';
 
 export class TopbarExtras {
-    /** @param {{box: St.BoxLayout, client: object, quickWindow: {open(): void}}} p */
+    /** @param {{box: St.BoxLayout, client: object, quickWindow: {open(): (boolean|void)}}} p */
     constructor({box, client, quickWindow}) {
         this._client = client;
         this._quickWindow = quickWindow;
@@ -16,16 +16,17 @@ export class TopbarExtras {
         this._label = new St.Label({style_class: 'ubikit-topbar-preview', reactive: true, track_hover: true,
             visible: false, y_align: Clutter.ActorAlign.CENTER});
         this._label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        // Stopping the press keeps PanelMenu.Button from opening the menu.
-        this._label.connect('button-press-event', () => {
-            this._quickWindow.open();
+        // Stopping the press keeps PanelMenu.Button from opening the menu;
+        // other buttons, or no quick window (open() → false), open the menu.
+        this._label.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() !== Clutter.BUTTON_PRIMARY || this._quickWindow.open() === false)
+                return Clutter.EVENT_PROPAGATE;
             return Clutter.EVENT_STOP;
         });
         // PanelMenu.Button toggles its menu on a touch begin as well.
         this._label.connect('touch-event', (_actor, event) => {
-            if (event.type() !== Clutter.EventType.TOUCH_BEGIN)
+            if (event.type() !== Clutter.EventType.TOUCH_BEGIN || this._quickWindow.open() === false)
                 return Clutter.EVENT_PROPAGATE;
-            this._quickWindow.open();
             return Clutter.EVENT_STOP;
         });
         this._actor.add_child(this._label);
