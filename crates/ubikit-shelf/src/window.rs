@@ -68,6 +68,13 @@ pub fn should_autohide(pointer_inside: bool, dragging: bool, keep_open: bool) ->
     !pointer_inside && !dragging && !keep_open
 }
 
+/// The drop zone asking for a shelf that is already open (a card the user is
+/// using, or one that just received a drop) only brings it forward: no pill,
+/// no reset of what it received.
+pub fn only_present(visible: bool, reason: &str) -> bool {
+    visible && reason == "drop_zone"
+}
+
 /// Shown by the drop zone or a shake: a Shell drag is running until `drag-ended`.
 pub fn opened_by_drag(reason: &str) -> bool {
     matches!(reason, "drop_zone" | "shake")
@@ -270,6 +277,12 @@ impl ShelfUi {
     // ---- actions from ubikitd ------------------------------------------
 
     pub fn show(&self, reason: &str) {
+        if only_present(self.is_visible(), reason) {
+            if let Some(window) = self.window() {
+                window.present();
+            }
+            return;
+        }
         let drop_zone = reason == "drop_zone";
         self.for_drop_zone.set(drop_zone);
         self.received.set(false);
@@ -1273,6 +1286,14 @@ mod tests {
         assert!(hide_after_drag_end(true, false));
         assert!(!hide_after_drag_end(true, true));
         assert!(!hide_after_drag_end(false, false));
+    }
+
+    #[test]
+    fn a_visible_shelf_only_comes_forward_for_the_drop_zone() {
+        assert!(only_present(true, "drop_zone"));
+        assert!(!only_present(false, "drop_zone"));
+        assert!(!only_present(true, "panel"));
+        assert!(!only_present(true, "shake"));
     }
 
     #[test]
