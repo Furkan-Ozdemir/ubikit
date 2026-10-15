@@ -13,6 +13,8 @@ use ubikit_core::url_clean::{can_rewrite_html, outcome, Outcome, Rules};
 use super::args::{invalid, str_arg};
 
 pub const ID: &str = "url_cleaner";
+/// Names kept in `last_removed`, which every state signal carries.
+const MAX_LAST_REMOVED: usize = 32;
 
 pub struct UrlCleaner {
     rules: Rules,
@@ -67,7 +69,7 @@ impl UrlCleaner {
                 .is_some_and(|c| html.is_none_or(|h| can_rewrite_html(h, text.trim(), &c.url)));
         if auto && changed {
             if let Some(c) = &cleaned {
-                self.last_removed = c.removed.clone();
+                self.last_removed = c.removed.iter().take(MAX_LAST_REMOVED).cloned().collect();
                 self.last_cleaned_at = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .ok()
@@ -205,6 +207,20 @@ mod tests {
         assert_eq!(r["removed"], json!(["utm_source"]));
         assert_eq!(r["last_removed"], json!(["utm_source"]));
         assert!(r["last_cleaned_at"].as_u64().unwrap() > 1_700_000_000);
+    }
+
+    #[test]
+    fn the_last_cleaned_names_are_capped() {
+        let mut b = Bench::new();
+        let query: Vec<String> = (0..100).map(|i| format!("utm_{i}=1")).collect();
+        let text = format!("https://example.com/?{}", query.join("&"));
+        let r = b
+            .call("clean", json!({"text": text, "auto": true}))
+            .unwrap();
+        assert_eq!(r["removed"].as_array().unwrap().len(), 100);
+        let last = r["last_removed"].as_array().unwrap();
+        assert_eq!(last.len(), MAX_LAST_REMOVED);
+        assert_eq!(last[0], "utm_0");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! Tracking-parameter removal for copied links (Phase 5 spec §9): Vorssaint's
 //! `URLCleaning.clean`, its built-in tables and diff-based user rules.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::catalog::schema_id;
@@ -142,6 +142,9 @@ pub const BUILTIN_SITES: &[(&str, &[&str])] = &[
 const MAX_CUSTOM: usize = 256;
 const MAX_SITE: usize = 1024;
 pub const MAX_HTML: usize = 64 * 1024;
+/// Longest trimmed text `clean` treats as a link; real share links are far
+/// shorter, and longer copies (up to 4 MiB from the Shell) are left alone.
+pub const MAX_URL: usize = 64 * 1024;
 
 /// Built-in rules plus the user's differences (R§7.3): names added for all
 /// sites, `(site, name)` added for one site, and built-ins turned off
@@ -362,7 +365,9 @@ fn percent_decode(s: &str) -> Option<String> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            let hex = s.get(i + 1..i + 3)?;
+            let hex = s
+                .get(i + 1..i + 3)
+                .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
             out.push(u8::from_str_radix(hex, 16).ok()?);
             i += 3;
         } else {
@@ -377,7 +382,7 @@ fn percent_decode(s: &str) -> Option<String> {
 /// An empty `removed` means nothing matched and `url` is the trimmed input.
 pub fn clean(text: &str, rules: &Rules) -> Option<Cleaned> {
     let t = text.trim();
-    if t.is_empty() || t.chars().any(char::is_whitespace) {
+    if t.is_empty() || t.len() > MAX_URL || t.chars().any(char::is_whitespace) {
         return None;
     }
     let (scheme, rest) = t.split_once(':')?;
@@ -401,6 +406,7 @@ pub fn clean(text: &str, rules: &Rules) -> Option<Cleaned> {
     };
     let (names, utm) = rules.names_for(&host);
     let mut removed: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     let mut kept: Vec<&str> = Vec::new();
     for part in t[q + 1..frag].split('&') {
         let raw = part.split('=').next().unwrap_or_default();
@@ -413,7 +419,7 @@ pub fn clean(text: &str, rules: &Rules) -> Option<Cleaned> {
         let hit =
             !lower.is_empty() && (names.contains(&lower) || (utm && lower.starts_with("utm_")));
         if hit {
-            if !removed.contains(&name) {
+            if seen.insert(name.clone()) {
                 removed.push(name);
             }
         } else {
@@ -700,6 +706,47 @@ mod tests {
             assert_eq!(got.url, "https://example.com/?keep=1", "{name}");
             assert_eq!(got.removed, vec![name.to_string()]);
         }
+    }
+
+    #[test]
+    fn oversized_input_is_left_alone_quickly() {
+        let rules = Rules::builtin();
+        let mut text = String::from("https://x.y/?");
+        let mut i = 0;
+        while text.len() < 4 * 1024 * 1024 {
+            text.push_str(&format!("utm_{i}&"));
+            i += 1;
+        }
+        let start = std::time::Instant::now();
+        assert_eq!(clean(&text, &rules), None);
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
+        let at_cap = format!("https://x.y/?{}", "a".repeat(MAX_URL - 13));
+        assert_eq!(at_cap.len(), MAX_URL);
+        assert!(clean(&at_cap, &rules).is_some());
+        assert_eq!(clean(&format!("{at_cap}b"), &rules), None);
+    }
+
+    #[test]
+    fn many_distinct_names_below_the_cap_are_removed_quickly() {
+        let rules = Rules::builtin();
+        let mut text = String::from("https://x.y/?keep=1");
+        let mut n = 0;
+        while text.len() < MAX_URL - 16 {
+            text.push_str(&format!("&utm_{n}"));
+            n += 1;
+        }
+        let start = std::time::Instant::now();
+        let got = clean(&text, &rules).unwrap();
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(got.url, "https://x.y/?keep=1");
+        assert_eq!(got.removed.len(), n);
+        assert_eq!(got.removed[0], "utm_0");
+    }
+
+    #[test]
+    fn percent_codes_need_two_hex_digits() {
+        assert_eq!(percent_decode("%+5"), None);
+        assert_eq!(percent_decode("%75tm"), Some("utm".into()));
     }
 
     #[test]

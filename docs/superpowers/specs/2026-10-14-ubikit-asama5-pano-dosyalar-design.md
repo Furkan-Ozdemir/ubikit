@@ -743,6 +743,7 @@ Uygulama anahtarı `app_key` (§6.2/5) ile eşlenir. Yerleşik tablo (tam eşle�
 ### 9.2 Temizleme algoritması (`url_clean::clean`, Vorssaint `URLCleaning.clean` birebir)
 
 1. Metin baştan/sondan kırpılır; içinde boşluk (Unicode `White_Space`) varsa → URL değil (`None`).
+   Kırpılmış metin 64 KiB'tan (`MAX_URL`) uzunsa da `None` (pano değişmez); `last_removed` en çok 32 ad tutar.
 2. Şema `[A-Za-z][A-Za-z0-9+.-]*:` ve küçük harfle `http`/`https` olmalı; ardından `//`; yetki bölümü ilk `/`, `?`,
    `#`'e kadar; kullanıcı bilgisi (`…@`) ve port atılarak bulunan host boş olmamalı (IPv6 `[…]` kabul). Aksi `None`.
    (Yeni crate yok; küçük, testli ayrıştırıcı.)
