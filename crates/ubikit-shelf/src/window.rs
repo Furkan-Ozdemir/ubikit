@@ -30,6 +30,8 @@ pub const EXPAND_MS: u64 = 150;
 pub const SHRINK_MS: u64 = 300;
 pub const AUTOHIDE_MS: u64 = 5000;
 pub const FADE_MS: u32 = 220;
+/// A shelf opened by a Shell drag waits this long for `drag-ended` at most.
+pub const EXTERNAL_DRAG_MAX_MS: u64 = 60_000;
 const MESSAGE_MS: u64 = 3000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +67,11 @@ pub fn should_autohide(pointer_inside: bool, dragging: bool, keep_open: bool) ->
     !pointer_inside && !dragging && !keep_open
 }
 
+/// Shown by the drop zone or a shake: a Shell drag is running until `drag-ended`.
+pub fn opened_by_drag(reason: &str) -> bool {
+    matches!(reason, "drop_zone" | "shake")
+}
+
 /// A shelf opened as the drop zone that received nothing goes away when the drag ends.
 pub fn hide_after_drag_end(opened_for_drop_zone: bool, received: bool) -> bool {
     opened_for_drop_zone && !received
@@ -75,6 +82,7 @@ enum Timer {
     Hide,
     Shape,
     Message,
+    ExternalDrag,
 }
 
 struct Widgets {
@@ -107,12 +115,17 @@ pub struct ShelfUi {
     received: Cell<bool>,
     pointer_inside: Cell<bool>,
     dragging: Cell<bool>,
+    /// A Shell drag that opened the shelf is still running (§10.2: no auto-hide).
+    external_drag: Cell<bool>,
+    /// The window fading out after `hide`, until it is destroyed.
+    fading: RefCell<Option<adw::ApplicationWindow>>,
     drag_cancelled: Cell<bool>,
     internal_drop: Cell<bool>,
     dragged: RefCell<Vec<String>>,
     hide_timer: RefCell<Option<glib::SourceId>>,
     shape_timer: RefCell<Option<glib::SourceId>>,
     message_timer: RefCell<Option<glib::SourceId>>,
+    external_timer: RefCell<Option<glib::SourceId>>,
 }
 
 impl ShelfUi {
@@ -133,12 +146,15 @@ impl ShelfUi {
             received: Cell::new(false),
             pointer_inside: Cell::new(false),
             dragging: Cell::new(false),
+            external_drag: Cell::new(false),
+            fading: RefCell::new(None),
             drag_cancelled: Cell::new(false),
             internal_drop: Cell::new(false),
             dragged: RefCell::new(Vec::new()),
             hide_timer: RefCell::new(None),
             shape_timer: RefCell::new(None),
             message_timer: RefCell::new(None),
+            external_timer: RefCell::new(None),
         })
     }
 
@@ -227,6 +243,20 @@ impl ShelfUi {
         let drop_zone = reason == "drop_zone";
         self.for_drop_zone.set(drop_zone);
         self.received.set(false);
+        self.external_drag.set(opened_by_drag(reason));
+        if opened_by_drag(reason) {
+            // Safety net in case `drag-ended` never comes.
+            self.later(Timer::ExternalDrag, EXTERNAL_DRAG_MAX_MS, |ui| {
+                ui.external_drag.set(false);
+                ui.schedule_autohide();
+            });
+        } else {
+            self.cancel(Timer::ExternalDrag);
+        }
+        // A window still fading out goes now, so only one shelf toplevel exists.
+        if let Some(old) = self.fading.take() {
+            old.destroy();
+        }
         self.ensure_window();
         self.set_shape(if drop_zone { Shape::Pill } else { Shape::Card });
         if let Some(w) = self.widgets.borrow().as_ref() {
@@ -247,14 +277,28 @@ impl ShelfUi {
     }
 
     pub fn drag_ended(&self) {
+        self.external_drag.set(false);
+        self.cancel(Timer::ExternalDrag);
         if hide_after_drag_end(self.for_drop_zone.get(), self.received.get()) {
             self.hide();
+        } else {
+            self.schedule_autohide();
         }
+    }
+
+    /// The close button and the compositor's close (Alt+F4, Activities).
+    fn close(&self) {
+        if self.pref("clear_on_close") {
+            self.send("clear", json!({}));
+        }
+        self.hide();
     }
 
     pub fn hide(&self) {
         self.cancel(Timer::Hide);
         self.cancel(Timer::Shape);
+        self.cancel(Timer::ExternalDrag);
+        self.external_drag.set(false);
         let Some(w) = self.widgets.borrow_mut().take() else {
             return;
         };
@@ -265,8 +309,20 @@ impl ShelfUi {
         let window = w.window;
         let target = adw::PropertyAnimationTarget::new(&window, "opacity");
         let fade = adw::TimedAnimation::new(&window, 1.0, 0.0, FADE_MS, target);
-        let doomed = window.clone();
-        fade.connect_done(move |_| doomed.destroy());
+        *self.fading.borrow_mut() = Some(window.clone());
+        let (weak, doomed) = (self.me.clone(), window.clone());
+        fade.connect_done(move |_| {
+            // `show` may have destroyed it already to make room for a new one.
+            let ours = weak
+                .upgrade()
+                .is_none_or(|ui| ui.fading.borrow().as_ref() == Some(&doomed));
+            if ours {
+                if let Some(ui) = weak.upgrade() {
+                    ui.fading.take();
+                }
+                doomed.destroy();
+            }
+        });
         fade.play();
     }
 
@@ -288,6 +344,7 @@ impl ShelfUi {
             Timer::Hide => &self.hide_timer,
             Timer::Shape => &self.shape_timer,
             Timer::Message => &self.message_timer,
+            Timer::ExternalDrag => &self.external_timer,
         }
     }
 
@@ -310,21 +367,21 @@ impl ShelfUi {
         *self.slot(timer).borrow_mut() = Some(id);
     }
 
-    fn schedule_autohide(&self) {
-        if !should_autohide(
+    fn autohide_due(&self) -> bool {
+        should_autohide(
             self.pointer_inside.get(),
-            self.dragging.get(),
+            self.dragging.get() || self.external_drag.get(),
             self.keep_open.get(),
-        ) {
+        )
+    }
+
+    fn schedule_autohide(&self) {
+        if !self.autohide_due() {
             self.cancel(Timer::Hide);
             return;
         }
         self.later(Timer::Hide, AUTOHIDE_MS, |ui| {
-            if should_autohide(
-                ui.pointer_inside.get(),
-                ui.dragging.get(),
-                ui.keep_open.get(),
-            ) {
+            if ui.autohide_due() {
                 ui.hide();
             }
         });
@@ -509,11 +566,18 @@ impl ShelfUi {
         });
         let weak = self.me.clone();
         close.connect_clicked(move |_| {
-            let Some(ui) = weak.upgrade() else { return };
-            if ui.pref("clear_on_close") {
-                ui.send("clear", json!({}));
+            if let Some(ui) = weak.upgrade() {
+                ui.close();
             }
-            ui.hide();
+        });
+        // Without this the default handler destroys the window behind our back:
+        // no `report_visible`, and a later `show` would present a dead window.
+        let weak = self.me.clone();
+        window.connect_close_request(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.close();
+            }
+            glib::Propagation::Stop
         });
         let weak = self.me.clone();
         back.connect_clicked(move |_| {
@@ -1083,5 +1147,15 @@ mod tests {
         assert!(hide_after_drag_end(true, false));
         assert!(!hide_after_drag_end(true, true));
         assert!(!hide_after_drag_end(false, false));
+    }
+
+    #[test]
+    fn drag_reasons_mean_an_external_drag_is_running() {
+        assert!(opened_by_drag("drop_zone"));
+        assert!(opened_by_drag("shake"));
+        assert!(!opened_by_drag("panel"));
+        assert!(!opened_by_drag("shortcut"));
+        assert!(!opened_by_drag("files"));
+        const { assert!(EXTERNAL_DRAG_MAX_MS > AUTOHIDE_MS) };
     }
 }
