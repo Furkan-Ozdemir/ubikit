@@ -37,11 +37,27 @@ pub enum Plan {
     },
 }
 
-/// The unreadable snapshot was renamed to `bad_path`.
+/// A corrupt snapshot was renamed to `bad_path` (after Super+V came back).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetAside {
     pub bad_path: PathBuf,
 }
+
+/// Why a snapshot file that exists cannot be used. Loading never moves the
+/// file: the takeover stays recoverable until GNOME's binding is back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// It cannot be read now (EACCES, EMFILE, EIO, …); a later try may work.
+    Unreadable(String),
+    /// Not a snapshot of ours (bad JSON, foreign key, too large, not a
+    /// regular file). Give back with `plan_recover`, then `set_aside` (§20).
+    Corrupt,
+}
+
+/// A snapshot is a few hundred bytes; anything larger is not ours.
+pub const MAX_SNAPSHOT: usize = 64 << 10;
+/// Set-aside snapshots kept next to the live one (oldest go first).
+const KEEP_BAD: usize = 3;
 
 const MODIFIERS: [(&str, &[&str]); 6] = [
     ("Control", &["control", "ctrl", "primary"]),
@@ -125,7 +141,9 @@ pub fn plan_apply(current: &[String], wanted: &[String], existing: Option<&Snaps
                 }),
             }
         }
-        Some(s) if same(current, &s.applied) || hits.is_empty() => Plan::Nothing,
+        // `current == applied` alone is not enough: the history shortcut
+        // may have moved onto an accelerator GNOME still holds.
+        Some(_) if hits.is_empty() => Plan::Nothing,
         Some(s) => {
             let value: Vec<String> = current
                 .iter()
@@ -197,37 +215,85 @@ pub fn snapshot_path() -> PathBuf {
     snapshot_path_from(std::env::var_os("XDG_STATE_HOME"), home.as_deref())
 }
 
-fn set_aside(path: &Path) -> SetAside {
+fn bad_suffix(name: &str) -> Option<u64> {
+    name.strip_prefix(SNAPSHOT_FILE)?
+        .strip_prefix(".bad-")?
+        .parse()
+        .ok()
+}
+
+fn bad_files(dir: &Path) -> Vec<(u64, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut bad: Vec<(u64, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| bad_suffix(&e.file_name().to_string_lossy()).map(|n| (n, e.path())))
+        .collect();
+    bad.sort();
+    bad
+}
+
+fn prune_bad(dir: &Path) {
+    let bad = bad_files(dir);
+    let extra = bad.len().saturating_sub(KEEP_BAD);
+    for (_, path) in bad.into_iter().take(extra) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Renames a corrupt snapshot to a free `keybinding-takeover.json.bad-<n>`
+/// (keeping the newest three). Call it only once GNOME's binding is back.
+pub fn set_aside(path: &Path) -> std::io::Result<SetAside> {
+    let dir = path.parent().unwrap_or(Path::new("."));
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let bad_path = path.with_file_name(format!("{SNAPSHOT_FILE}.bad-{now}"));
-    if let Err(e) = std::fs::rename(path, &bad_path) {
-        tracing::warn!("cannot set the takeover snapshot aside: {e}");
-    }
-    tracing::warn!("the keybinding takeover snapshot was unreadable and was set aside");
-    SetAside { bad_path }
+    // Newer than every kept one, so pruning never drops the newest.
+    let first = bad_files(dir).last().map_or(now, |(n, _)| now.max(n + 1));
+    let bad_path = (first..)
+        .map(|n| path.with_file_name(format!("{SNAPSHOT_FILE}.bad-{n}")))
+        .find(|p| std::fs::symlink_metadata(p).is_err())
+        .unwrap_or_else(|| path.with_file_name(format!("{SNAPSHOT_FILE}.bad-{now}")));
+    std::fs::rename(path, &bad_path)?;
+    prune_bad(dir);
+    tracing::warn!("the corrupt keybinding takeover snapshot was set aside");
+    Ok(SetAside { bad_path })
 }
 
-/// `Ok(None)` without a file; an unreadable or foreign file is set aside.
-pub fn load_snapshot(path: &Path) -> Result<Option<Snapshot>, SetAside> {
-    let mut file = match std::fs::File::options()
+/// `Ok(None)` without a file. Never follows links, never blocks on a FIFO
+/// and never moves the file (see `LoadError`).
+pub fn load_snapshot(path: &Path) -> Result<Option<Snapshot>, LoadError> {
+    let file = match std::fs::File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
         .open(path)
     {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(set_aside(path)),
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Err(LoadError::Corrupt),
+        Err(e) => return Err(LoadError::Unreadable(e.to_string())),
     };
-    let mut text = String::new();
-    if file.read_to_string(&mut text).is_err() {
-        return Err(set_aside(path));
+    let meta = file
+        .metadata()
+        .map_err(|e| LoadError::Unreadable(e.to_string()))?;
+    if !meta.is_file() || meta.len() > MAX_SNAPSHOT as u64 {
+        return Err(LoadError::Corrupt);
     }
-    match serde_json::from_str::<Snapshot>(&text) {
+    let mut bytes = Vec::new();
+    file.take(MAX_SNAPSHOT as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| LoadError::Unreadable(e.to_string()))?;
+    if bytes.len() > MAX_SNAPSHOT {
+        return Err(LoadError::Corrupt);
+    }
+    match serde_json::from_slice::<Snapshot>(&bytes) {
         Ok(s) if s.version == 1 && s.schema == SCHEMA && s.key == KEY => Ok(Some(s)),
-        _ => Err(set_aside(path)),
+        _ => {
+            tracing::warn!("the keybinding takeover snapshot is corrupt");
+            Err(LoadError::Corrupt)
+        }
     }
 }
 
@@ -370,35 +436,138 @@ mod tests {
         assert_eq!(plan_recover(&v(&["<Super>V"])), v(&["<Super>V"]));
     }
 
-    #[test]
-    fn snapshots_are_private_files() {
-        use std::os::unix::fs::MetadataExt;
-        let path = tmp("file");
-        assert!(matches!(load_snapshot(&path), Ok(None)));
-        let s = Snapshot {
+    fn snap() -> Snapshot {
+        Snapshot {
             version: 1,
             schema: SCHEMA.into(),
             key: KEY.into(),
             original: v(&["<Super>v", "<Super>m"]),
             applied: v(&["<Super>m"]),
             removed: v(&["<Super>v"]),
+        }
+    }
+
+    fn bad_files(path: &Path) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.to_string_lossy().contains(".bad-"))
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn done(path: &Path) {
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_new_conflict_with_the_remaining_list_is_still_taken() {
+        // The takeover is active and the history shortcut moves to Super+M,
+        // which GNOME still holds: the conflict check must run.
+        let s = snap();
+        let Plan::Write { value, snapshot } =
+            plan_apply(&v(&["<Super>m"]), &v(&["<Super>m"]), Some(&s))
+        else {
+            panic!("expected a write")
         };
-        save_snapshot(&path, &s).unwrap();
+        assert!(value.is_empty());
+        let s2 = snapshot.unwrap();
+        assert_eq!(s2.original, s.original);
+        assert!(s2.applied.is_empty());
+        assert_eq!(s2.removed, v(&["<Super>v", "<Super>m"]));
+    }
+
+    #[test]
+    fn snapshots_are_private_files() {
+        use std::os::unix::fs::MetadataExt;
+        let path = tmp("file");
+        assert_eq!(load_snapshot(&path), Ok(None));
+        save_snapshot(&path, &snap()).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
-        assert_eq!(load_snapshot(&path).unwrap(), Some(s));
+        assert_eq!(load_snapshot(&path), Ok(Some(snap())));
         remove_snapshot(&path);
         assert!(!path.exists());
-        std::fs::write(&path, "{broken").unwrap();
-        let Err(aside) = load_snapshot(&path) else {
-            panic!("broken file accepted")
-        };
-        assert!(aside.bad_path.exists() && !path.exists());
-        std::fs::write(
-            &path,
+        done(&path);
+    }
+
+    #[test]
+    fn a_corrupt_snapshot_stays_until_it_is_set_aside() {
+        let path = tmp("corrupt");
+        save_snapshot(&path, &snap()).unwrap();
+        for text in [
+            "{broken",
             r#"{"version":1,"schema":"other","key":"k","original":[],"applied":[],"removed":[]}"#,
-        )
-        .unwrap();
-        assert!(load_snapshot(&path).is_err(), "another key is not ours");
+            r#"{"version":2,"schema":"org.gnome.shell.keybindings","key":"toggle-message-tray","original":[],"applied":[],"removed":[]}"#,
+        ] {
+            std::fs::write(&path, text).unwrap();
+            assert_eq!(load_snapshot(&path), Err(LoadError::Corrupt), "{text}");
+            assert!(path.exists(), "reading never moves the file");
+        }
+        // Too large for a snapshot.
+        std::fs::write(&path, vec![b' '; MAX_SNAPSHOT + 1]).unwrap();
+        assert_eq!(load_snapshot(&path), Err(LoadError::Corrupt));
+        let aside = set_aside(&path).unwrap();
+        assert!(aside.bad_path.exists() && !path.exists());
+        assert_eq!(load_snapshot(&path), Ok(None));
+        done(&path);
+    }
+
+    #[test]
+    fn set_aside_files_never_collide_and_only_three_are_kept() {
+        let path = tmp("aside");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut names = Vec::new();
+        for i in 0..5 {
+            std::fs::write(&path, format!("{{{i}")).unwrap();
+            names.push(set_aside(&path).unwrap().bad_path);
+        }
+        names.dedup();
+        assert_eq!(
+            names.len(),
+            5,
+            "same-second set-asides keep their own names"
+        );
+        let left = bad_files(&path);
+        assert_eq!(left.len(), 3);
+        assert_eq!(std::fs::read_to_string(&left[2]).unwrap(), "{4");
+        done(&path);
+    }
+
+    #[test]
+    fn transient_errors_keep_a_valid_snapshot() {
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root reads mode 000 files");
+            return;
+        }
+        let path = tmp("eacces");
+        save_snapshot(&path, &snap()).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(matches!(
+            load_snapshot(&path),
+            Err(LoadError::Unreadable(_))
+        ));
+        assert!(path.exists() && bad_files(&path).is_empty());
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(load_snapshot(&path), Ok(Some(snap())));
+        done(&path);
+    }
+
+    #[test]
+    fn links_and_fifos_are_not_followed_or_waited_on() {
+        let path = tmp("odd");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let target = path.with_file_name("elsewhere.json");
+        save_snapshot(&target, &snap()).unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert_eq!(load_snapshot(&path), Err(LoadError::Corrupt));
+        std::fs::remove_file(&path).unwrap();
+        let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        assert_eq!(load_snapshot(&path), Err(LoadError::Corrupt));
+        done(&path);
     }
 
     #[test]
