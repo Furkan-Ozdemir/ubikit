@@ -296,12 +296,58 @@ pub fn menu_for(node: &Value) -> gio::Menu {
     menu
 }
 
+/// Every stored image or GIF file of the shelf, stacks included.
+pub fn image_paths(nodes: &[Value]) -> Vec<String> {
+    let mut out = Vec::new();
+    for node in nodes {
+        if matches!(node["kind"].as_str(), Some("image" | "gif")) {
+            out.extend(local_path(node));
+        }
+        if let Some(children) = node["children"].as_array() {
+            out.extend(image_paths(children));
+        }
+    }
+    out
+}
+
+/// Thumbnail bounds: twice the 56×48 preview, for HiDPI.
+pub const THUMB_SIZE: (i32, i32) = (112, 96);
+
+/// Decoded thumbnail pixels, ready for a `GdkMemoryTexture` on the main thread.
+pub struct Thumb {
+    pub bytes: glib::Bytes,
+    pub width: i32,
+    pub height: i32,
+    pub stride: usize,
+    pub has_alpha: bool,
+}
+
+/// Loads `path` scaled into [`THUMB_SIZE`], or nothing when it is missing,
+/// unreadable or over `max_pixels`. Blocking: run it off the main thread.
+pub fn load_thumbnail(path: &std::path::Path, max_pixels: u64) -> Option<Thumb> {
+    let (_, width, height) = gdk_pixbuf::Pixbuf::file_info(path)?;
+    if width <= 0 || height <= 0 || width as u64 * height as u64 > max_pixels {
+        return None;
+    }
+    let pixbuf =
+        gdk_pixbuf::Pixbuf::from_file_at_scale(path, THUMB_SIZE.0, THUMB_SIZE.1, true).ok()?;
+    Some(Thumb {
+        bytes: pixbuf.read_pixel_bytes(),
+        width: pixbuf.width(),
+        height: pixbuf.height(),
+        stride: usize::try_from(pixbuf.rowstride()).ok()?,
+        has_alpha: pixbuf.has_alpha(),
+    })
+}
+
 pub fn path_buf(node: &Value) -> Option<PathBuf> {
     local_path(node).map(PathBuf::from)
 }
 
-/// One 88×88 tile; the inner box carries the node id as its widget name.
-pub fn tile_widget(node: &Value, selected: bool) -> gtk::Box {
+/// One 88×88 tile; the inner box carries the node id as its widget name. A
+/// stored image or GIF gets an empty picture for its thumbnail, which the
+/// caller fills off the main thread (never decoded here).
+pub fn tile_widget(node: &Value, selected: bool) -> (gtk::Box, Option<gtk::Picture>) {
     use gtk::prelude::*;
     let id = node["id"].as_str().unwrap_or_default();
     let kind = node["kind"].as_str().unwrap_or_default();
@@ -317,18 +363,16 @@ pub fn tile_widget(node: &Value, selected: bool) -> gtk::Box {
         tile.add_css_class("ubikit-shelf-selected");
     }
     let overlay = gtk::Overlay::builder().halign(gtk::Align::Center).build();
-    let picture_path = matches!(kind, "image" | "gif")
-        .then(|| local_path(node))
-        .flatten();
-    let visual: gtk::Widget = match picture_path {
-        Some(path) => gtk::Picture::builder()
-            .file(&gio::File::for_path(path))
+    let picture = matches!(kind, "image" | "gif").then(|| {
+        gtk::Picture::builder()
             .content_fit(gtk::ContentFit::Cover)
             .can_shrink(true)
             .width_request(56)
             .height_request(48)
             .build()
-            .upcast(),
+    });
+    let visual: gtk::Widget = match &picture {
+        Some(picture) => picture.clone().upcast(),
         None => {
             let image = match kind {
                 "file" => {
@@ -381,7 +425,7 @@ pub fn tile_widget(node: &Value, selected: bool) -> gtk::Box {
         tile.add_css_class("ubikit-shelf-unmounted");
         tile.set_tooltip_text(Some(&gettext("Not mounted")));
     }
-    tile
+    (tile, picture)
 }
 
 #[cfg(test)]
@@ -534,6 +578,35 @@ mod tests {
         assert_eq!(p.files, ["/tmp/s1"]);
         assert_eq!(p.texts, ["x"]);
         assert!(drag_content(&nodes, &ids(&["u"])).is_none());
+    }
+
+    #[test]
+    fn stored_images_are_listed_at_any_depth() {
+        let mut nodes = shelf();
+        nodes[4]["children"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "g", "kind": "gif", "image": "/s/g.gif"}));
+        assert_eq!(image_paths(&nodes), ["/s/i.png", "/s/g.gif"]);
+    }
+
+    #[test]
+    fn thumbnails_are_small_and_bounded() {
+        let dir = std::env::temp_dir().join(format!("ubikit-shelf-{}-thumb", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("big.png");
+        let pixbuf =
+            gdk_pixbuf::Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, true, 8, 600, 400).unwrap();
+        pixbuf.fill(0x3366ccff);
+        pixbuf.savev(&path, "png", &[]).unwrap();
+        let thumb = load_thumbnail(&path, 1_000_000).unwrap();
+        assert_eq!((thumb.width, thumb.height), (THUMB_SIZE.0, 75));
+        assert!(thumb.has_alpha);
+        assert!(thumb.stride >= thumb.width as usize * 4);
+        assert!(thumb.bytes.len() >= thumb.stride * (thumb.height as usize - 1));
+        assert!(load_thumbnail(&path, 1000).is_none());
+        assert!(load_thumbnail(&dir.join("missing.png"), 1_000_000).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     fn actions(menu: &gio::Menu) -> Vec<String> {

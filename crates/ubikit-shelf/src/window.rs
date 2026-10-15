@@ -3,6 +3,7 @@
 //! (spec §10.2–10.4). It never places itself; the extension does.
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -124,6 +125,11 @@ pub struct ShelfUi {
     dragged: RefCell<Vec<String>>,
     /// A press on a selected tile, applied on release unless a drag starts.
     pending_click: RefCell<Option<(String, bool)>>,
+    /// Thumbnails by stored image path, kept across renders.
+    thumbs: RefCell<HashMap<String, gdk::Texture>>,
+    thumbs_loading: RefCell<HashSet<String>>,
+    /// The pictures of the current tiles waiting for a thumbnail.
+    thumb_targets: RefCell<Vec<(String, glib::WeakRef<gtk::Picture>)>>,
     hide_timer: RefCell<Option<glib::SourceId>>,
     shape_timer: RefCell<Option<glib::SourceId>>,
     message_timer: RefCell<Option<glib::SourceId>>,
@@ -154,6 +160,9 @@ impl ShelfUi {
             internal_drop: Cell::new(false),
             dragged: RefCell::new(Vec::new()),
             pending_click: RefCell::new(None),
+            thumbs: RefCell::new(HashMap::new()),
+            thumbs_loading: RefCell::new(HashSet::new()),
+            thumb_targets: RefCell::new(Vec::new()),
             hide_timer: RefCell::new(None),
             shape_timer: RefCell::new(None),
             message_timer: RefCell::new(None),
@@ -232,7 +241,12 @@ impl ShelfUi {
             let Some(ui) = weak.upgrade() else { return };
             match result {
                 Ok(list) => {
-                    *ui.nodes.borrow_mut() = list["items"].as_array().cloned().unwrap_or_default();
+                    let nodes = list["items"].as_array().cloned().unwrap_or_default();
+                    let paths: HashSet<String> = tiles::image_paths(&nodes).into_iter().collect();
+                    ui.thumbs
+                        .borrow_mut()
+                        .retain(|path, _| paths.contains(path));
+                    *ui.nodes.borrow_mut() = nodes;
                     ui.render();
                 }
                 Err(e) => ui.fail(&e),
@@ -751,9 +765,13 @@ impl ShelfUi {
         let widgets = self.widgets.borrow();
         let Some(w) = widgets.as_ref() else { return };
         w.flow.remove_all();
+        self.thumb_targets.borrow_mut().clear();
         for node in &shown {
             let id = node["id"].as_str().unwrap_or_default();
-            let tile = tiles::tile_widget(node, self.selection.borrow().contains(id));
+            let (tile, picture) = tiles::tile_widget(node, self.selection.borrow().contains(id));
+            if let (Some(picture), Some(path)) = (picture, tiles::local_path(node)) {
+                self.show_thumbnail(&picture, path);
+            }
             self.wire_tile(&tile, id);
             w.flow.append(&tile);
         }
@@ -777,6 +795,49 @@ impl ShelfUi {
         if self.shape.get() == Shape::Card {
             self.set_shape(Shape::Card);
         }
+    }
+
+    /// Puts the cached thumbnail of `path` on `picture`, or loads it scaled
+    /// down on a worker thread and fills every picture waiting for it.
+    fn show_thumbnail(&self, picture: &gtk::Picture, path: String) {
+        if let Some(texture) = self.thumbs.borrow().get(&path) {
+            picture.set_paintable(Some(texture));
+            return;
+        }
+        self.thumb_targets
+            .borrow_mut()
+            .push((path.clone(), picture.downgrade()));
+        if !self.thumbs_loading.borrow_mut().insert(path.clone()) {
+            return;
+        }
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            let source = path.clone();
+            let thumb = gio::spawn_blocking(move || {
+                tiles::load_thumbnail(std::path::Path::new(&source), dnd::MAX_IMAGE_PIXELS)
+            })
+            .await
+            .ok()
+            .flatten();
+            let Some(ui) = weak.upgrade() else { return };
+            ui.thumbs_loading.borrow_mut().remove(&path);
+            let Some(t) = thumb else { return };
+            let format = if t.has_alpha {
+                gdk::MemoryFormat::R8g8b8a8
+            } else {
+                gdk::MemoryFormat::R8g8b8
+            };
+            let texture: gdk::Texture =
+                gdk::MemoryTexture::new(t.width, t.height, format, &t.bytes, t.stride).upcast();
+            for (target, picture) in ui.thumb_targets.borrow().iter() {
+                if *target == path {
+                    if let Some(picture) = picture.upgrade() {
+                        picture.set_paintable(Some(&texture));
+                    }
+                }
+            }
+            ui.thumbs.borrow_mut().insert(path, texture);
+        });
     }
 
     /// Updates selection styling and the header without rebuilding tiles.
