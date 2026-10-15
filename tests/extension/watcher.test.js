@@ -14,6 +14,7 @@ GLib.get_user_runtime_dir = () => runtime;
 const S = await importWithMeta('../../extension/ubikit@furkan.github.io/clipboard/source.js');
 const W = await importWithMeta('../../extension/ubikit@furkan.github.io/clipboard/watcher.js');
 const {spoolDir} = await importWithMeta('../../extension/ubikit@furkan.github.io/clipboard/spool.js');
+const {default: Meta} = await importWithMeta('gi://Meta');
 if (!spoolDir().startsWith(`${runtime}/`))
     throw new Error(`refusing to spool outside the test runtime dir: ${spoolDir()}`);
 
@@ -96,13 +97,13 @@ runTests([
         eq(b.client.calls, []);
         finish(b);
     }],
-    ['concealed offers are never read', async () => {
+    ['concealed offers are never recorded; only their text is read, for the hash', async () => {
         const b = bench();
         b.sel.offer(CLIPBOARD, ['x-kde-passwordManagerHint', TEXT],
             {'x-kde-passwordManagerHint': 'secret', [TEXT]: 'hunter2'});
         await b.watcher.whenIdle();
         eq(b.client.calls, [record({kind: 'skip', reason: 'concealed'})]);
-        eq(b.sel.transfers, []);
+        eq(b.sel.transfers.map(t => t.mime), [TEXT]);
         finish(b);
     }],
     ['ignored apps and paused recording skip without reading', async () => {
@@ -293,7 +294,72 @@ runTests([
             {'x-kde-passwordManagerHint': 'secret', [TEXT]: 'hunter2'});
         await idle(b);
         eq(b.client.calls, [record({kind: 'skip', reason: 'concealed'})]);
-        eq(b.sel.transfers.map(t => t.mime), ['x-special/gnome-copied-files']);
+        // The file list, then the concealed offer's own read for its hash;
+        // a fallback read of the newer offer would make it three.
+        eq(b.sel.transfers.map(t => t.mime), ['x-special/gnome-copied-files', TEXT]);
+        finish(b);
+    }],
+    ['a concealed text re-offered without the hint is skipped too (F1, any owner)', async () => {
+        const b = bench({cleaner: {}, responses: {'url_cleaner.clean': {changed: false, removed: []}}});
+        b.sel.offer(CLIPBOARD, ['x-kde-passwordManagerHint', TEXT],
+            {'x-kde-passwordManagerHint': 'secret', [TEXT]: 'tulip garden'});
+        await idle(b);
+        b.sel.drop(CLIPBOARD);
+        await idle(b);
+        b.client.take();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'tulip garden'});
+        await idle(b);
+        eq(b.client.take(), [record({kind: 'skip', reason: 'concealed'})]);
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'tulip garden!'});
+        await idle(b);
+        eq(b.client.calls.filter(c => c.action === 'record'),
+            [record({kind: 'text', text: 'tulip garden!', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+    }],
+    ['Mutter taking over after a concealed owner is skipped even if the secret was never read', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, ['x-kde-passwordManagerHint', TEXT],
+            {'x-kde-passwordManagerHint': 'secret', [TEXT]: 'tulip garden'}, {hang: true});
+        await idle(b);
+        b.client.take();
+        const mutter = Meta.SelectionSourceMemory.new(TEXT, new GLib.Bytes(bytes('tulip garden')));
+        b.sel.drop(CLIPBOARD);
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'tulip garden'}, {source: mutter});
+        await idle(b);
+        eq(b.client.calls.filter(c => c.args.kind !== 'skip' || c.args.reason !== 'empty'),
+            [record({kind: 'skip', reason: 'concealed'})]);
+        finish(b);
+    }],
+    ['a memory source after an ordinary owner is recorded', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'plain'});
+        await idle(b);
+        b.client.take();
+        const mutter = Meta.SelectionSourceMemory.new(TEXT, new GLib.Bytes(bytes('plain')));
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'plain'}, {source: mutter});
+        await idle(b);
+        eq(b.client.calls, [record({kind: 'text', text: 'plain', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+    }],
+    ['the last 8 concealed texts are remembered, and forgotten on disable', async () => {
+        const b = bench();
+        for (let i = 0; i < 9; i++) {
+            b.sel.offer(CLIPBOARD, ['x-kde-passwordManagerHint', TEXT],
+                {'x-kde-passwordManagerHint': 'secret', [TEXT]: `pw${i}`});
+            await idle(b);
+        }
+        b.client.take();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'pw0'});
+        await idle(b);
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'pw8'});
+        await idle(b);
+        eq(b.client.take(), [record({kind: 'text', text: 'pw0', app_id: 'org.gnome.texteditor'}),
+            record({kind: 'skip', reason: 'concealed'})]);
+        b.watcher.disable();
+        b.watcher.enable();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'pw7'});
+        await idle(b);
+        eq(b.client.calls, [record({kind: 'text', text: 'pw7', app_id: 'org.gnome.texteditor'})]);
         finish(b);
     }],
     ['window-backed apps fall back to the WM class', () => {

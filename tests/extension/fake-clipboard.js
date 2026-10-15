@@ -124,10 +124,12 @@ export class FakeSelection {
     /**
      * An app takes `type`: `data` maps MIME → string or Uint8Array. With
      * `ignoreCancel` its transfers go on after their cancellable fires, like
-     * a stuck X11 client.
+     * a stuck X11 client. `source` replaces the made-up source object, e.g.
+     * with a real Meta.SelectionSourceMemory like Mutter's clipboard manager
+     * offers when the owning app exits.
      */
-    offer(type, mimes, data = {}, {delayMs = 0, hang = false, ignoreCancel = false} = {}) {
-        const source = {fake: true, mimes};
+    offer(type, mimes, data = {}, {delayMs = 0, hang = false, ignoreCancel = false, source = null} = {}) {
+        source ??= {fake: true, mimes, get_mimetypes: () => mimes};
         const encoded = new Map(Object.entries(data)
             .map(([mime, v]) => [mime, typeof v === 'string' ? bytes(v) : v]));
         this._owners.set(type, {source, mimes, data: encoded, delayMs, hang, ignoreCancel});

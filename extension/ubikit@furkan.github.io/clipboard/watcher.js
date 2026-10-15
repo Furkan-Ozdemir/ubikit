@@ -3,7 +3,15 @@
 // (spec §6.2). Every read is bounded and times out; own sources are ignored.
 // A handling run belongs to the offer that started it: it stops as soon as
 // another offer owns CLIPBOARD or the watcher is disabled.
-/* global global, TextDecoder */
+//
+// Concealed offers (password managers) are never recorded. Mutter's
+// clipboard manager keeps a copy of every text owner's content and, when
+// that owner exits, offers it again as plain text without the hint. So the
+// watcher remembers the last few concealed texts as keyed hashes (in memory
+// only, never logged, forgotten on disable) and skips any later offer with
+// the same text; a memory source that takes over right after a concealed
+// owner is skipped as well, in case the secret could not be read.
+/* global global, TextDecoder, TextEncoder */
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
@@ -20,6 +28,7 @@ export const MAX_FILES = 100;
 export const MAX_RAW_IMAGE = 64 * 1024 * 1024;
 
 const CLIPBOARD = Meta.SelectionType.SELECTION_CLIPBOARD;
+const CONCEALED_KEEP = 8;
 
 /** The focused app as an app key ("org.gnome.texteditor", "firefox"), or null. */
 export function focusAppId(tracker = null, display = global.display) {
@@ -133,10 +142,14 @@ export class ClipboardWatcher {
         this._enabled = false;
         this._gen = 0;               // bumped by disable(); older runs stop
         this._inflight = new Set();  // abort handles of pending reads
+        this._concealed = [];        // keyed hashes of the last concealed texts
+        this._hashKey = null;
+        this._afterConcealed = false; // the last outside owner was concealed
     }
 
     enable() {
         this._enabled = true;
+        this._hashKey = new TextEncoder().encode(`${GLib.uuid_string_random()}${GLib.uuid_string_random()}`);
         this._id = this._selection.connect('owner-changed', (_sel, type, source) => this._onOwnerChanged(type, source));
     }
 
@@ -152,7 +165,25 @@ export class ClipboardWatcher {
         for (const handle of [...this._inflight])
             handle.abort();
         this._inflight.clear();
+        this._concealed = [];
+        this._hashKey = null;
+        this._afterConcealed = false;
         this._wakeIdle();
+    }
+
+    _hash(text) {
+        return GLib.compute_hmac_for_string(GLib.ChecksumType.SHA256, this._hashKey, text, -1);
+    }
+
+    _rememberConcealed(text) {
+        if (!this._hashKey || typeof text !== 'string')
+            return;
+        const hash = this._hash(text);
+        this._concealed = [...this._concealed.filter(h => h !== hash), hash].slice(-CONCEALED_KEEP);
+    }
+
+    _isConcealedText(text) {
+        return this._hashKey !== null && typeof text === 'string' && this._concealed.includes(this._hash(text));
     }
 
     /** Resolves once no event is being handled or queued (tests). */
@@ -179,7 +210,16 @@ export class ClipboardWatcher {
             return;
         if (!source && previous && isOwnSource(previous))
             return;
-        const event = {source, appId: this._appIdForFocus()};
+        // Decided per signal, from the source's own MIME list: the queue
+        // keeps only the latest event, and Mutter may emit its takeover
+        // before the old owner's removal (nested emission).
+        let takeover = false;
+        if (source) {
+            const concealed = classifyMimes(source.get_mimetypes()).concealed;
+            takeover = !concealed && this._afterConcealed && source instanceof Meta.SelectionSourceMemory;
+            this._afterConcealed = concealed || takeover;
+        }
+        const event = {source, appId: this._appIdForFocus(), takeover};
         if (this._busy) {
             this._pending = event;
             return;
@@ -236,6 +276,15 @@ export class ClipboardWatcher {
         }
         const c = classifyMimes(this._selection.get_mimetypes(CLIPBOARD));
         if (c.concealed) {
+            // Start reading at once: the owner may exit any moment.
+            const secret = c.text ? this._readText(c.text) : null;
+            await skip('concealed');
+            const text = await secret;
+            if (live())
+                this._rememberConcealed(text);
+            return;
+        }
+        if (event.takeover) {
             await skip('concealed');
             return;
         }
@@ -247,6 +296,10 @@ export class ClipboardWatcher {
             text = await this._readText(c.text);
             if (!live())
                 return;
+            if (this._isConcealedText(text)) {
+                await skip('concealed');
+                return;
+            }
             if (typeof text === 'string')
                 text = await this._clean(text, c.html, current, live);
             if (text === null)
@@ -304,6 +357,12 @@ export class ClipboardWatcher {
             if (!current() || classifyMimes(this._selection.get_mimetypes(CLIPBOARD)).concealed)
                 return;
             text = await this._readText(c.text);
+            if (!live())
+                return;
+            if (this._isConcealedText(text)) {
+                await skip('concealed');
+                return;
+            }
         }
         if (typeof text === 'string')
             await record(text.trim().length > 0 ? {kind: 'text', text, app_id: appId} : {kind: 'skip', reason: 'empty'});
