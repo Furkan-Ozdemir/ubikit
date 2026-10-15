@@ -263,7 +263,7 @@ impl PackageKit for PkClient {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::io::{BufRead, BufReader};
@@ -274,7 +274,7 @@ mod tests {
     use zbus::zvariant::OwnedObjectPath;
 
     /// A private dbus-daemon: the client never sees the real system bus.
-    struct Bus(Child, String);
+    pub(crate) struct Bus(Child, pub(crate) String);
 
     impl Drop for Bus {
         fn drop(&mut self) {
@@ -300,7 +300,7 @@ mod tests {
 </busconfig>
 "#;
 
-    fn private_bus() -> Option<Bus> {
+    pub(crate) fn private_bus() -> Option<Bus> {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let config =
