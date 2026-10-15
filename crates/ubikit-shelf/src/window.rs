@@ -125,6 +125,9 @@ pub struct ShelfUi {
     dragged: RefCell<Vec<String>>,
     /// A press on a selected tile, applied on release unless a drag starts.
     pending_click: RefCell<Option<(String, bool)>>,
+    /// A context menu is open: its tile must survive, so renders wait.
+    menu_open: Cell<bool>,
+    render_pending: Cell<bool>,
     /// Thumbnails by stored image path, kept across renders.
     thumbs: RefCell<HashMap<String, gdk::Texture>>,
     thumbs_loading: RefCell<HashSet<String>>,
@@ -160,6 +163,8 @@ impl ShelfUi {
             internal_drop: Cell::new(false),
             dragged: RefCell::new(Vec::new()),
             pending_click: RefCell::new(None),
+            menu_open: Cell::new(false),
+            render_pending: Cell::new(false),
             thumbs: RefCell::new(HashMap::new()),
             thumbs_loading: RefCell::new(HashSet::new()),
             thumb_targets: RefCell::new(Vec::new()),
@@ -187,13 +192,21 @@ impl ShelfUi {
                     ui.on_state(s);
                 }
             });
+            // A restarted ubikitd starts with the shelf hidden: tell it again.
+            let restarted = weak.clone();
+            client.on_restart(move || {
+                if let Some(ui) = restarted.upgrade().filter(|ui| ui.is_visible()) {
+                    ui.send("report_visible", json!({"visible": true}));
+                    ui.reload();
+                }
+            });
             *ui.client.borrow_mut() = Some(client);
-            if let Some(state) = state {
-                ui.on_state(state);
-            }
             if ui.is_visible() {
                 ui.send("report_visible", json!({"visible": true}));
-                ui.reload();
+            }
+            // The first state reloads a visible shelf (its rev is new).
+            if let Some(state) = state {
+                ui.on_state(state);
             }
         });
     }
@@ -316,6 +329,8 @@ impl ShelfUi {
         self.cancel(Timer::Shape);
         self.cancel(Timer::ExternalDrag);
         self.external_drag.set(false);
+        self.menu_open.set(false);
+        self.render_pending.set(false);
         let Some(w) = self.widgets.borrow_mut().take() else {
             return;
         };
@@ -437,8 +452,19 @@ impl ShelfUi {
         } else {
             w.window.remove_css_class("ubikit-shelf-pill");
         }
+        let mapped = w.window.is_mapped();
         w.window.set_size_request(width, height);
         w.window.set_default_size(width, height);
+        // GTK 4 sizes a toplevel only when it is presented, and never shrinks a
+        // mapped one. Growing: re-lay it out (a resizable toggle presents it
+        // again). Card → pill: map it again so it takes the pill's size.
+        if mapped && shape == Shape::Pill && w.window.height() > height {
+            w.window.set_visible(false);
+            w.window.present();
+        } else if mapped {
+            w.window.set_resizable(true);
+            w.window.set_resizable(false);
+        }
     }
 
     fn ensure_window(&self) {
@@ -542,8 +568,13 @@ impl ShelfUi {
         pill.append(&gtk::Image::from_icon_name("ubikit-shelf-symbolic"));
         pill.append(&gtk::Label::new(Some(&gettext("Drop on shelf"))));
 
+        // Sized by the visible child only: a homogeneous stack would keep the
+        // pill as tall as the card (the window is not resizable, so it takes
+        // its content's size).
         let body = gtk::Stack::builder()
             .transition_type(gtk::StackTransitionType::Crossfade)
+            .hhomogeneous(false)
+            .vhomogeneous(false)
             .build();
         body.add_named(&card, Some("card"));
         body.add_named(&pill, Some("pill"));
@@ -749,6 +780,10 @@ impl ShelfUi {
     }
 
     fn render(&self) {
+        if self.menu_open.get() {
+            self.render_pending.set(true);
+            return;
+        }
         // A stack that disappeared (emptied, removed) closes its view.
         let stack_gone = {
             let stack = self.open_stack.borrow();
@@ -983,9 +1018,19 @@ impl ShelfUi {
         popover.set_parent(anchor);
         popover.set_has_arrow(false);
         popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        popover.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || p.unparent());
+        self.menu_open.set(true);
+        let weak = self.me.clone();
+        popover.connect_closed(move |p| {
+            let (p, weak) = (p.clone(), weak.clone());
+            // After the menu item's action ran; then catch up on renders.
+            glib::idle_add_local_once(move || {
+                p.unparent();
+                let Some(ui) = weak.upgrade() else { return };
+                ui.menu_open.set(false);
+                if ui.render_pending.take() {
+                    ui.render();
+                }
+            });
         });
         popover.popup();
     }
@@ -1014,7 +1059,11 @@ impl ShelfUi {
                     gtk::FileLauncher::new(Some(&gio::File::for_path(path)))
                         .open_containing_folder(Some(&window), None::<&gio::Cancellable>, |r| {
                             if let Err(e) = r {
-                                eprintln!("ubikit-shelf: show in folder: {e}");
+                                // Not the error text: it names the file (no shelf content in logs).
+                                eprintln!(
+                                    "ubikit-shelf: show in folder failed ({})",
+                                    e.domain().as_str()
+                                );
                             }
                         });
                 }
@@ -1027,7 +1076,7 @@ impl ShelfUi {
         let Some(window) = self.window() else { return };
         let report = |r: Result<(), glib::Error>| {
             if let Err(e) = r {
-                eprintln!("ubikit-shelf: open: {e}");
+                eprintln!("ubikit-shelf: open failed ({})", e.domain().as_str());
             }
         };
         if node["kind"] == "link" {

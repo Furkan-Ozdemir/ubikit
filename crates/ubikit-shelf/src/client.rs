@@ -56,6 +56,22 @@ impl Client {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     }
 
+    /// Calls `f` each time ubikitd (re)appears on the bus, for the life of the process.
+    pub fn on_restart(&self, f: impl Fn() + 'static) {
+        let proxy = self.proxy.clone();
+        glib::spawn_future_local(async move {
+            let mut owners = match proxy.inner().receive_owner_changed().await {
+                Ok(owners) => owners,
+                Err(e) => return eprintln!("ubikit-shelf: cannot follow ubikitd: {e}"),
+            };
+            while let Some(owner) = owners.next().await {
+                if owner.is_some() {
+                    f();
+                }
+            }
+        });
+    }
+
     /// Calls `f` with every new state of `feature` for the life of the process.
     pub fn on_state(&self, feature: &'static str, f: impl Fn(Value) + 'static) {
         let proxy = self.proxy.clone();
