@@ -237,7 +237,8 @@ fn record(
         controller
             .connect_key_released(move |_, _, keycode, _| guard.borrow_mut().released(keycode));
     }
-    let (settings, weak_dialog) = (settings.clone(), dialog.downgrade());
+    let (settings, weak_dialog, weak_status) =
+        (settings.clone(), dialog.downgrade(), status.downgrade());
     controller.connect_key_pressed(move |controller, keyval, keycode, state| {
         if guard.borrow_mut().is_repeat(keycode) {
             return glib::Propagation::Stop;
@@ -274,7 +275,8 @@ fn record(
                 } else if used_by_other(&accel, others) {
                     status.set_description(Some(&taken_hint()));
                 } else if let Some(conflict) = shortcut_conflicts::conflict_for(key, &accel) {
-                    confirm_conflict(&weak_dialog, &settings, key, accel.to_string(), &conflict);
+                    let accel = accel.to_string();
+                    confirm_conflict(&weak_dialog, &weak_status, &settings, key, accel, &conflict);
                 } else {
                     store(&[accel.as_str()]);
                 }
@@ -334,6 +336,7 @@ fn inhibit_while_mapped(dialog: &adw::Dialog) {
 /// "Use anyway" stores the accelerator and closes the recorder.
 fn confirm_conflict(
     recorder: &glib::WeakRef<adw::Dialog>,
+    status: &glib::WeakRef<adw::StatusPage>,
     settings: &gio::Settings,
     key: &'static str,
     accel: String,
@@ -351,15 +354,22 @@ fn confirm_conflict(
     alert.set_response_appearance("use", adw::ResponseAppearance::Destructive);
     alert.set_default_response(Some("cancel"));
     alert.set_close_response("cancel");
-    let (settings, recorder_for_use) = (settings.clone(), recorder.clone());
+    let (settings, recorder_for_use, status) = (settings.clone(), recorder.clone(), status.clone());
     alert.connect_response(None, move |_, response| {
         if response != "use" {
             return;
         }
         let value = [accel.as_str()];
-        if settings.set_strv(key, value.as_slice()).is_ok() {
-            if let Some(dialog) = recorder_for_use.upgrade() {
-                dialog.close();
+        match settings.set_strv(key, value.as_slice()) {
+            Ok(()) => {
+                if let Some(dialog) = recorder_for_use.upgrade() {
+                    dialog.close();
+                }
+            }
+            Err(e) => {
+                if let Some(status) = status.upgrade() {
+                    status.set_description(Some(&e.to_string()));
+                }
             }
         }
     });
