@@ -4,8 +4,9 @@
 
 use adw::prelude::*;
 use ubikit_core::clipboard::keybinding::{
-    normalize_accel, KEY as TAKEOVER_KEY, SCHEMA as TAKEOVER_SCHEMA,
+    conflicts, normalize_accel, KEY as TAKEOVER_KEY, SCHEMA as TAKEOVER_SCHEMA,
 };
+use ubikit_core::settings::CH_SHORTCUT;
 
 /// GNOME schemas whose `as` keys are keybindings.
 pub const KNOWN_SCHEMAS: [&str; 5] = [
@@ -44,8 +45,32 @@ pub fn find_conflict(accel: &str, bindings: &[(String, String, Vec<String>)]) ->
         })
 }
 
-/// Every `as` key of the installed known schemas, except the Super+V
-/// takeover key that Ubikit manages itself.
+/// The bindings the recorder of the Ubikit key `recording` checks `accel`
+/// against. Only the history shortcut takes accelerators over from
+/// `toggle-message-tray` (§7.8), so only its recorder leaves out the ones the
+/// takeover frees; every other recorder warns about them (Super+V, Super+M).
+pub fn bindings_for(
+    recording: &str,
+    accel: &str,
+    mut bindings: Vec<(String, String, Vec<String>)>,
+) -> Vec<(String, String, Vec<String>)> {
+    if recording == CH_SHORTCUT {
+        for (schema, key, values) in &mut bindings {
+            if schema == TAKEOVER_SCHEMA && key == TAKEOVER_KEY {
+                let freed = conflicts(values, &[accel.to_string()]);
+                values.retain(|v| !freed.contains(v));
+            }
+        }
+    }
+    bindings
+}
+
+/// The GNOME binding the recorder of `recording` should warn about for `accel`.
+pub fn conflict_for(recording: &str, accel: &str) -> Option<Conflict> {
+    find_conflict(accel, &bindings_for(recording, accel, read_bindings()))
+}
+
+/// Every `as` key of the installed known schemas.
 pub fn read_bindings() -> Vec<(String, String, Vec<String>)> {
     let Some(source) = gio::SettingsSchemaSource::default() else {
         return Vec::new();
@@ -57,9 +82,6 @@ pub fn read_bindings() -> Vec<(String, String, Vec<String>)> {
         };
         let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
         for key in schema.list_keys() {
-            if schema_id == TAKEOVER_SCHEMA && key.as_str() == TAKEOVER_KEY {
-                continue;
-            }
             if schema.key(&key).value_type().as_str() != "as" {
                 continue;
             }
@@ -122,6 +144,49 @@ mod tests {
         let bindings = vec![b("org.gnome.mutter.keybindings", "x", &["", "disabled"])];
         assert_eq!(find_conflict("<Super>v", &bindings), None);
         assert_eq!(find_conflict("", &bindings), None);
+    }
+
+    #[test]
+    fn only_the_history_recorder_skips_what_the_takeover_frees() {
+        use ubikit_core::settings::{CH_SHORTCUT, MIC_SHORTCUT, PP_SHORTCUT};
+        let bindings = || {
+            vec![
+                b(
+                    "org.gnome.shell.keybindings",
+                    "toggle-message-tray",
+                    &["<Super>v", "<Super>m"],
+                ),
+                b(
+                    "org.gnome.shell.keybindings",
+                    "toggle-overview",
+                    &["<Super>s"],
+                ),
+            ]
+        };
+        let check = |recording: &str, accel: &str| {
+            find_conflict(accel, &bindings_for(recording, accel, bindings())).map(|c| c.key)
+        };
+        // The history shortcut takes these over from the notification list.
+        assert_eq!(check(CH_SHORTCUT, "<Super>v"), None);
+        assert_eq!(check(CH_SHORTCUT, "<Mod4>M"), None);
+        // ...but nothing else.
+        assert_eq!(
+            check(CH_SHORTCUT, "<Super>s").as_deref(),
+            Some("toggle-overview")
+        );
+        // Every other recorder warns about the notification list.
+        for other in [MIC_SHORTCUT, PP_SHORTCUT] {
+            assert_eq!(
+                check(other, "<Super>v").as_deref(),
+                Some("toggle-message-tray"),
+                "{other}"
+            );
+            assert_eq!(
+                check(other, "<Super>m").as_deref(),
+                Some("toggle-message-tray"),
+                "{other}"
+            );
+        }
     }
 
     #[test]

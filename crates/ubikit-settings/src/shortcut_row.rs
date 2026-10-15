@@ -273,9 +273,7 @@ fn record(
                     status.set_description(Some(&hint()));
                 } else if used_by_other(&accel, others) {
                     status.set_description(Some(&taken_hint()));
-                } else if let Some(conflict) =
-                    shortcut_conflicts::find_conflict(&accel, &shortcut_conflicts::read_bindings())
-                {
+                } else if let Some(conflict) = shortcut_conflicts::conflict_for(key, &accel) {
                     confirm_conflict(&weak_dialog, &settings, key, accel.to_string(), &conflict);
                 } else {
                     store(&[accel.as_str()]);
