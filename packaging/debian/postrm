@@ -8,4 +8,8 @@ if [ "$1" = purge ]; then
     rm -rf /var/lib/ubikit-helper
 fi
 systemctl daemon-reload >/dev/null 2>&1 || true
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    echo "If Clipboard History took over Super+V, give it back in your session with:"
+    echo "  gsettings reset org.gnome.shell.keybindings toggle-message-tray"
+fi
 #DEBHELPER#

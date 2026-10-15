@@ -17,6 +17,10 @@ The roadmap lives in `docs/superpowers/specs/2026-10-12-ubikit-asama0-design.md`
 with graphs, top bar readouts, alerts, optional read-only administrator helper. The system design is in
 `docs/superpowers/specs/2026-10-13-ubikit-asama2-sistem-design.md`.
 
+**Phase 5 (Clipboard and Files):** Clipboard History (Super+V), Paste as Plain Text, Clean URL, the Shelf,
+Files Shortcuts and the Package Installer. Phase 4 is not planned. The design is in
+`docs/superpowers/specs/2026-10-14-ubikit-asama5-pano-dosyalar-design.md`.
+
 The Dynamic Island features were moved to the last phase (Phase 10) by decision, so the phases in between
 ship without them.
 
@@ -40,6 +44,27 @@ ship without them.
   derived from PSI.
 - The extra SMART fields (power cycles, totals, health) need smartmontools and administrator permission.
 - Performance/efficiency core classes appear only on Intel hybrid CPUs.
+- The GNOME Shell clipboard holds one format per copy for Ubikit: after a plain-text paste only the text comes
+  back, file items are written in one format, and a batch paste that includes images pastes only the text.
+- There is no "Paste and Match Style" menu discovery; a fixed list of app rules decides how each app gets
+  plain text.
+- Super+V is taken over from GNOME's notification list shortcut (Super+M keeps working) and given back when
+  Clipboard History is removed. Removing the system `.deb` cannot give it back for each user; the package
+  prints the `gsettings reset org.gnome.shell.keybindings toggle-message-tray` command to run.
+- The source app of a copy is the app that had focus; copies made by background tools (such as `wl-copy`) may
+  be credited to it. There is no clipboard from other devices.
+- Linux has no separate URL type on the clipboard, so scheme-less `//host` links are not normalized.
+- The computer can go to sleep before the clipboard is cleared; it is cleared right after waking up.
+- Clipboard History, Clean URL, plain paste and automatic clearing need the GNOME Shell extension to be on.
+- The Shelf window can appear in Alt+Tab and the Activities overview (GNOME 46 has no layer-shell) and may take
+  focus when it opens. Opening it by shaking a drag or with the top bar drop zone depends on what the dragging
+  app offers; there is no screen-edge trigger, no file promises, no Share menu and no macOS bookmarks.
+- Files gets context menu items instead of pasting an image with Ctrl+V; they need `python3-nautilus` and a
+  restart of Files. There is no cut HUD (Files has its own cut and move).
+- The Package Installer installs `.deb` packages and AppImages, not DMGs. A `.deb` asks for your administrator
+  password every time; the FUSE 2 and AppArmor problems of AppImages are explained but not fixed, and there is
+  no Gatekeeper-style signature check.
+- The quick window has no Cards layout and no image editor.
 
 ## Build
 
@@ -63,6 +88,15 @@ make install
 
 Log out and back in once so GNOME Shell loads the extension, then open the Ubikit icon in the top bar.
 Remove it with `make uninstall` (`./packaging/uninstall.sh --purge` also deletes settings).
+
+## Optional packages (you install them)
+
+Ubikit never installs these itself; install the ones you need with `sudo apt install`:
+
+- `python3-nautilus` for Files Shortcuts; run `nautilus -q` afterwards so Files loads the extension.
+- `packagekit` for installing `.deb` packages (Ubuntu ships it by default).
+- `squashfs-tools` for an AppImage's icon and app menu entry.
+- `libfuse2t64` to run AppImages.
 
 ## Install (system-wide .deb)
 
@@ -106,6 +140,10 @@ SMART details also need `smartmontools` (`sudo apt install smartmontools`).
 Ubikit makes one network connection, and only when you start it: the network speed test connects to
 `speed.cloudflare.com:443`. Cloudflare sees your IP address; Ubikit sends nothing else and keeps no
 results. There is no telemetry.
+
+Clipboard history and the Shelf are kept under `~/.local/share/ubikit` without encryption, with permissions
+that only your account can read. Copies that a password manager marks as secret are never read. Exporting
+settings does not include the history.
 
 ## How it fits together
 

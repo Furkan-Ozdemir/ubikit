@@ -14,6 +14,7 @@ render() { sed "s|@BINDIR@|/usr/bin|g" "$1" > "$2"; }
 rm -rf "$OUT"
 mkdir -p "$OUT/extension/icons"
 render "$ROOT/data/io.github.furkan.Ubikit1.service.in" "$OUT/io.github.furkan.Ubikit1.service"
+render "$ROOT/data/io.github.furkan.Ubikit.Shelf.service.in" "$OUT/io.github.furkan.Ubikit.Shelf.service"
 render "$ROOT/data/ubikitd.service.in" "$OUT/ubikitd.service"
 desktop_in="$ROOT/data/$APP_ID.desktop.in"
 if [[ -f "$ROOT/target/locale/$APP_ID.desktop.in" ]]; then

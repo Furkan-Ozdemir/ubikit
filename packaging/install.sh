@@ -15,13 +15,13 @@ APP_ID="io.github.furkan.Ubikit"
 
 render() { sed "s|@BINDIR@|$BINDIR|g" "$1" > "$2"; }
 
-for bin in ubikitd ubikit-settings ubikit-privileged-helper; do
+for bin in ubikitd ubikit-settings ubikit-shelf ubikit-privileged-helper; do
     if [[ ! -x "$ROOT/target/release/$bin" ]]; then
         echo "Missing target/release/$bin. Run 'make build' first." >&2
         exit 1
     fi
 done
-for bin in ubikitd ubikit-settings; do
+for bin in ubikitd ubikit-settings ubikit-shelf; do
     install -Dm755 "$ROOT/target/release/$bin" "$BINDIR/$bin"
 done
 # The administrator helper is copied, not installed: the settings app installs
@@ -46,6 +46,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 render "$ROOT/data/io.github.furkan.Ubikit1.service.in" "$tmp/dbus.service"
 install -Dm644 "$tmp/dbus.service" "$DATADIR/dbus-1/services/io.github.furkan.Ubikit1.service"
+render "$ROOT/data/io.github.furkan.Ubikit.Shelf.service.in" "$tmp/shelf.service"
+install -Dm644 "$tmp/shelf.service" "$DATADIR/dbus-1/services/io.github.furkan.Ubikit.Shelf.service"
 render "$ROOT/data/ubikitd.service.in" "$tmp/ubikitd.service"
 install -Dm644 "$tmp/ubikitd.service" "$UNITDIR/ubikitd.service"
 desktop_in="$ROOT/data/$APP_ID.desktop.in"
@@ -56,12 +58,24 @@ render "$desktop_in" "$tmp/app.desktop"
 install -Dm644 "$tmp/app.desktop" "$DATADIR/applications/$APP_ID.desktop"
 install -Dm644 "$ROOT/data/icons/$APP_ID.svg" "$DATADIR/icons/hicolor/scalable/apps/$APP_ID.svg"
 install -Dm644 "$ROOT/data/icons/ubikit-symbolic.svg" "$DATADIR/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
+# The shelf window's pill icon is looked up in the icon theme by ubikit-shelf.
+install -Dm644 "$ROOT/extension/$UUID/icons/ubikit-shelf-symbolic.svg" \
+    "$DATADIR/icons/hicolor/symbolic/apps/ubikit-shelf-symbolic.svg"
 gtk-update-icon-cache -qtf "$DATADIR/icons/hicolor" 2>/dev/null || true
 update-desktop-database -q "$DATADIR/applications" 2>/dev/null || true
+
+# Files Shortcuts (spec §11): one file, loaded by python3-nautilus if present.
+install -Dm644 "$ROOT/data/nautilus/ubikit-nautilus.py" \
+    "$DATADIR/nautilus-python/extensions/ubikit-nautilus.py"
+if ! compgen -G "/usr/lib/*/nautilus/extensions-4/libnautilus-python.so" >/dev/null; then
+    echo "For Files shortcuts: sudo apt install python3-nautilus, then nautilus -q"
+fi
 
 systemctl --user daemon-reload
 # Pick up a new binary if an older one is running.
 systemctl --user try-restart ubikitd.service || true
+# A running shelf keeps the old binary until it exits; let it go now.
+pkill -x ubikit-shelf 2>/dev/null || true
 
 # Make sure the extension is in the enabled list, for this and future sessions.
 enabled="$(gsettings get org.gnome.shell enabled-extensions)"
