@@ -32,6 +32,11 @@ pub const MAX_TEXT_CHARS: usize = 200_000;
 pub const MAX_DEPTH: usize = 4;
 /// Raw image or GIF bytes (spec §10.6).
 pub const MAX_RAW_BYTES: usize = 64 << 20;
+/// Links: the URL cleaner's cap (spec §8), in bytes.
+pub const MAX_LINK_BYTES: usize = crate::url_clean::MAX_URL;
+/// Room below `persist::MAX_BYTES` for paths that grow when moved files
+/// are followed (a new name is at most 255 bytes, 200 leaves).
+const RECORD_RESERVE: usize = 1 << 20;
 const TITLE_CHARS: usize = 48;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +107,7 @@ impl NewItem {
             NewItem::Image(b) | NewItem::Gif(b) if b.len() > MAX_RAW_BYTES => {
                 Err(ShelfError::TooLarge)
             }
+            NewItem::Link(u) if u.len() > MAX_LINK_BYTES => Err(ShelfError::TooLarge),
             _ => Ok(()),
         }
     }
@@ -222,11 +228,34 @@ fn keep_pinned(nodes: Vec<Node>, removed: &mut Vec<Node>) -> Vec<Node> {
 pub struct ShelfStore {
     nodes: Vec<Node>,
     new_id: Box<dyn FnMut() -> String>,
+    /// Encoded bytes items.json may reach, so `load` never sets it aside.
+    budget: usize,
 }
 
 impl ShelfStore {
     pub fn new(nodes: Vec<Node>, new_id: Box<dyn FnMut() -> String>) -> Self {
-        ShelfStore { nodes, new_id }
+        ShelfStore {
+            nodes,
+            new_id,
+            budget: persist::MAX_BYTES as usize - RECORD_RESERVE,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_budget(mut self, budget: usize) -> Self {
+        self.budget = budget;
+        self
+    }
+
+    /// The limits every change must keep: pile depth and record size.
+    fn fits(&self, next: &[Node]) -> Result<(), ShelfError> {
+        if next.iter().any(|n| n.depth() > MAX_DEPTH) {
+            return Err(ShelfError::Depth);
+        }
+        if persist::record_len(next) > self.budget {
+            return Err(ShelfError::TooLarge);
+        }
+        Ok(())
     }
 
     pub fn nodes(&self) -> &[Node] {
@@ -290,9 +319,7 @@ impl ShelfStore {
             }
             Some(t) => self.attach(&mut next, t, items)?,
         }
-        if next.iter().any(|n| n.depth() > MAX_DEPTH) {
-            return Err(ShelfError::Depth);
-        }
+        self.fits(&next)?;
         self.nodes = next;
         Ok(added)
     }
@@ -328,9 +355,7 @@ impl ShelfStore {
         }
         self.attach(&mut next, target, moved)?;
         prune_empty(&mut next);
-        if next.iter().any(|n| n.depth() > MAX_DEPTH) {
-            return Err(ShelfError::Depth);
-        }
+        self.fits(&next)?;
         self.nodes = next;
         Ok(())
     }
@@ -430,6 +455,9 @@ pub enum FileStatus {
     Exists,
     Moved(PathBuf),
     Unmounted,
+    /// The path cannot be checked now (no permission, a dead network
+    /// mount); the item stays.
+    Unreachable,
     Gone,
 }
 
@@ -439,8 +467,14 @@ pub fn resolve_file(node: &Node, mounts: &Mounts) -> FileStatus {
         return FileStatus::Exists;
     };
     let p = Path::new(path);
-    if std::fs::symlink_metadata(p).is_ok() {
-        return FileStatus::Exists;
+    match std::fs::symlink_metadata(p) {
+        Ok(_) => return FileStatus::Exists,
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) => {}
+        Err(_) => return FileStatus::Unreachable,
     }
     if let Some(entries) = p.parent().and_then(|d| std::fs::read_dir(d).ok()) {
         for entry in entries.flatten() {
@@ -533,6 +567,7 @@ pub fn title(node: &Node) -> TitleSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     fn ids() -> Box<dyn FnMut() -> String> {
         let mut n = 0;
@@ -814,5 +849,43 @@ mod tests {
             FileStatus::Gone,
             "mounted but missing"
         );
+    }
+
+    #[test]
+    fn links_are_capped_and_the_record_size_is_budgeted() {
+        let at_cap = format!(
+            "https://x.y/?{}",
+            "a".repeat(crate::url_clean::MAX_URL - 13)
+        );
+        assert_eq!(NewItem::Link(at_cap.clone()).check(), Ok(()));
+        assert_eq!(
+            NewItem::Link(format!("{at_cap}a")).check(),
+            Err(ShelfError::TooLarge)
+        );
+
+        // Budgets count encoded bytes, not characters: "ç" is two bytes.
+        let mut s = ShelfStore::new(Vec::new(), ids()).with_budget(1_000);
+        assert_eq!(s.add(vec![text("a", &"ç".repeat(200))], None), Ok(1));
+        assert_eq!(
+            s.add(vec![text("b", &"ç".repeat(200))], None),
+            Err(ShelfError::TooLarge)
+        );
+        assert_eq!(s.leaf_count(), 1, "a rejected add changes nothing");
+        assert!(persist::record_len(s.nodes()) <= 1_000);
+        // The default budget leaves room below what load accepts.
+        let s = ShelfStore::new(Vec::new(), ids());
+        assert!(s.budget < persist::MAX_BYTES as usize);
+    }
+
+    #[test]
+    fn an_unreachable_file_is_not_gone() {
+        let dir = temp("unreachable");
+        let a = dir.join("a.txt");
+        std::fs::write(&a, b"x").unwrap();
+        let node = file_node(&a);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let status = resolve_file(&node, &Mounts::parse("", "me"));
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(status, FileStatus::Unreachable);
     }
 }

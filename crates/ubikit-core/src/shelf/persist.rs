@@ -2,6 +2,7 @@
 //! items.json of the shelf (spec §14.2): tolerant reading, atomic private
 //! writes, an unreadable record set aside and never overwritten.
 
+use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -10,19 +11,58 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{json, Map, Value};
 
 use super::{Node, NodeKind, MAX_DEPTH, MAX_LEAVES};
-use crate::clipboard::persist::write_private_atomic;
+use crate::clipboard::persist::{read_private, write_private_atomic, PrivateRead};
 
 pub const FORMAT: &str = "ubikit-shelf";
 pub const VERSION: u64 = 1;
 pub const FILE: &str = "items.json";
 pub const MAX_SET_ASIDE: usize = 3;
-const MAX_BYTES: u64 = 96 << 20;
+/// Larger records are set aside on load; the store keeps below this.
+pub const MAX_BYTES: u64 = 96 << 20;
+/// Upper bound of one node's JSON besides its strings: keys, punctuation,
+/// `kind`, two u64s, an f64 and the comma before it.
+const NODE_OVERHEAD: usize = 160;
+/// `{"format":"ubikit-shelf","version":1,"items":[]}`, rounded up.
+const DOC_OVERHEAD: usize = 64;
 
 #[derive(Debug, PartialEq)]
 pub enum Loaded {
     Ok(Vec<Node>),
     Empty,
-    SetAside { bad_path: PathBuf },
+    SetAside {
+        bad_path: PathBuf,
+    },
+    /// The record exists but could neither be read nor set aside: nothing
+    /// may be saved over it (spec §10.6).
+    Unreadable,
+}
+
+/// Bytes serde_json writes for `s` as a JSON string, quotes included.
+fn json_str_len(s: &str) -> usize {
+    2 + s
+        .bytes()
+        .map(|b| match b {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 0x08 | 0x0c => 2,
+            0..=0x1f => 6,
+            _ => 1,
+        })
+        .sum::<usize>()
+}
+
+fn node_len(node: &Node) -> usize {
+    NODE_OVERHEAD
+        + json_str_len(&node.id)
+        + match &node.kind {
+            NodeKind::File { path, .. } => json_str_len(path),
+            NodeKind::Text(t) | NodeKind::Link(t) => json_str_len(t),
+            NodeKind::Image { file } | NodeKind::Gif { file } => json_str_len(file),
+            NodeKind::Batch(children) => children.iter().map(node_len).sum(),
+        }
+}
+
+/// An upper bound of the size of items.json holding `nodes`.
+pub fn record_len(nodes: &[Node]) -> usize {
+    DOC_OVERHEAD + nodes.iter().map(node_len).sum::<usize>()
 }
 
 fn encode(node: &Node) -> Value {
@@ -71,8 +111,12 @@ fn safe_file(v: &Value) -> Option<String> {
 }
 
 /// One item, tolerantly; `None` drops it (and logs).
-fn decode(v: &Value, depth: usize, leaves: &mut usize) -> Option<Node> {
+fn decode(v: &Value, depth: usize, leaves: &mut usize, seen: &mut HashSet<String>) -> Option<Node> {
     let id = v.get("id")?.as_str().filter(|s| !s.is_empty())?.to_string();
+    // The first item with an id wins; later ones would alias it.
+    if !seen.insert(id.clone()) {
+        return None;
+    }
     let kind = match v.get("kind")?.as_str()? {
         "file" => NodeKind::File {
             path: v.get("path")?.as_str()?.to_string(),
@@ -92,7 +136,7 @@ fn decode(v: &Value, depth: usize, leaves: &mut usize) -> Option<Node> {
                 .get("children")?
                 .as_array()?
                 .iter()
-                .filter_map(|c| decode(c, depth + 1, leaves))
+                .filter_map(|c| decode(c, depth + 1, leaves, seen))
                 .collect();
             if children.is_empty() {
                 return None;
@@ -122,69 +166,69 @@ fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
-/// Moves items.json to items.json.bad-<unix>, keeping at most three.
+/// Moves items.json to items.json.bad-<unix>, keeping at most three. If
+/// it cannot be moved, the record is `Unreadable` and never saved over.
 fn set_aside(dir: &Path) -> Loaded {
-    let mut stamp = unix_now();
-    let bad_path = loop {
-        let p = dir.join(format!("{FILE}.bad-{stamp}"));
-        if !p.exists() {
-            break p;
-        }
-        stamp += 1;
-    };
+    let bad_path = (unix_now()..)
+        .map(|n| dir.join(format!("{FILE}.bad-{n}")))
+        .find(|p| fs::symlink_metadata(p).is_err())
+        .unwrap_or_else(|| dir.join(format!("{FILE}.bad-{}", unix_now())));
     if let Err(e) = fs::rename(dir.join(FILE), &bad_path) {
-        tracing::warn!("cannot set the shelf record aside: {e}");
+        tracing::warn!("cannot set the unreadable shelf record aside: {e}");
+        return Loaded::Unreadable;
     }
-    let mut bad: Vec<PathBuf> = fs::read_dir(dir)
+    let prefix = format!("{FILE}.bad-");
+    let mut bad: Vec<(u64, PathBuf)> = fs::read_dir(dir)
         .map(|it| {
             it.flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name()
-                        .is_some_and(|n| n.to_string_lossy().starts_with(&format!("{FILE}.bad-")))
+                .filter_map(|e| {
+                    let n = e
+                        .file_name()
+                        .to_string_lossy()
+                        .strip_prefix(&prefix)?
+                        .parse()
+                        .ok()?;
+                    Some((n, e.path()))
                 })
                 .collect()
         })
         .unwrap_or_default();
     bad.sort();
     while bad.len() > MAX_SET_ASIDE {
-        let _ = fs::remove_file(bad.remove(0));
+        let _ = fs::remove_file(bad.remove(0).1);
     }
     tracing::warn!("the shelf record could not be read and was set aside");
     Loaded::SetAside { bad_path }
 }
 
+/// Reads items.json without following links (§14). Only a missing record
+/// or a link reads as empty; anything else unreadable is set aside.
 pub fn load(dir: &Path) -> Loaded {
-    let path = dir.join(FILE);
-    let Ok(meta) = fs::symlink_metadata(&path) else {
-        return Loaded::Empty;
+    let bytes = match read_private(&dir.join(FILE), MAX_BYTES) {
+        PrivateRead::Bytes(b) => b,
+        // A link is never followed; the next save replaces it.
+        PrivateRead::Missing => return Loaded::Empty,
+        PrivateRead::NotRegular | PrivateRead::TooLarge => return set_aside(dir),
+        PrivateRead::Failed(e) => {
+            tracing::warn!("cannot read the shelf record: {e}");
+            return set_aside(dir);
+        }
     };
-    if !meta.file_type().is_file() {
-        // A link (or anything else) is never followed; the next save replaces it.
-        return Loaded::Empty;
-    }
-    if meta.len() > MAX_BYTES {
-        return set_aside(dir);
-    }
-    let Ok(text) = fs::read_to_string(&path) else {
-        return set_aside(dir);
-    };
-    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text) else {
+    let Ok(Value::Object(root)) = serde_json::from_slice::<Value>(&bytes) else {
         return set_aside(dir);
     };
-    let version = root.get("version").and_then(Value::as_u64);
     if root.get("format").and_then(Value::as_str) != Some(FORMAT)
-        || version.is_none_or(|v| v > VERSION)
+        || root.get("version").and_then(Value::as_u64) != Some(VERSION)
     {
         return set_aside(dir);
     }
     let Some(items) = root.get("items").and_then(Value::as_array) else {
         return set_aside(dir);
     };
-    let mut leaves = 0;
+    let (mut leaves, mut seen) = (0, HashSet::new());
     let nodes: Vec<Node> = items
         .iter()
-        .filter_map(|v| decode(v, 0, &mut leaves))
+        .filter_map(|v| decode(v, 0, &mut leaves, &mut seen))
         .collect();
     if nodes.len() != items.len() {
         tracing::warn!(
@@ -328,5 +372,124 @@ mod tests {
             })
             .count();
         assert!(kept <= MAX_SET_ASIDE);
+    }
+
+    fn set_aside_files(dir: &Path) -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("items.json.bad-")
+            })
+            .collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn an_unopenable_record_is_set_aside_not_read_as_empty() {
+        let dir = temp("mode000");
+        save(&dir, &sample()).unwrap();
+        let original = fs::read(dir.join(FILE)).unwrap();
+        fs::set_permissions(dir.join(FILE), fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(matches!(load(&dir), Loaded::SetAside { .. }));
+        let bad = set_aside_files(&dir);
+        assert_eq!(bad.len(), 1);
+        fs::set_permissions(&bad[0], fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::read(&bad[0]).unwrap(),
+            original,
+            "the record is kept as it was"
+        );
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_set_aside_is_unreadable() {
+        let dir = temp("nosearch");
+        save(&dir, &sample()).unwrap();
+        let original = fs::read(dir.join(FILE)).unwrap();
+        // No search bit: neither the record nor the directory entry can be reached.
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o600)).unwrap();
+        let loaded = load(&dir);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(loaded, Loaded::Unreadable);
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), original);
+        assert!(set_aside_files(&dir).is_empty());
+    }
+
+    #[test]
+    fn a_fifo_never_blocks_the_load() {
+        let dir = temp("fifo");
+        fs::create_dir_all(&dir).unwrap();
+        let c = std::ffi::CString::new(dir.join(FILE).to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        assert!(matches!(load(&dir), Loaded::SetAside { .. }));
+        assert!(fs::symlink_metadata(dir.join(FILE)).is_err());
+    }
+
+    #[test]
+    fn duplicate_ids_and_unknown_versions_are_not_kept() {
+        let dir = temp("dupes");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(FILE),
+            r#"{"format":"ubikit-shelf","version":1,"items":[
+                {"id":"a","kind":"text","text":"1"},
+                {"id":"a","kind":"text","text":"2"},
+                {"id":"p","kind":"batch","children":[
+                    {"id":"a","kind":"text","text":"3"},
+                    {"id":"c","kind":"text","text":"4"}]}]}"#,
+        )
+        .unwrap();
+        let Loaded::Ok(nodes) = load(&dir) else {
+            panic!("readable")
+        };
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0].kind, NodeKind::Text("1".into()));
+        assert_eq!(nodes[1].leaves(), 1);
+        fs::write(
+            dir.join(FILE),
+            r#"{"format":"ubikit-shelf","version":0,"items":[]}"#,
+        )
+        .unwrap();
+        assert!(matches!(load(&dir), Loaded::SetAside { .. }));
+    }
+
+    #[test]
+    fn the_size_estimate_never_undercounts() {
+        let nasty = "\"\\\u{1}\u{1f}\n\t/ç😀".repeat(50);
+        let mut nodes = sample();
+        nodes.push(Node {
+            id: nasty.clone(),
+            kind: NodeKind::Text(nasty.clone()),
+            pinned: false,
+            added_at: -1.797_693_134_862_315_7e308,
+        });
+        nodes.push(Node {
+            id: "f2".into(),
+            kind: NodeKind::File {
+                path: nasty.clone(),
+                dev: u64::MAX,
+                ino: u64::MAX,
+            },
+            pinned: true,
+            added_at: f64::MIN_POSITIVE,
+        });
+        nodes.push(Node {
+            id: "l2".into(),
+            kind: NodeKind::Link(nasty),
+            pinned: false,
+            added_at: 0.0,
+        });
+        let dir = temp("estimate");
+        save(&dir, &nodes).unwrap();
+        let actual = fs::metadata(dir.join(FILE)).unwrap().len() as usize;
+        let estimate = record_len(&nodes);
+        assert!(estimate >= actual, "{estimate} < {actual}");
+        assert!(estimate < actual + 2048, "{estimate} is far above {actual}");
     }
 }

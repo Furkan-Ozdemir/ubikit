@@ -123,41 +123,70 @@ fn set_aside(dir: &Path, path: &Path) -> Loaded {
     Loaded::SetAside { bad_path }
 }
 
+/// What [`read_private`] found at a path.
+#[derive(Debug)]
+pub enum PrivateRead {
+    /// Missing, or a symbolic link (never followed).
+    Missing,
+    /// A FIFO, a directory or another non-regular file.
+    NotRegular,
+    /// Larger than the cap.
+    TooLarge,
+    /// Exists but cannot be opened or read.
+    Failed(io::Error),
+    Bytes(Vec<u8>),
+}
+
+/// Reads a private file with `O_NOFOLLOW | O_NONBLOCK` (a link is never
+/// followed, a FIFO never blocks) and at most `max` bytes (§14).
+pub fn read_private(path: &Path, max: u64) -> PrivateRead {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return PrivateRead::Missing,
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return PrivateRead::Missing,
+        Err(e) => return PrivateRead::Failed(e),
+    };
+    let meta = match file.metadata() {
+        Ok(m) => m,
+        Err(e) => return PrivateRead::Failed(e),
+    };
+    if !meta.is_file() {
+        return PrivateRead::NotRegular;
+    }
+    if meta.len() > max {
+        return PrivateRead::TooLarge;
+    }
+    let mut bytes = Vec::new();
+    if let Err(e) = file.take(max + 1).read_to_end(&mut bytes) {
+        return PrivateRead::Failed(e);
+    }
+    if bytes.len() as u64 > max {
+        return PrivateRead::TooLarge;
+    }
+    PrivateRead::Bytes(bytes)
+}
+
 /// Reads `<dir>/history.json` without following links (§14.1). Only a
 /// missing file or a link reads as empty; a file that exists but cannot be
 /// opened is set aside, so the next save cannot replace unread history.
 pub fn load(dir: &Path) -> Loaded {
     let path = dir.join(FILE);
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
-        .open(&path)
-    {
-        Ok(f) => f,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Loaded::Empty,
-        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Loaded::Empty,
-        Err(e) => {
-            tracing::warn!("cannot open the clipboard history: {e}");
+    let bytes = match read_private(&path, STORE_CAP as u64) {
+        PrivateRead::Bytes(b) => b,
+        PrivateRead::Missing | PrivateRead::NotRegular => return Loaded::Empty,
+        PrivateRead::TooLarge => return set_aside(dir, &path),
+        PrivateRead::Failed(e) => {
+            tracing::warn!("cannot read the clipboard history: {e}");
             return set_aside(dir, &path);
         }
     };
-    let Ok(meta) = file.metadata() else {
+    let Ok(text) = String::from_utf8(bytes) else {
         return set_aside(dir, &path);
     };
-    if !meta.is_file() {
-        return Loaded::Empty;
-    }
-    if meta.len() > STORE_CAP as u64 {
-        return set_aside(dir, &path);
-    }
-    let mut text = String::new();
-    if file
-        .take(STORE_CAP as u64 + 1)
-        .read_to_string(&mut text)
-        .is_err()
-    {
-        return set_aside(dir, &path);
-    }
     let Ok(doc) = serde_json::from_str::<Value>(&text) else {
         return set_aside(dir, &path);
     };

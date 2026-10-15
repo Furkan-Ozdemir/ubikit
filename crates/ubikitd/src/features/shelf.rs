@@ -7,7 +7,7 @@ use std::rc::Rc;
 use async_trait::async_trait;
 use gettextrs::gettext;
 use serde_json::{json, Map, Value};
-use ubikit_core::clipboard::persist::write_private_atomic;
+use ubikit_core::clipboard::persist::{ensure_private_dir, write_private_atomic};
 use ubikit_core::feature::{Feature, FeatureCtx, InvokeError};
 use ubikit_core::shelf::persist::{self, Loaded};
 use ubikit_core::shelf::prefs::ShelfPrefs;
@@ -73,6 +73,21 @@ fn title_json(node: &Node) -> Value {
     }
 }
 
+/// The node of a checked text or link item.
+fn text_kind(item: NewItem) -> NodeKind {
+    match item {
+        NewItem::Link(u) => NodeKind::Link(u),
+        NewItem::Text(t) => NodeKind::Text(t),
+        _ => unreachable!("only texts and links"),
+    }
+}
+
+/// A requested item after the checks that need no spool file.
+enum Pending {
+    Ready(NodeKind),
+    Spool { gif: bool, uuid: String },
+}
+
 /// Raf, spec §15.4.
 pub struct Shelf {
     desktop: Rc<Desktop>,
@@ -86,6 +101,9 @@ pub struct Shelf {
     visible: bool,
     shortcut_error: Option<String>,
     message: Option<String>,
+    /// False when items.json could neither be read nor set aside: nothing
+    /// may be saved over it until a restart reads it (spec §10.6).
+    writable: bool,
 }
 
 impl Shelf {
@@ -102,6 +120,7 @@ impl Shelf {
             visible: false,
             shortcut_error: None,
             message: None,
+            writable: true,
         }
     }
 
@@ -130,8 +149,22 @@ impl Shelf {
         }));
     }
 
+    /// Refuses changes while an unread record must not be saved over.
+    fn check_writable(&self) -> Result<(), InvokeError> {
+        if self.writable {
+            Ok(())
+        } else {
+            Err(InvokeError::Failed(
+                self.message.clone().unwrap_or_default(),
+            ))
+        }
+    }
+
     fn changed(&mut self) {
         self.rev += 1;
+        if !self.writable {
+            return;
+        }
         if let Err(e) = persist::save(&self.dir, self.store.nodes()) {
             tracing::warn!("cannot save the shelf: {e}");
         }
@@ -145,11 +178,8 @@ impl Shelf {
 
     fn store_bytes(&self, id: &str, ext: &str, bytes: &[u8]) -> Result<String, InvokeError> {
         let dir = self.files_dir();
-        std::fs::create_dir_all(&dir)
-            .and_then(|_| {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
-            })
+        ensure_private_dir(&self.dir)
+            .and_then(|_| ensure_private_dir(&dir))
             .map_err(|e| InvokeError::Failed(e.to_string()))?;
         let name = format!("{id}.{ext}");
         write_private_atomic(&dir.join(&name), bytes)
@@ -157,68 +187,75 @@ impl Shelf {
         Ok(name)
     }
 
-    fn parse_item(&self, v: &Value) -> Result<NewItem, InvokeError> {
-        let kind = str_arg(v, "kind")?;
-        let item = match kind {
+    /// Checks one requested item without touching the spool, so a bad
+    /// text, link or file never costs the client its spooled images.
+    fn parse_item(v: &Value) -> Result<Pending, InvokeError> {
+        let item = match str_arg(v, "kind")? {
             "file" => {
+                use std::os::unix::fs::MetadataExt;
                 let path = PathBuf::from(str_arg(v, "path")?);
                 if !path.is_absolute() {
                     return Err(invalid("path"));
                 }
-                NewItem::File(path)
-            }
-            "text" => NewItem::Text(str_arg(v, "text")?.to_string()),
-            "link" => NewItem::Link(str_arg(v, "url")?.to_string()),
-            "image" | "gif" => {
-                let bytes = self
-                    .spool
-                    .take(str_arg(v, "spool")?, MAX_RAW_BYTES as u64)
-                    .map_err(|e| match e {
-                        SpoolError::TooLarge => refused(ShelfError::TooLarge),
-                        _ => invalid("spool"),
-                    })?;
-                if kind == "image" {
-                    NewItem::Image(bytes)
-                } else {
-                    NewItem::Gif(bytes)
-                }
-            }
-            _ => return Err(invalid("kind")),
-        };
-        item.check().map_err(refused)?;
-        Ok(item)
-    }
-
-    fn node_kind(&self, id: &str, item: NewItem) -> Result<NodeKind, InvokeError> {
-        Ok(match item {
-            NewItem::File(path) => {
-                use std::os::unix::fs::MetadataExt;
-                let m = std::fs::metadata(&path).map_err(|_| invalid("path"))?;
+                // The link itself, as resolve_file compares lstat results.
+                let m = std::fs::symlink_metadata(&path).map_err(|_| invalid("path"))?;
                 NodeKind::File {
                     path: path.to_string_lossy().into_owned(),
                     dev: m.dev(),
                     ino: m.ino(),
                 }
             }
-            NewItem::Text(t) => NodeKind::Text(t),
-            NewItem::Link(u) => NodeKind::Link(u),
-            NewItem::Image(b) => NodeKind::Image {
-                file: self.store_bytes(id, "png", &b)?,
-            },
-            NewItem::Gif(b) => NodeKind::Gif {
-                file: self.store_bytes(id, "gif", &b)?,
-            },
+            "text" => {
+                let item = NewItem::Text(str_arg(v, "text")?.to_string());
+                item.check().map_err(refused)?;
+                text_kind(item)
+            }
+            "link" => {
+                let item = NewItem::Link(str_arg(v, "url")?.to_string());
+                item.check().map_err(refused)?;
+                text_kind(item)
+            }
+            kind @ ("image" | "gif") => {
+                return Ok(Pending::Spool {
+                    gif: kind == "gif",
+                    uuid: str_arg(v, "spool")?.to_string(),
+                })
+            }
+            _ => return Err(invalid("kind")),
+        };
+        Ok(Pending::Ready(item))
+    }
+
+    /// Takes one spooled image and writes it under files/.
+    fn spooled(&self, id: &str, gif: bool, uuid: &str) -> Result<NodeKind, InvokeError> {
+        let bytes = self
+            .spool
+            .take(uuid, MAX_RAW_BYTES as u64)
+            .map_err(|e| match e {
+                SpoolError::TooLarge => refused(ShelfError::TooLarge),
+                _ => invalid("spool"),
+            })?;
+        // `take` already refuses more than MAX_RAW_BYTES (NewItem::check).
+        let file = self.store_bytes(id, if gif { "gif" } else { "png" }, &bytes)?;
+        Ok(if gif {
+            NodeKind::Gif { file }
+        } else {
+            NodeKind::Image { file }
         })
     }
 
-    /// Turns checked items into nodes; image files are written here and
-    /// removed again if a later item fails.
-    fn materialize(&self, items: Vec<NewItem>) -> Result<Vec<Node>, InvokeError> {
+    /// Turns checked items into nodes. Images are taken and written one at
+    /// a time and removed again if a later item fails.
+    fn materialize(&self, items: Vec<Pending>) -> Result<Vec<Node>, InvokeError> {
         let added_at = now();
         let mut nodes = Vec::new();
         for item in items {
             let id = new_id();
-            match self.node_kind(&id, item) {
+            let kind = match item {
+                Pending::Ready(kind) => Ok(kind),
+                Pending::Spool { gif, uuid } => self.spooled(&id, gif, &uuid),
+            };
+            match kind {
                 Ok(kind) => nodes.push(Node {
                     id,
                     kind,
@@ -245,7 +282,7 @@ impl Shelf {
         }
         let items = raw
             .iter()
-            .map(|v| self.parse_item(v))
+            .map(Self::parse_item)
             .collect::<Result<Vec<_>, _>>()?;
         let nodes = self.materialize(items)?;
         let target = args
@@ -275,7 +312,7 @@ impl Shelf {
                 let status = resolve_file(node, mounts);
                 (
                     "file",
-                    status != FileStatus::Gone && status != FileStatus::Unmounted,
+                    matches!(status, FileStatus::Exists | FileStatus::Moved(_)),
                     status != FileStatus::Unmounted,
                 )
             }
@@ -289,7 +326,7 @@ impl Shelf {
             }
             NodeKind::Image { file } | NodeKind::Gif { file } => {
                 let path = self.files_dir().join(file);
-                m.insert("image".into(), json!(path));
+                m.insert("image".into(), json!(path.to_string_lossy()));
                 let kind = if matches!(node.kind, NodeKind::Image { .. }) {
                     "image"
                 } else {
@@ -329,7 +366,7 @@ impl Shelf {
                     NodeKind::File { .. } => match resolve_file(n, mounts) {
                         FileStatus::Moved(p) => moved.push((n.id.clone(), p)),
                         FileStatus::Gone => gone.push(n.id.clone()),
-                        FileStatus::Exists | FileStatus::Unmounted => {}
+                        FileStatus::Exists | FileStatus::Unmounted | FileStatus::Unreachable => {}
                     },
                     NodeKind::Batch(children) => walk(children, mounts, moved, gone),
                     _ => {}
@@ -384,6 +421,7 @@ impl Feature for Shelf {
         self.prefs = Some(ShelfPrefs::read(ctx.settings));
         self.shortcut_error = None;
         self.message = None;
+        self.writable = true;
         let nodes = match persist::load(&self.dir) {
             Loaded::Ok(nodes) => nodes,
             Loaded::Empty => Vec::new(),
@@ -391,6 +429,13 @@ impl Feature for Shelf {
                 self.message = Some(gettext(
                     "The shelf record could not be read and was set aside.",
                 ));
+                Vec::new()
+            }
+            Loaded::Unreadable => {
+                self.message = Some(gettext(
+                    "The shelf record could not be read. The shelf cannot be changed until it can be read.",
+                ));
+                self.writable = false;
                 Vec::new()
             }
         };
@@ -433,33 +478,39 @@ impl Feature for Shelf {
             "drag_ended" => self.activate("drag-ended", None),
             "report_visible" => self.visible = bool_arg(&args, "visible")?,
             "add" => {
+                self.check_writable()?;
                 let added = self.add(&args)?;
                 extra = Some(("added", json!(added)));
             }
             "list" => return Ok(self.list()),
             "remove" => {
+                self.check_writable()?;
                 let removed = self.store.remove(&ids_arg(&args)?);
                 self.delete_files(&removed);
                 self.changed();
             }
             "pin" => {
+                self.check_writable()?;
                 let id = str_arg(&args, "id")?;
                 let pinned = bool_arg(&args, "pinned")?;
                 self.store.pin(id, pinned).map_err(refused)?;
                 self.changed();
             }
             "group" => {
+                self.check_writable()?;
                 let ids = ids_arg(&args)?;
                 let target = str_arg(&args, "target")?;
                 self.store.group(&ids, target).map_err(refused)?;
                 self.changed();
             }
             "clear" => {
+                self.check_writable()?;
                 let removed = self.store.clear();
                 self.delete_files(&removed);
                 self.changed();
             }
             "dropped_out" => {
+                self.check_writable()?;
                 let ids = ids_arg(&args)?;
                 let removed = self.store.dropped_out(&ids, self.prefs().remove_after_drop);
                 if !removed.is_empty() {
@@ -922,5 +973,149 @@ mod tests {
         let text = include_str!("../../../../data/io.github.furkan.Ubikit.Shelf.service.in");
         assert!(text.contains("Name=io.github.furkan.Ubikit.Shelf\n"));
         assert!(text.contains("Exec=@BINDIR@/ubikit-shelf --gapplication-service\n"));
+    }
+
+    fn bad_files(dir: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("items.json.bad-")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_or_moved_is_never_saved_over() {
+        let mut b = Bench::new("never-over");
+        b.call(
+            "add",
+            json!({"items": [{"kind": "text", "text": "precious"}]}),
+        )
+        .unwrap();
+        let original = std::fs::read(b.dir.join("items.json")).unwrap();
+        block_on(b.shelf.stop());
+        // No search bit on shelf/: items.json can be neither read nor moved.
+        std::fs::set_permissions(&b.dir, std::fs::Permissions::from_mode(0o600)).unwrap();
+        b.start();
+        let s = Value::Object(b.shelf.state());
+        let refused = b.call("add", json!({"items": [{"kind": "text", "text": "new"}]}));
+        let cleared = b.call("clear", json!({}));
+        std::fs::set_permissions(&b.dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(refused, Err(InvokeError::Failed(_))));
+        assert!(matches!(cleared, Err(InvokeError::Failed(_))));
+        assert!(s["message"].is_string());
+        assert_eq!(std::fs::read(b.dir.join("items.json")).unwrap(), original);
+        // Once it can be read again, a restart brings the shelf back.
+        block_on(b.shelf.stop());
+        b.start();
+        assert_eq!(b.list()["items"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_unopenable_record_is_set_aside_before_anything_is_saved() {
+        let mut b = Bench::new("mode000");
+        b.call(
+            "add",
+            json!({"items": [{"kind": "text", "text": "precious"}]}),
+        )
+        .unwrap();
+        let original = std::fs::read(b.dir.join("items.json")).unwrap();
+        block_on(b.shelf.stop());
+        std::fs::set_permissions(
+            b.dir.join("items.json"),
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .unwrap();
+        b.start();
+        assert_eq!(
+            b.shelf.state()["message"],
+            "The shelf record could not be read and was set aside."
+        );
+        b.call("add", json!({"items": [{"kind": "text", "text": "new"}]}))
+            .unwrap();
+        let bad = bad_files(&b.dir);
+        assert_eq!(bad.len(), 1);
+        std::fs::set_permissions(&bad[0], std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(std::fs::read(&bad[0]).unwrap(), original);
+    }
+
+    #[test]
+    fn long_links_are_refused_and_bad_items_keep_the_spool() {
+        let mut b = Bench::new("link-cap");
+        let url = format!("https://example.com/?{}", "a".repeat(64 * 1024));
+        assert_eq!(
+            b.call("add", json!({"items": [{"kind": "link", "url": url}]})),
+            Err(InvokeError::Failed(
+                "This item is too large for the shelf".into()
+            ))
+        );
+        // Text, link and file items are checked before any spool file is taken.
+        let png = b.spool(b"\x89PNG fake");
+        assert_eq!(
+            b.call(
+                "add",
+                json!({"items": [{"kind": "image", "spool": png}, {"kind": "text", "text": "x".repeat(200_001)}]})
+            ),
+            Err(InvokeError::Failed("Text is too long".into()))
+        );
+        assert!(
+            b.spool_dir.join(&png).exists(),
+            "the spool file is still there"
+        );
+        // A refused add removes the image it already wrote.
+        assert!(b
+            .call(
+                "add",
+                json!({"items": [{"kind": "image", "spool": png}], "target": "nope"})
+            )
+            .is_err());
+        let files = b.dir.join("files");
+        assert_eq!(std::fs::read_dir(&files).map(|d| d.count()).unwrap_or(0), 0);
+        let s = b.call("report_visible", json!({"visible": false})).unwrap();
+        assert_eq!(s["visible"], false);
+    }
+
+    #[test]
+    fn non_utf8_paths_are_listed_without_panicking() {
+        use std::os::unix::ffi::OsStrExt;
+        let root = temp("non-utf8");
+        let dir = root.join(std::ffi::OsStr::from_bytes(b"shelf-\xff"));
+        let spool_dir = root.join("spool");
+        std::fs::create_dir_all(&spool_dir).unwrap();
+        std::fs::set_permissions(&spool_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let (_fake, desktop) = desktop();
+        let spawner = Rc::new(QueueSpawner::default());
+        let mut shelf = Shelf::new(desktop, Rc::new(NoPost), dir, Spool::new(spool_dir.clone()))
+            .with_spawner(spawner);
+        let settings = MemoryBackend::with_defaults();
+        let writes = RefCell::new(Vec::new());
+        let ctx = FeatureCtx {
+            settings: &settings,
+            writes: &writes,
+        };
+        block_on(shelf.start(&ctx)).unwrap();
+        let uuid = glib::uuid_string_random().to_string();
+        std::fs::write(spool_dir.join(&uuid), b"GIF89a").unwrap();
+        std::fs::set_permissions(
+            spool_dir.join(&uuid),
+            std::fs::Permissions::from_mode(0o600),
+        )
+        .unwrap();
+        block_on(shelf.invoke(
+            &ctx,
+            "add",
+            json!({"items": [{"kind": "gif", "spool": uuid}]}),
+        ))
+        .unwrap();
+        let list = block_on(shelf.invoke(&ctx, "list", json!({}))).unwrap();
+        assert!(list["items"][0]["image"]
+            .as_str()
+            .unwrap()
+            .contains('\u{fffd}'));
     }
 }
