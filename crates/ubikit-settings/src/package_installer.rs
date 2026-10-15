@@ -12,6 +12,8 @@ use ubikit_core::settings::{PI_TRASH_AFTER_INSTALL, PI_WATCH_DOWNLOADS};
 use crate::client::UbikitProxy;
 use crate::install_package;
 use crate::live;
+use crate::nautilus_cut_paste;
+use crate::plain;
 use crate::schemas;
 
 const ID: &str = "package_installer";
@@ -19,21 +21,13 @@ const FUSE_COMMAND: &str = "sudo apt install libfuse2t64";
 const NAUTILUS_COMMAND: &str = "sudo apt install python3-nautilus";
 
 /// Text of the Files extension row: what Files needs before "Install with
-/// Ubikit" appears (same wording as the Files Shortcuts page, §17.6).
+/// Ubikit" appears. It is the Files Shortcuts page's row (§17.6), plus the
+/// case where that feature is not installed at all.
 pub fn files_extension_status(nautilus: &Value) -> String {
     if nautilus["status"] != "running" {
         return gettext("The Files Shortcuts feature is not installed");
     }
-    if nautilus["python_nautilus"] != "installed" {
-        return gettext("The python3-nautilus package is needed");
-    }
-    if nautilus["extension_outdated"] == true {
-        return gettext("The extension is out of date; restart Files");
-    }
-    if nautilus["extension_seen"] != true {
-        return gettext("Restart Files");
-    }
-    gettext("Ready")
+    nautilus_cut_paste::extension_status(nautilus).text
 }
 
 fn copy_button(command: &'static str) -> gtk::Button {
@@ -117,14 +111,13 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .build();
     let fuse_copy = copy_button(FUSE_COMMAND);
     fuse.add_suffix(&fuse_copy);
-    let apparmor = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(gettext("Electron AppImages"))
-        .subtitle(gettext(
+    let apparmor = plain::row(
+        adw::ActionRow::builder().visible(false).build(),
+        &gettext("Electron AppImages"),
+        &gettext(
             "Ubuntu 24.04 restricts unprivileged user namespaces, so some Electron-based AppImages fail with a “sandbox” error. The lasting fix is an app-specific AppArmor profile, which needs administrator rights; Ubikit does not do this.",
-        ))
-        .visible(false)
-        .build();
+        ),
+    );
     let files = adw::ActionRow::builder()
         .use_markup(false)
         .title(gettext("“Install with Ubikit” in Files"))
@@ -165,14 +158,23 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             }
         });
     });
-    open_dir.connect_clicked(|button| {
+    let launch_toast = shell.root.downgrade();
+    open_dir.connect_clicked(move |button| {
         let dir: PathBuf = glib::home_dir().join("Applications");
         let target = if dir.is_dir() { dir } else { glib::home_dir() };
         let window = button.root().and_downcast::<gtk::Window>();
+        let toast = launch_toast.clone();
         gtk::FileLauncher::new(Some(&gio::File::for_path(target))).launch(
             window.as_ref(),
             None::<&gio::Cancellable>,
-            |_| {},
+            move |result| {
+                if let (Err(e), Some(overlay)) = (result, toast.upgrade()) {
+                    // Dismissing an app chooser is not an error to report.
+                    if !e.matches(gtk::DialogError::Dismissed) {
+                        live::toast(&overlay, &e.to_string());
+                    }
+                }
+            },
         );
     });
 
@@ -208,11 +210,20 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             }
         }
     });
-    live::watch(proxy, "nautilus_cut_paste", &owner, move |state| {
+    live::watch(proxy.clone(), "nautilus_cut_paste", &owner, move |state| {
         files.set_subtitle(&files_extension_status(&state));
-        files_copy
-            .set_visible(state["status"] == "running" && state["python_nautilus"] != "installed");
+        files_copy.set_visible(
+            state["status"] == "running" && nautilus_cut_paste::extension_status(&state).command,
+        );
     });
+    // FUSE or PackageKit may have been installed since the service looked.
+    live::send(
+        &proxy,
+        ID,
+        &shell.root.downgrade(),
+        "refresh_env",
+        json!({}),
+    );
     shell.root.upcast()
 }
 
@@ -227,22 +238,29 @@ mod tests {
             "The Files Shortcuts feature is not installed"
         );
         assert_eq!(
-            files_extension_status(&json!({"status": "running", "python_nautilus": "missing"})),
+            files_extension_status(&json!({"status": "running", "python_nautilus": "missing",
+                "extension_file": "installed"})),
             "The python3-nautilus package is needed"
+        );
+        // Same row as the Files Shortcuts page (§17.6).
+        assert_eq!(
+            files_extension_status(&json!({"status": "running", "python_nautilus": "installed",
+                "extension_file": "missing", "extension_seen": true, "extension_outdated": false})),
+            "The Files extension is missing; reinstall Ubikit"
         );
         assert_eq!(
             files_extension_status(&json!({"status": "running", "python_nautilus": "installed",
-                "extension_seen": false, "extension_outdated": false})),
+                "extension_file": "installed", "extension_seen": false, "extension_outdated": false})),
             "Restart Files"
         );
         assert_eq!(
             files_extension_status(&json!({"status": "running", "python_nautilus": "installed",
-                "extension_seen": true, "extension_outdated": true})),
+                "extension_file": "installed", "extension_seen": true, "extension_outdated": true})),
             "The extension is out of date; restart Files"
         );
         assert_eq!(
             files_extension_status(&json!({"status": "running", "python_nautilus": "installed",
-                "extension_seen": true, "extension_outdated": false})),
+                "extension_file": "installed", "extension_seen": true, "extension_outdated": false})),
             "Ready"
         );
     }

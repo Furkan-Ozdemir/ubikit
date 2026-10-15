@@ -56,6 +56,11 @@ fn main() -> glib::ExitCode {
             Request::Wizard => wizard::present(app),
             Request::Page(page) => window::present(app, &page),
             Request::InstallPackage(path) => {
+                // A relative path names a file in the caller's directory.
+                let path = match cmdline.cwd() {
+                    Some(cwd) => cwd.join(path),
+                    None => path,
+                };
                 // Keep the app alive while the service connection is made.
                 let hold = app.hold();
                 let app = app.clone();

@@ -794,7 +794,8 @@ pub const ENTRIES: &[SearchEntry] = &[
         title: n_("Rename"),
         subtitle: n_("Files already renames with F2."),
         keywords: n_("Nautilus, Files, context menu, F2"),
-    },    // Package Installer
+    },
+    // Package Installer
     SearchEntry {
         page: "package_installer",
         row: "package-installer-enabled",
