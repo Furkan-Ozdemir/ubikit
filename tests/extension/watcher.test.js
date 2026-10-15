@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* global TextDecoder */
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import {CLIPBOARD, DND, FakeClient, FakeSelection, PRIMARY, bytes, importWithMeta, runTests, sleep}
+    from './fake-clipboard.js';
+
+const runtime = GLib.dir_make_tmp('ubikit-watch-XXXXXX');
+GLib.setenv('XDG_RUNTIME_DIR', runtime, true);
+// GLib caches the runtime directory before any test code runs, so setenv()
+// alone would let spool.js write into the real $XDG_RUNTIME_DIR.
+GLib.get_user_runtime_dir = () => runtime;
+
+const S = await importWithMeta('../../extension/ubikit@furkan.github.io/clipboard/source.js');
+const W = await importWithMeta('../../extension/ubikit@furkan.github.io/clipboard/watcher.js');
+const {spoolDir} = await importWithMeta('../../extension/ubikit@furkan.github.io/clipboard/spool.js');
+if (!spoolDir().startsWith(`${runtime}/`))
+    throw new Error(`refusing to spool outside the test runtime dir: ${spoolDir()}`);
+
+const TEXT = 'text/plain;charset=utf-8';
+
+function states({history = {}, cleaner = null} = {}) {
+    const m = new Map();
+    if (history !== null) {
+        m.set('clipboard_history', {status: 'running', recording: true, include_images_files: true,
+            ignored_apps: [], clear_seq: 0, ...history});
+    }
+    if (cleaner !== null)
+        m.set('url_cleaner', {status: 'running', ...cleaner});
+    return m;
+}
+
+function bench({history = {}, cleaner = null, app = 'org.gnome.texteditor', responses = {}} = {}) {
+    const sel = new FakeSelection();
+    S.useSelection(sel);
+    const client = new FakeClient(responses);
+    const st = states({history, cleaner});
+    const watcher = new W.ClipboardWatcher({client, getStates: () => st, selection: sel,
+        appIdForFocus: () => app, readTimeoutMs: 50});
+    watcher.enable();
+    return {sel, client, watcher};
+}
+
+function finish(b) {
+    b.watcher.disable();
+    S.releaseSelection();
+}
+
+function eq(a, b) {
+    if (JSON.stringify(a) !== JSON.stringify(b))
+        throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+}
+
+const record = args => ({feature: 'clipboard_history', action: 'record', args});
+
+runTests([
+    ['plain text is recorded with the app id', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'merhaba'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'text', text: 'merhaba', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+    }],
+    ['own sources and their clearing are ignored entirely (D17)', async () => {
+        const b = bench();
+        await S.writeClipboard({kind: 'text', text: 'mine'});
+        S.clearSelections();
+        await b.watcher.whenIdle();
+        eq(b.client.calls, []);
+        finish(b);
+    }],
+    ['concealed offers are never read', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, ['x-kde-passwordManagerHint', TEXT],
+            {'x-kde-passwordManagerHint': 'secret', [TEXT]: 'hunter2'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'concealed'})]);
+        eq(b.sel.transfers, []);
+        finish(b);
+    }],
+    ['ignored apps and paused recording skip without reading', async () => {
+        let b = bench({history: {ignored_apps: ['org.keepassxc.keepassxc']}, app: 'org.keepassxc.keepassxc'});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'pw'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'ignored_app'})]);
+        eq(b.sel.transfers, []);
+        finish(b);
+        b = bench({history: {recording: false}});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'x'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'paused'})]);
+        finish(b);
+    }],
+    ['the URL cleaner runs first and history records the clean link', async () => {
+        const b = bench({cleaner: {}, responses: {
+            'url_cleaner.clean': args => args.text.includes('utm_')
+                ? {changed: true, outcome: 'removed', text: 'https://e.com/', removed: ['utm_source']}
+                : {changed: false, outcome: 'unchanged', removed: []},
+        }});
+        b.sel.offer(CLIPBOARD, [TEXT, 'text/html'],
+            {[TEXT]: 'https://e.com/?utm_source=x', 'text/html': '<a href="https://e.com/?utm_source=x">x</a>'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [
+            {feature: 'url_cleaner', action: 'clean', args: {text: 'https://e.com/?utm_source=x',
+                html: '<a href="https://e.com/?utm_source=x">x</a>', auto: true}},
+            record({kind: 'text', text: 'https://e.com/', app_id: 'org.gnome.texteditor'}),
+        ]);
+        if (!S.isOwnSource(b.sel.owner(CLIPBOARD)))
+            throw new Error('the clean link was not written');
+        finish(b);
+    }],
+    ['the cleaner alone does not record and skips large HTML', async () => {
+        const b = bench({history: null, cleaner: {}});
+        b.sel.offer(CLIPBOARD, [TEXT, 'text/html'], {[TEXT]: 'https://e.com/?gclid=1', 'text/html': 'x'.repeat(64 * 1024 + 1)});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, []);
+        finish(b);
+    }],
+    ['a newer offer while reading keeps only the latest', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'A'}, {delayMs: 30});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'B'});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'C'});
+        await sleep(60);
+        await b.watcher.whenIdle();
+        eq(b.client.calls.map(c => c.args.text), ['A', 'C']);
+        finish(b);
+    }],
+    ['a read that does not finish in time is skipped', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'slow'}, {hang: true});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'timeout'})]);
+        finish(b);
+    }],
+    ['PRIMARY and DND are ignored; an emptied clipboard is recorded', async () => {
+        const b = bench();
+        b.sel.offer(PRIMARY, [TEXT], {[TEXT]: 'selected'});
+        b.sel.offer(DND, ['text/uri-list'], {'text/uri-list': 'file:///a\r\n'});
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: 'x'});
+        await b.watcher.whenIdle();
+        b.client.take();
+        b.sel.drop(CLIPBOARD);
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'empty'})]);
+        finish(b);
+    }],
+    ['text over 4 MiB is too large', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, [TEXT], {[TEXT]: new Uint8Array(4 * 1024 * 1024 + 1).fill(97)});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'too_large'})]);
+        finish(b);
+    }],
+    ['file lists become paths; web URI lists stay text; over 100 files is too large', async () => {
+        let b = bench();
+        b.sel.offer(CLIPBOARD, ['x-special/gnome-copied-files', TEXT],
+            {'x-special/gnome-copied-files': 'copy\nfile:///tmp/a%20b\nfile:///tmp/c', [TEXT]: '/tmp/a b\n/tmp/c'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'files', paths: ['/tmp/a b', '/tmp/c'], app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+        b = bench();
+        b.sel.offer(CLIPBOARD, ['text/uri-list', TEXT], {'text/uri-list': 'https://e.com/\r\n', [TEXT]: 'https://e.com/'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'text', text: 'https://e.com/', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+        b = bench();
+        const many = Array.from({length: 101}, (_, i) => `file:///tmp/f${i}`).join('\r\n');
+        b.sel.offer(CLIPBOARD, ['text/uri-list'], {'text/uri-list': many});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'too_large'})]);
+        finish(b);
+    }],
+    ['images stream into a private spool file', async () => {
+        const b = bench();
+        b.sel.offer(CLIPBOARD, ['image/png'], {'image/png': bytes('\x89PNG data')});
+        await b.watcher.whenIdle();
+        const [call] = b.client.calls;
+        eq([call.args.kind, call.args.mime, call.args.app_id], ['image', 'image/png', 'org.gnome.texteditor']);
+        const dir = `${runtime}/ubikit/spool`;
+        const path = `${dir}/${call.args.spool}`;
+        const [, data] = GLib.file_get_contents(path);
+        eq(new TextDecoder().decode(data), '\x89PNG data');
+        const mode = p => Gio.File.new_for_path(p).query_info('unix::mode', 0, null)
+            .get_attribute_uint32('unix::mode') & 0o777;
+        eq([mode(path), mode(dir)], [0o600, 0o700]);
+        finish(b);
+    }],
+    ['with images and files off, text is recorded; otherwise unsupported', async () => {
+        let b = bench({history: {include_images_files: false}});
+        b.sel.offer(CLIPBOARD, ['image/png', TEXT], {'image/png': 'png', [TEXT]: 'caption'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'text', text: 'caption', app_id: 'org.gnome.texteditor'})]);
+        finish(b);
+        b = bench({history: {include_images_files: false}});
+        b.sel.offer(CLIPBOARD, ['image/png'], {'image/png': 'png'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'unsupported'})]);
+        finish(b);
+        b = bench();
+        b.sel.offer(CLIPBOARD, ['application/x-foo'], {'application/x-foo': 'x'});
+        await b.watcher.whenIdle();
+        eq(b.client.calls, [record({kind: 'skip', reason: 'unsupported'})]);
+        finish(b);
+    }],
+    ['focus app ids are normalized', () => {
+        const display = {focus_window: {get_wm_class: () => 'Firefox'}};
+        eq(W.focusAppId(null, display), 'firefox');
+        const tracker = {focus_app: {get_id: () => 'org.gnome.TextEditor.desktop'}};
+        eq(W.focusAppId(tracker, display), 'org.gnome.texteditor');
+        eq(W.focusAppId(null, {focus_window: null}), null);
+    }],
+]);

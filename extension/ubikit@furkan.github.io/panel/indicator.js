@@ -140,6 +140,10 @@ class UbikitIndicator extends PanelMenu.Button {
         this._render();
     }
 
+    get client() {
+        return this._client;
+    }
+
     // A missing schema (half-installed update) leaves the defaults in place.
     _openMonitorSettings(extension) {
         try {

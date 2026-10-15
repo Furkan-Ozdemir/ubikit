@@ -2,6 +2,7 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {ClipboardCore} from './clipboard/core.js';
 import {UbikitIndicator} from './panel/indicator.js';
 
 export default class UbikitExtension extends Extension {
@@ -9,9 +10,16 @@ export default class UbikitExtension extends Extension {
         this.initTranslations('ubikit');
         this._indicator = new UbikitIndicator(this);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
+        const client = this._indicator.client;
+        this._clipboard = new ClipboardCore(client);
+        this._statesListener = client.addStatesListener(states => this._clipboard?.onStatesChanged(states));
     }
 
     disable() {
+        this._indicator?.client?.removeStatesListener(this._statesListener);
+        this._statesListener = 0;
+        this._clipboard?.destroy();
+        this._clipboard = null;
         this._indicator?.destroy();
         this._indicator = null;
     }
