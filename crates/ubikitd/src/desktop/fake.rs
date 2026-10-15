@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! JSON-driven fake of every desktop port (spec §15.8, D36). The Testing
 //! object applies `desk_*` ops; `calls()` returns (and forgets) what the
-//! features asked the desktop to do. Timers run on the fake wall clock.
+//! features asked the desktop to do.
+//!
+//! Two clocks, like the real desktop: timers run on a fake monotonic clock
+//! that only `desk_advance` moves (GLib timers ignore suspend and wall
+//! changes), while `desk_wall` sets just the wall clock (`WallClock::now`).
+//! `desk_advance` moves both by the same amount. Within one advance step
+//! each due timer fires at most once, in due order; an `every` timer drops
+//! the beats it missed (no catch-up), like a GLib timeout after a stall.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
@@ -56,6 +63,8 @@ struct Env {
 
 pub struct FakeDesktop {
     wall: Cell<f64>,
+    /// Seconds on the fake monotonic clock; timers are due on it.
+    mono: Cell<f64>,
     next_id: Cell<u64>,
     timers: Timers,
     sessions: SessionSinks,
@@ -72,6 +81,7 @@ impl FakeDesktop {
     pub fn new() -> Rc<FakeDesktop> {
         Rc::new(FakeDesktop {
             wall: Cell::new(START_WALL),
+            mono: Cell::new(0.0),
             next_id: Cell::new(1),
             timers: Rc::default(),
             sessions: Rc::default(),
@@ -115,29 +125,38 @@ impl FakeDesktop {
         })
     }
 
-    /// Moves the wall clock forward, running due timers in order.
+    /// Moves both clocks forward by `ms`, running due timers in due order,
+    /// each at most once. While a callback runs, both clocks read the time
+    /// it was due.
     pub fn advance_ms(&self, ms: u64) {
-        let target = self.wall.get() + ms as f64 / 1000.0;
+        let (start_mono, start_wall) = (self.mono.get(), self.wall.get());
+        let target = start_mono + ms as f64 / 1000.0;
+        let mut fired = BTreeSet::new();
         loop {
             let next = self
                 .timers
                 .borrow()
                 .iter()
-                .filter(|(_, t)| t.due <= target)
+                .filter(|(id, t)| t.due <= target && !fired.contains(*id))
                 .min_by(|(ia, a), (ib, b)| a.due.total_cmp(&b.due).then(ia.cmp(ib)))
                 .map(|(id, _)| *id);
             let Some(id) = next else { break };
             let Some(timer) = self.timers.borrow_mut().remove(&id) else {
                 break;
             };
-            self.wall.set(self.wall.get().max(timer.due));
+            fired.insert(id);
+            let now = self.mono.get().max(timer.due);
+            self.mono.set(now);
+            self.wall.set(start_wall + (now - start_mono));
             match timer.run {
                 Run::Once(f) => f(),
                 Run::Every(f, period) => {
+                    // The first beat after this step; missed ones are dropped.
+                    let missed = ((target - timer.due) / period).floor().max(0.0);
                     self.timers.borrow_mut().insert(
                         id,
                         Timer {
-                            due: timer.due + period,
+                            due: timer.due + (missed + 1.0) * period,
                             run: Run::Every(f.clone(), period),
                         },
                     );
@@ -145,7 +164,8 @@ impl FakeDesktop {
                 }
             }
         }
-        self.wall.set(target);
+        self.mono.set(target);
+        self.wall.set(start_wall + ms as f64 / 1000.0);
     }
 
     fn emit_session(&self, event: SessionEvent) {
@@ -245,7 +265,7 @@ impl Ticker for FakeDesktop {
         self.timers.borrow_mut().insert(
             id,
             Timer {
-                due: self.wall.get() + period,
+                due: self.mono.get() + period,
                 run: Run::Every(Rc::from(f), period),
             },
         );
@@ -260,7 +280,7 @@ impl Ticker for FakeDesktop {
         self.timers.borrow_mut().insert(
             id,
             Timer {
-                due: self.wall.get() + after.as_secs_f64(),
+                due: self.mono.get() + after.as_secs_f64(),
                 run: Run::Once(f),
             },
         );
@@ -450,12 +470,62 @@ mod tests {
         );
         d.apply(&json!({"op": "desk_advance", "ms": 999})).unwrap();
         assert!(fired.borrow().is_empty());
+        // One step fires each due timer once: the beat at 2.0 s is dropped
+        // (no catch-up), so the next one is at 3.0 s.
         d.apply(&json!({"op": "desk_advance", "ms": 1001})).unwrap();
-        assert_eq!(*fired.borrow(), vec!["tick", "once", "tick"]);
+        assert_eq!(*fired.borrow(), vec!["tick", "once"]);
         assert_eq!(WallClock::now(&*d), 1002.0);
+        d.apply(&json!({"op": "desk_advance", "ms": 1000})).unwrap();
+        assert_eq!(*fired.borrow(), vec!["tick", "once", "tick"]);
         drop(every);
         d.apply(&json!({"op": "desk_advance", "ms": 5000})).unwrap();
         assert_eq!(fired.borrow().len(), 3);
+    }
+
+    #[test]
+    fn timers_follow_the_monotonic_clock_not_wall_jumps() {
+        let d = FakeDesktop::new();
+        let fired = Rc::new(RefCell::new(Vec::new()));
+        let f = fired.clone();
+        let _every = d.every(
+            Duration::from_secs(1),
+            Box::new(move || f.borrow_mut().push("tick")),
+        );
+        let f = fired.clone();
+        let _once = d.once(
+            Duration::from_secs(20),
+            Box::new(move || f.borrow_mut().push("once")),
+        );
+        // Sleeping an hour moves the wall clock only (like suspend).
+        d.apply(&json!({"op": "desk_wall", "unix": START_WALL + 3600.0}))
+            .unwrap();
+        d.apply(&json!({"op": "desk_advance", "ms": 1})).unwrap();
+        assert!(fired.borrow().is_empty(), "a wall jump fires nothing");
+        // A backwards wall jump does not stall the timers.
+        d.apply(&json!({"op": "desk_wall", "unix": 1000})).unwrap();
+        d.apply(&json!({"op": "desk_advance", "ms": 999})).unwrap();
+        assert_eq!(*fired.borrow(), vec!["tick"]);
+        assert_eq!(WallClock::now(&*d), 1000.999);
+        // A long step fires each timer at most once, in due order.
+        d.apply(&json!({"op": "desk_advance", "ms": 60_000}))
+            .unwrap();
+        assert_eq!(*fired.borrow(), vec!["tick", "tick", "once"]);
+        d.apply(&json!({"op": "desk_advance", "ms": 1000})).unwrap();
+        assert_eq!(fired.borrow().len(), 4);
+    }
+
+    #[test]
+    fn a_callback_reads_the_time_it_was_due() {
+        let d = FakeDesktop::new();
+        let seen = Rc::new(Cell::new(0.0));
+        let (s, clock) = (seen.clone(), d.clone());
+        let _once = d.once(
+            Duration::from_millis(1500),
+            Box::new(move || s.set(WallClock::now(&*clock))),
+        );
+        d.advance_ms(5000);
+        assert_eq!(seen.get(), START_WALL + 1.5);
+        assert_eq!(WallClock::now(&*d), START_WALL + 5.0);
     }
 
     #[test]
