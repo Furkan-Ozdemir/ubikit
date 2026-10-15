@@ -49,7 +49,9 @@ pub fn squashfs_offset(elf: &[u8]) -> Result<u64, String> {
         .ok_or_else(|| "bad section header table".to_string())
 }
 
-/// Lowercase ASCII letters, digits and single dashes; `-2`, `-3`… when taken.
+const SLUG_MAX: usize = 64;
+
+/// Lowercase ASCII letters, digits and single dashes (at most 64); `-2`, `-3`… when taken.
 pub fn slug(stem: &str, taken: &dyn Fn(&str) -> bool) -> String {
     let mut base = String::new();
     for c in stem.chars() {
@@ -60,6 +62,8 @@ pub fn slug(stem: &str, taken: &dyn Fn(&str) -> bool) -> String {
         }
     }
     let base = base.trim_matches('-');
+    // ASCII only, so byte slicing is safe; keeps the .desktop name short.
+    let base = base[..base.len().min(SLUG_MAX)].trim_end_matches('-');
     let base = if base.is_empty() { "app" } else { base };
     if !taken(base) {
         return base.to_string();
@@ -76,7 +80,9 @@ pub struct DesktopRewrite {
 }
 
 /// A quoted Exec argument, escaped for both the Exec and the string rules
-/// of the Desktop Entry spec (a literal `\` becomes four).
+/// of the Desktop Entry spec (a literal `\` becomes four, `%` becomes `%%`
+/// so it is not read as a field code, and newline, CR and tab use the
+/// string escapes so they cannot start a new line).
 pub fn exec_quote(path: &str) -> String {
     let mut out = String::from("\"");
     for c in path.chars() {
@@ -86,10 +92,32 @@ pub fn exec_quote(path: &str) -> String {
                 out.push(c);
             }
             '\\' => out.push_str("\\\\\\\\"),
+            '%' => out.push_str("%%"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
             _ => out.push(c),
         }
     }
     out.push('"');
+    out
+}
+
+/// A Desktop Entry string value: `\` doubled, newline, CR and tab as
+/// `\n`, `\r`, `\t` and a leading space as `\s`, so a file name can never
+/// add lines or keys.
+fn string_value(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for (i, c) in s.chars().enumerate() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ' ' if i == 0 => out.push_str("\\s"),
+            _ => out.push(c),
+        }
+    }
     out
 }
 
@@ -148,8 +176,10 @@ pub fn rewrite_desktop(embedded: Option<&str>, stem: &str, r: &DesktopRewrite) -
     let icon = r
         .icon_path
         .as_ref()
-        .map(|p| p.to_string_lossy().into_owned())
+        .map(|p| string_value(&p.to_string_lossy()))
         .unwrap_or_else(|| "application-x-executable".to_string());
+    let path_value = string_value(&path);
+    let stem = string_value(stem);
     let parsed = embedded.map(groups).unwrap_or_default();
     let entry = parsed.iter().find(|(name, _)| name == "Desktop Entry");
     let mut out = String::from("[Desktop Entry]\nType=Application\n");
@@ -195,7 +225,7 @@ pub fn rewrite_desktop(embedded: Option<&str>, stem: &str, r: &DesktopRewrite) -
         }
     }
     out.push_str(&format!(
-        "Exec={}\nTryExec={path}\nIcon={icon}\nX-Ubikit-AppImage={path}\n",
+        "Exec={}\nTryExec={path_value}\nIcon={icon}\nX-Ubikit-AppImage={path_value}\n",
         exec_line(&original_exec, &path, false)
     ));
     if !actions.is_empty() {
@@ -310,6 +340,12 @@ mod tests {
         assert_eq!(slug("...", &none), "app");
         let taken = |s: &str| s == "test" || s == "test-2";
         assert_eq!(slug("Test", &taken), "test-3");
+        let long = "A".repeat(300);
+        assert_eq!(slug(&long, &none), "a".repeat(64));
+        assert_eq!(
+            slug(&format!("{}-b", "a".repeat(63)), &none),
+            "a".repeat(63)
+        );
     }
 
     fn rewrite() -> DesktopRewrite {
@@ -377,6 +413,243 @@ mod tests {
         assert_eq!(exec_quote("/a$b"), "\"/a\\\\$b\"");
         assert_eq!(exec_quote("/a\"b"), "\"/a\\\\\"b\"");
         assert_eq!(exec_quote("/a\\b"), "\"/a\\\\\\\\b\"");
+        // `%` is a field-code prefix; control characters use the string escapes.
+        assert_eq!(exec_quote("/Tool%20v2"), "\"/Tool%%20v2\"");
+        assert_eq!(exec_quote("/a\nb\tc\rd"), "\"/a\\nb\\tc\\rd\"");
+    }
+
+    fn generic(path: &str, stem: &str) -> String {
+        let r = DesktopRewrite {
+            exec_path: PathBuf::from(path),
+            icon_path: None,
+        };
+        rewrite_desktop(None, stem, &r)
+    }
+
+    #[test]
+    fn hostile_file_names_are_escaped() {
+        assert_eq!(
+            generic("/home/u/Tool%20v2.AppImage", "Tool%20v2"),
+            "[Desktop Entry]\n\
+             Type=Application\n\
+             Name=Tool%20v2\n\
+             Categories=Utility;\n\
+             Exec=\"/home/u/Tool%%20v2.AppImage\"\n\
+             TryExec=/home/u/Tool%20v2.AppImage\n\
+             Icon=application-x-executable\n\
+             X-Ubikit-AppImage=/home/u/Tool%20v2.AppImage\n"
+        );
+        assert_eq!(
+            generic("/home/u/A\\b.AppImage", "A\\b"),
+            "[Desktop Entry]\n\
+             Type=Application\n\
+             Name=A\\\\b\n\
+             Categories=Utility;\n\
+             Exec=\"/home/u/A\\\\\\\\b.AppImage\"\n\
+             TryExec=/home/u/A\\\\b.AppImage\n\
+             Icon=application-x-executable\n\
+             X-Ubikit-AppImage=/home/u/A\\\\b.AppImage\n"
+        );
+        assert_eq!(
+            generic("/home/u/a\"b.AppImage", "a\"b"),
+            "[Desktop Entry]\n\
+             Type=Application\n\
+             Name=a\"b\n\
+             Categories=Utility;\n\
+             Exec=\"/home/u/a\\\\\"b.AppImage\"\n\
+             TryExec=/home/u/a\"b.AppImage\n\
+             Icon=application-x-executable\n\
+             X-Ubikit-AppImage=/home/u/a\"b.AppImage\n"
+        );
+        assert_eq!(
+            generic("/home/u/Çizim Aracı.AppImage", " Çizim Aracı"),
+            "[Desktop Entry]\n\
+             Type=Application\n\
+             Name=\\sÇizim Aracı\n\
+             Categories=Utility;\n\
+             Exec=\"/home/u/Çizim Aracı.AppImage\"\n\
+             TryExec=/home/u/Çizim Aracı.AppImage\n\
+             Icon=application-x-executable\n\
+             X-Ubikit-AppImage=/home/u/Çizim Aracı.AppImage\n"
+        );
+        let r = DesktopRewrite {
+            exec_path: PathBuf::from("/home/u/x\nExec=evil\r\tz.AppImage"),
+            icon_path: Some(PathBuf::from("/home/u/i\ncon.png")),
+        };
+        assert_eq!(
+            rewrite_desktop(Some(EMBEDDED), "x\nExec=evil", &r),
+            "[Desktop Entry]\n\
+             Type=Application\n\
+             Name=Ubikit Test\n\
+             Name[tr]=Ubikit Deneme\n\
+             Comment=Ubikit test AppImage\n\
+             Categories=Utility;\n\
+             Exec=\"/home/u/x\\nExec=evil\\r\\tz.AppImage\" %U\n\
+             TryExec=/home/u/x\\nExec=evil\\r\\tz.AppImage\n\
+             Icon=/home/u/i\\ncon.png\n\
+             X-Ubikit-AppImage=/home/u/x\\nExec=evil\\r\\tz.AppImage\n\
+             Actions=second;\n\
+             \n\
+             [Desktop Action second]\n\
+             Name=Second Window\n\
+             Name[tr]=İkinci Pencere\n\
+             Exec=\"/home/u/x\\nExec=evil\\r\\tz.AppImage\" --second %F\n"
+        );
+        assert!(generic("/home/u/x.AppImage", "x\ny").contains("\nName=x\\ny\n"));
+    }
+
+    /// Paths GLib must read back unchanged from the generated file.
+    const HOSTILE: [(&str, &str); 7] = [
+        ("/tmp/u/Tool%20v2.AppImage", "Tool%20v2"),
+        ("/tmp/u/A\\b.AppImage", "A\\b"),
+        ("/tmp/u/x\nExec=evil.AppImage", "x\nExec=evil"),
+        ("/tmp/u/a\"b`c$d.AppImage", "a\"b`c$d"),
+        ("/tmp/u/My Tool.AppImage", "My Tool"),
+        ("/tmp/u/Çizim Aracı.AppImage", "Çizim Aracı"),
+        ("/tmp/u/%f %%.AppImage", " %f"),
+    ];
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("ubikit-core-appimage-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_hostile(dir: &std::path::Path) -> Vec<PathBuf> {
+        HOSTILE
+            .iter()
+            .enumerate()
+            .map(|(i, (path, stem))| {
+                let file = dir.join(format!("ubikit-appimage-t{i}.desktop"));
+                let embedded = (i % 2 == 0).then_some(EMBEDDED);
+                let r = DesktopRewrite {
+                    exec_path: PathBuf::from(path),
+                    icon_path: Some(PathBuf::from(format!("{path}.png"))),
+                };
+                std::fs::write(&file, rewrite_desktop(embedded, stem, &r)).unwrap();
+                file
+            })
+            .collect()
+    }
+
+    #[test]
+    fn generated_files_pass_desktop_file_validate() {
+        if std::process::Command::new("desktop-file-validate")
+            .arg("--help")
+            .output()
+            .is_err()
+        {
+            eprintln!("desktop-file-validate not found; skipping");
+            return;
+        }
+        let dir = scratch("validate");
+        for file in write_hostile(&dir) {
+            let out = std::process::Command::new("desktop-file-validate")
+                .arg(&file)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&out.stdout).to_string()
+                + &String::from_utf8_lossy(&out.stderr);
+            let errors: Vec<&str> = text.lines().filter(|l| l.contains("error:")).collect();
+            assert!(
+                out.status.success() && errors.is_empty(),
+                "{}: {text}",
+                file.display()
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// GLib reads TryExec/X-Ubikit-AppImage/Icon back as the path, sees no
+    /// injected keys, and the Exec program (after `%%` → `%` and shell
+    /// parsing, as GIO does) is the path too.
+    #[test]
+    fn glib_reads_hostile_paths_back() {
+        const SCRIPT: &str = r#"
+const GLib = imports.gi.GLib;
+const kf = new GLib.KeyFile();
+kf.load_from_file(ARGV[0], GLib.KeyFileFlags.NONE);
+const g = 'Desktop Entry';
+const exec = kf.get_string(g, 'Exec');
+const argv = GLib.shell_parse_argv(exec.replace(/%%/g, '%'))[1];
+print(JSON.stringify({
+    keys: kf.get_keys(g)[0],
+    tryexec: kf.get_string(g, 'TryExec'),
+    marker: kf.get_string(g, 'X-Ubikit-AppImage'),
+    icon: kf.get_string(g, 'Icon'),
+    name: kf.get_string(g, 'Name'),
+    program: argv[0],
+}));
+"#;
+        if std::process::Command::new("gjs")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("gjs not found; skipping");
+            return;
+        }
+        let dir = scratch("glib");
+        let script = dir.join("read.js");
+        std::fs::write(&script, SCRIPT).unwrap();
+        for (i, (file, (path, stem))) in write_hostile(&dir).iter().zip(HOSTILE).enumerate() {
+            let out = std::process::Command::new("gjs")
+                .arg(&script)
+                .arg(file)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let json = String::from_utf8(out.stdout).unwrap();
+            let quoted = |s: &str| {
+                let mut q = String::from("\"");
+                for c in s.chars() {
+                    match c {
+                        '"' => q.push_str("\\\""),
+                        '\\' => q.push_str("\\\\"),
+                        '\n' => q.push_str("\\n"),
+                        _ => q.push(c),
+                    }
+                }
+                q.push('"');
+                q
+            };
+            for key in ["tryexec", "marker", "program"] {
+                assert!(
+                    json.contains(&format!("\"{key}\":{}", quoted(path))),
+                    "{key} of {path:?}: {json}"
+                );
+            }
+            assert!(
+                json.contains(&format!("\"icon\":{}", quoted(&format!("{path}.png")))),
+                "icon of {path:?}: {json}"
+            );
+            let (name, keys) = if i % 2 == 0 {
+                (
+                    "Ubikit Test".to_string(),
+                    r#"["Type","Name","Comment","Categories","Exec","TryExec","Icon","X-Ubikit-AppImage","Actions"]"#,
+                )
+            } else {
+                (
+                    stem.to_string(),
+                    r#"["Type","Name","Categories","Exec","TryExec","Icon","X-Ubikit-AppImage"]"#,
+                )
+            };
+            assert!(
+                json.contains(&format!("\"name\":{}", quoted(&name))),
+                "name of {path:?}: {json}"
+            );
+            assert!(
+                json.contains(&format!("\"keys\":{keys}")),
+                "keys of {path:?}: {json}"
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     const LISTING: &str = "Parallel unsquashfs: Using 8 processors\n3 inodes (3 blocks) to write\n\nsquashfs-root\nsquashfs-root/.DirIcon\nsquashfs-root/AppRun\nsquashfs-root/test.desktop\nsquashfs-root/test.png\nsquashfs-root/usr\nsquashfs-root/usr/share/applications/other.desktop\n";

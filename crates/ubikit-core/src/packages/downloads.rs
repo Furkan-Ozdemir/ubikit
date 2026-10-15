@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use super::kind_for_name;
 
-/// Browser and download manager temporary suffixes.
+/// Browser and download manager temporary suffixes. `kind_for_name` already
+/// refuses these names; what really guards a partial file is `size > 0` plus
+/// the 2 s `Stability` wait. The list documents the names we expect.
 const PARTIAL_SUFFIXES: [&str; 5] = [".crdownload", ".part", ".partial", ".download", ".tmp"];
 /// A changed file is looked at again after this long (§12.2)…
 pub const STEP_MS: u64 = 2000;

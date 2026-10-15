@@ -15,6 +15,10 @@ if ! command -v mksquashfs >/dev/null 2>&1; then
     echo "mksquashfs not found (squashfs-tools); skipping" >&2
     exit 77
 fi
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 not found; skipping" >&2
+    exit 77
+fi
 mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
