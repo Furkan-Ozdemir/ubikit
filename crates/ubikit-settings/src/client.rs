@@ -152,7 +152,12 @@ pub fn page_of(id: &str) -> &str {
 pub fn has_page(id: &str) -> bool {
     matches!(
         id,
-        "keep_awake" | "mixer" | "sound_output_switcher" | "audio_priority" | "mic_mute"
+        "keep_awake"
+            | "mixer"
+            | "sound_output_switcher"
+            | "audio_priority"
+            | "mic_mute"
+            | "url_cleaner"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -260,6 +265,7 @@ mod tests {
             "sound_output_switcher",
             "audio_priority",
             "mic_mute",
+            "url_cleaner",
         ] {
             assert!(has_page(id), "{id}");
         }

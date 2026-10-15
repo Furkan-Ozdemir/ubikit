@@ -20,6 +20,7 @@ mod request;
 mod schemas;
 mod search;
 mod shortcut_row;
+mod url_cleaner;
 mod window;
 mod wizard;
 

@@ -555,6 +555,60 @@ pub const ENTRIES: &[SearchEntry] = &[
         subtitle: "",
         keywords: n_("uninstall"),
     },
+    // Clean URL
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-enabled",
+        title: n_("Clean URLs as you copy them"),
+        subtitle: n_(
+            "Removes tracking parameters from a link the moment it reaches the clipboard. Runs locally and uses no network.",
+        ),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-last",
+        title: n_("Last cleaned"),
+        subtitle: "",
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-clean-now",
+        title: n_("Clean now"),
+        subtitle: "",
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: n_("Adds a link cleaning card to the Tools tab of the Ubikit menu."),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-rules",
+        title: n_("Cleaning rules"),
+        subtitle: n_(
+            "A site adds these parameters to its own share links to track where a link came from. A name you turn off stays in the link.",
+        ),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-add-name",
+        title: n_("Add a name"),
+        subtitle: n_("Write the name to the left of the = sign, for example utm_source."),
+        keywords: n_("tracking, link, utm"),
+    },
+    SearchEntry {
+        page: "url_cleaner",
+        row: "url-cleaner-add-site",
+        title: n_("Add a site"),
+        subtitle: n_("A host, a www. address or a whole link."),
+        keywords: n_("tracking, link, utm"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -919,6 +973,7 @@ mod tests {
             "sound_output_switcher" => include_str!("output_switcher.rs").to_string(),
             "audio_priority" => include_str!("audio_priority.rs").to_string(),
             "mic_mute" => include_str!("mic_mute.rs").to_string(),
+            "url_cleaner" => include_str!("url_cleaner.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),
