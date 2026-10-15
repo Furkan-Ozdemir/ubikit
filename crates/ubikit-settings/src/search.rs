@@ -8,6 +8,7 @@
 
 use gettextrs::gettext;
 use ubikit_core::catalog::n_;
+pub use ubikit_core::text::fold;
 
 use crate::client::{self, Catalog};
 use crate::window::sidebar_entries;
@@ -582,57 +583,6 @@ pub struct Results {
     pub best: Option<usize>,
 }
 
-/// The unaccented letters of a precomposed Latin letter.
-fn unaccented(c: char) -> Option<&'static str> {
-    Some(match c {
-        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
-        'æ' => "ae",
-        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => "c",
-        'ď' | 'đ' => "d",
-        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => "e",
-        'ĝ' | 'ğ' | 'ġ' | 'ģ' => "g",
-        'ĥ' | 'ħ' => "h",
-        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => "i",
-        'ĵ' => "j",
-        'ķ' => "k",
-        'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => "l",
-        'ñ' | 'ń' | 'ņ' | 'ň' => "n",
-        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => "o",
-        'œ' => "oe",
-        'ŕ' | 'ŗ' | 'ř' => "r",
-        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => "s",
-        'ß' => "ss",
-        'ţ' | 'ť' | 'ŧ' | 'ț' => "t",
-        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => "u",
-        'ŵ' => "w",
-        'ý' | 'ÿ' | 'ŷ' => "y",
-        'ź' | 'ż' | 'ž' => "z",
-        _ => return None,
-    })
-}
-
-/// Lowercases and strips accents so "ŞARKI", "şarkı" and "sarki" compare
-/// equal; Turkish dotted and dotless I both fold to "i". Runs of whitespace
-/// become one space and the ends are trimmed.
-pub fn fold(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for word in text.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        // "İ" lowercases to "i" + U+0307, whose dot goes with the other
-        // combining marks.
-        for c in word.chars().flat_map(char::to_lowercase) {
-            match unaccented(c) {
-                Some(base) => out.push_str(base),
-                None if ('\u{300}'..='\u{36f}').contains(&c) => {}
-                None => out.push(c),
-            }
-        }
-    }
-    out
-}
-
 /// 0 equal, 1 prefix, 2 at a word start, 3 anywhere; `None`: not found.
 fn quality(field: &str, query: &str) -> Option<u32> {
     if field == query {
@@ -848,16 +798,6 @@ mod tests {
             subtitle: subtitle.into(),
             keywords: kw.iter().map(|k| k.to_string()).collect(),
         }
-    }
-
-    #[test]
-    fn fold_ignores_case_accents_and_turkish_i() {
-        assert_eq!(fold("ŞARKI Çalar"), "sarki calar");
-        assert_eq!(fold("İstanbul ISPARTA ılık"), "istanbul isparta ilik");
-        assert_eq!(fold("Géçmiş  ÖĞÜ\tdöner "), "gecmis ogu doner");
-        assert_eq!(fold("  Straße  "), "strasse");
-        // A decomposed accent (e + U+0301) folds like the composed one.
-        assert_eq!(fold("Me\u{301}tric"), "metric");
     }
 
     #[test]

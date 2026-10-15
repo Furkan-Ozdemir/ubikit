@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every daemon-side feature this build ships.
 
+// Phase 5 features are registered in all() by Task 22; until then nothing
+// calls them.
+#[allow(dead_code)]
+pub mod appimage_install;
 pub mod args;
 pub mod audio_priority;
+#[allow(dead_code)]
+pub mod clipboard_history;
 pub mod connected_devices;
+#[allow(dead_code)]
+pub mod downloads;
 pub mod gnome;
 pub mod keep_awake;
 pub mod mic_mute;
@@ -16,11 +24,21 @@ pub mod monitor_gpu;
 pub mod monitor_memory;
 pub mod monitor_network;
 pub mod monitor_power;
+#[allow(dead_code)]
+pub mod nautilus_cut_paste;
 pub mod output_switcher;
+#[allow(dead_code)]
+pub mod package_installer;
+#[allow(dead_code)]
+pub mod paste_plain;
+#[allow(dead_code)]
+pub mod shelf;
 pub mod state_file;
 #[cfg(test)]
 pub mod test_support;
 pub mod timer;
+#[allow(dead_code)]
+pub mod url_cleaner;
 
 use std::rc::Rc;
 

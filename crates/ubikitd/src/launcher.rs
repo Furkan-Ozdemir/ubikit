@@ -85,6 +85,14 @@ pub fn open_settings(page: &str) -> io::Result<()> {
     spawn(&settings_args(page)?)
 }
 
+/// The "Install package" window of ubikit-settings for `path` (§12.3).
+pub fn install_package_window(path: &Path) -> io::Result<()> {
+    let path = path.to_str().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "the package path is not UTF-8")
+    })?;
+    spawn(&[format!("--install-package={path}")])
+}
+
 pub fn should_start_wizard(onboarded: Option<bool>, disabled_by_env: bool) -> bool {
     !disabled_by_env && onboarded == Some(false)
 }

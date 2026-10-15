@@ -53,8 +53,9 @@ pub enum TestingCall {
 
 pub enum Msg {
     Call(Call),
-    /// Drives the fake audio backend and/or the fake system sources (only
-    /// with UBIKIT_AUDIO_BACKEND=fake or UBIKIT_SYSTEM_SOURCE=fake).
+    /// Drives the fake audio backend, the fake system sources and/or the fake
+    /// desktop ports (only with UBIKIT_AUDIO_BACKEND=fake,
+    /// UBIKIT_SYSTEM_SOURCE=fake or UBIKIT_DESKTOP_FAKE=1).
     Testing(TestingCall),
     SettingsChanged,
     /// Sent by a feature's own timers back to itself.
@@ -95,7 +96,10 @@ async fn serve() -> anyhow::Result<()> {
     let fake = built.fake.clone();
     let system_fake = built.system_fake.clone();
     let monitor = built.monitor.clone();
-    if fake.is_some() || system_fake.is_some() {
+    // The Phase 5 features take `_desktop` from Task 22 on; until then only
+    // the fake is used (by the Testing object).
+    let (_desktop, desktop_fake) = crate::desktop::desktop_from_env(&conn);
+    if fake.is_some() || system_fake.is_some() || desktop_fake.is_some() {
         conn.object_server()
             .at(
                 crate::testing::PATH,
@@ -117,9 +121,13 @@ async fn serve() -> anyhow::Result<()> {
     while let Ok(msg) = rx.recv().await {
         match msg {
             Msg::Call(call) => handle_call(&mut runtime, &conn, call).await,
-            Msg::Testing(call) => {
-                handle_testing(fake.as_deref(), system_fake.as_deref(), &monitor, call)
-            }
+            Msg::Testing(call) => handle_testing(
+                fake.as_deref(),
+                system_fake.as_deref(),
+                desktop_fake.as_deref(),
+                &monitor,
+                call,
+            ),
             Msg::SettingsChanged => {
                 let events = runtime.settings_changed().await;
                 emit(&conn, events).await;
@@ -144,13 +152,15 @@ async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Applies Testing ops in order: audio ops to the fake sound server,
-/// `sys_*`/`speed_script`/`notify_fail`/`helper` to the fake system, and
-/// `sys_tick` to the hub. The reply is the system snapshot when any system
-/// op was present, otherwise the audio snapshot.
+/// Applies Testing ops in order: `desk_*` to the fake desktop, audio ops to
+/// the fake sound server, `sys_*`/`speed_script`/`notify_fail`/`helper` to
+/// the fake system, and `sys_tick` to the hub. The reply is the system
+/// snapshot when any system op was present, else the desktop snapshot when
+/// only desktop ops were, otherwise the audio snapshot.
 fn handle_testing(
     fake: Option<&crate::audio::fake::FakeBackend>,
     system: Option<&crate::metrics::fake::FakeSystem>,
+    desktop: Option<&crate::desktop::fake::FakeDesktop>,
     monitor: &crate::metrics::hub::MetricsHub,
     call: TestingCall,
 ) {
@@ -161,9 +171,15 @@ fn handle_testing(
                 let ops: Value = serde_json::from_str(&ops).map_err(|e| e.to_string())?;
                 let list = ops.as_array().ok_or("ops must be a JSON array")?;
                 let mut touched_system = false;
+                let mut touched_audio = false;
+                let mut touched_desktop = false;
                 for op in list {
                     let name = op["op"].as_str().unwrap_or_default();
-                    if name == "sys_tick" || SYSTEM_OPS.contains(&name) {
+                    if name.starts_with("desk_") {
+                        let desktop = desktop.ok_or("the fake desktop is not enabled")?;
+                        touched_desktop = true;
+                        desktop.apply(op)?;
+                    } else if name == "sys_tick" || SYSTEM_OPS.contains(&name) {
                         let system = system.ok_or("the fake system sources are not enabled")?;
                         touched_system = true;
                         if name == "sys_tick" {
@@ -173,14 +189,17 @@ fn handle_testing(
                         }
                     } else {
                         let fake = fake.ok_or("the fake audio backend is not enabled")?;
+                        touched_audio = true;
                         fake.apply_ops(&Value::Array(vec![op.clone()]))?;
                     }
                 }
+                let desktop_only = touched_desktop && !touched_audio && !touched_system;
                 Ok(match (touched_system, system, fake) {
                     (true, Some(s), _) => s.snapshot_json(),
+                    _ if desktop_only => desktop.map_or(Value::Null, |d| d.snapshot_json()),
                     (_, _, Some(a)) => a.snapshot_json(),
                     (_, Some(s), None) => s.snapshot_json(),
-                    (_, None, None) => Value::Null,
+                    (_, None, None) => desktop.map_or(Value::Null, |d| d.snapshot_json()),
                 })
             };
             let _ = reply.send(run().map(|v| v.to_string()));
@@ -200,6 +219,9 @@ fn handle_testing(
                         .into_iter()
                         .map(|c| serde_json::to_value(c).expect("call serializes")),
                 );
+            }
+            if let Some(d) = desktop {
+                calls.extend(d.calls());
             }
             let _ = reply.send(Value::Array(calls).to_string());
         }
@@ -297,5 +319,74 @@ async fn emit(conn: &zbus::Connection, events: Vec<Event>) {
         if let Err(e) = sent {
             tracing::warn!("cannot emit signal: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desktop::fake::FakeDesktop;
+    use crate::features::test_support::MonitorHarness;
+    use serde_json::json;
+
+    fn apply(
+        desktop: Option<&FakeDesktop>,
+        hub: &crate::metrics::hub::MetricsHub,
+        ops: Value,
+    ) -> Result<Value, String> {
+        let (reply, mut rx) = oneshot::channel();
+        handle_testing(
+            None,
+            None,
+            desktop,
+            hub,
+            TestingCall::Apply {
+                ops: ops.to_string(),
+                reply,
+            },
+        );
+        rx.try_recv()
+            .unwrap()
+            .unwrap()
+            .map(|text| serde_json::from_str(&text).unwrap())
+    }
+
+    #[test]
+    fn desk_ops_go_to_the_fake_desktop() {
+        let h = MonitorHarness::new(json!({}));
+        let desktop = FakeDesktop::new();
+        let snapshot = apply(
+            Some(&desktop),
+            &h.hub,
+            json!([{"op": "desk_wall", "unix": 1234}, {"op": "desk_keybindings", "value": ["<Super>m"]}]),
+        )
+        .unwrap();
+        assert_eq!(snapshot["wall"], 1234.0);
+        assert_eq!(snapshot["keybindings"], json!(["<Super>m"]));
+
+        use crate::desktop::ForeignKeybindings;
+        desktop.set(&["<Super>n".to_string()]).unwrap();
+        let (reply, mut rx) = oneshot::channel();
+        handle_testing(
+            None,
+            None,
+            Some(&desktop),
+            &h.hub,
+            TestingCall::Calls(reply),
+        );
+        let calls: Value = serde_json::from_str(&rx.try_recv().unwrap().unwrap()).unwrap();
+        assert_eq!(
+            calls,
+            json!([{"call": "keybindings_set", "value": ["<Super>n"]}])
+        );
+    }
+
+    #[test]
+    fn desk_ops_without_the_fake_are_refused() {
+        let h = MonitorHarness::new(json!({}));
+        assert_eq!(
+            apply(None, &h.hub, json!([{"op": "desk_wall", "unix": 1}])).unwrap_err(),
+            "the fake desktop is not enabled"
+        );
     }
 }
