@@ -287,7 +287,47 @@ fn record(
         glib::Propagation::Stop
     });
     dialog.add_controller(controller);
+    inhibit_while_mapped(&dialog);
     dialog.present(Some(parent));
+}
+
+/// While the recorder is on screen GNOME's own shortcuts (Super+L, Alt+F4, …)
+/// reach it instead of acting, as in GNOME Settings' shortcut editor; GNOME
+/// may ask once whether to allow that. The inhibition follows the dialog: it
+/// is given back when the dialog is unmapped or destroyed (a stored shortcut,
+/// Escape, the window closing). While the window has no keyboard focus the
+/// compositor does not apply it at all (keyboard-shortcuts-inhibit protocol);
+/// giving it back on focus-out would also cancel GNOME's permission prompt,
+/// which takes the focus.
+fn inhibit_while_mapped(dialog: &adw::Dialog) {
+    let inhibited: Rc<RefCell<Option<gtk::gdk::Toplevel>>> = Rc::default();
+    let release = {
+        let inhibited = inhibited.clone();
+        move || {
+            if let Some(toplevel) = inhibited.borrow_mut().take() {
+                toplevel.restore_system_shortcuts();
+            }
+        }
+    };
+    {
+        let (inhibited, release) = (inhibited.clone(), release.clone());
+        dialog.connect_map(move |dialog| {
+            release();
+            let toplevel = dialog
+                .native()
+                .and_then(|native| native.surface())
+                .and_downcast::<gtk::gdk::Toplevel>();
+            if let Some(toplevel) = toplevel {
+                toplevel.inhibit_system_shortcuts(None::<&gtk::gdk::Event>);
+                inhibited.replace(Some(toplevel));
+            }
+        });
+    }
+    {
+        let release = release.clone();
+        dialog.connect_unmap(move |_| release());
+    }
+    dialog.connect_destroy(move |_| release());
 }
 
 /// "This shortcut is used by GNOME for “…”. Use it anyway?" (spec §7.8).
