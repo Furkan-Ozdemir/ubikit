@@ -3,6 +3,7 @@
 //! AppImages into ~/Applications, and an "Install / Ignore" notification for
 //! new downloads. Nothing is installed without the user's confirmation.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
@@ -75,6 +76,8 @@ struct Job {
     /// `(dev, ino)` when the job started: only that file goes to the Trash.
     identity: Option<(u64, u64)>,
     error: Option<(String, String)>,
+    /// Set by `cancel`/`stop`; the install future checks it before PackageKit.
+    cancelled: Rc<Cell<bool>>,
     _expire: Option<TickHandle>,
 }
 
@@ -271,6 +274,10 @@ async fn inspect_deb(path: &Path, packagekit: bool, busy: bool) -> Result<Value,
     }))
 }
 
+fn cancelled_message() -> String {
+    gettext("The installation was cancelled; nothing was changed.")
+}
+
 fn pk_args(job: u64, event: &PkEvent) -> Value {
     match event {
         PkEvent::Percentage(p) => json!({"job": job, "event": "percent", "value": p}),
@@ -445,14 +452,25 @@ impl PackageInstaller {
             trash: trash && kind == PackageKind::Deb,
             identity: identity(&path),
             error: None,
+            cancelled: Rc::new(Cell::new(false)),
             _expire: None,
         });
+        let cancelled = self
+            .job
+            .as_ref()
+            .map(|j| j.cancelled.clone())
+            .unwrap_or_default();
         let (desktop, post, home) = (self.desktop.clone(), self.post.clone(), self.home.clone());
         match kind {
             PackageKind::Deb => {
                 glib::spawn_future_local(async move {
                     // The file may have changed since the window inspected it.
-                    match inspect_deb(&path, true, false).await {
+                    let checked = inspect_deb(&path, true, false).await;
+                    // Cancelled while preparing: PackageKit is never asked.
+                    if cancelled.get() {
+                        return post.post("_pk", json!({"job": id, "event": "cancelled"}));
+                    }
+                    match checked {
                         Ok(info) if info["installable"] == true => post.post(
                             "_pk",
                             json!({"job": id, "event": "info", "name": info["package"], "version": info["version"]}),
@@ -483,6 +501,12 @@ impl PackageInstaller {
             }
             PackageKind::AppImage => {
                 glib::spawn_future_local(async move {
+                    if cancelled.get() {
+                        return post.post(
+                            "_appimage",
+                            json!({"job": id, "ok": false, "cancelled": true}),
+                        );
+                    }
                     // `install` comes from the window's "Install" button.
                     match appimage_install::install_appimage(&path, &home, true).await {
                         Ok(r) => post.post(
@@ -498,6 +522,22 @@ impl PackageInstaller {
                 });
             }
         }
+    }
+
+    /// Calls off a job before or while polkit asks: the install future then
+    /// skips PackageKit, or PackageKit cancels the transaction. Later phases
+    /// cannot be undone. `true` when the job was called off.
+    fn cancel_job(&mut self) -> bool {
+        let Some(job) = self.job.as_ref().filter(|j| j.phase.active()) else {
+            return false;
+        };
+        job.cancelled.set(true);
+        let deb_waiting = job.kind == PackageKind::Deb
+            && matches!(job.phase, Phase::Preparing | Phase::Authorizing);
+        if deb_waiting {
+            self.desktop.packagekit.cancel();
+        }
+        deb_waiting
     }
 
     fn current(&mut self, args: &Value) -> Option<&mut Job> {
@@ -531,11 +571,10 @@ impl PackageInstaller {
             "finished" if args["success"] == true => self.deb_done().await,
             "finished" => {
                 let message = match job.error.take() {
-                    Some((code, _))
-                        if code == "not-authorized" || code == "transaction-cancelled" =>
-                    {
+                    Some((code, _)) if code == "not-authorized" => {
                         gettext("Permission was not granted; nothing was changed.")
                     }
+                    Some((code, _)) if code == "transaction-cancelled" => cancelled_message(),
                     Some((_, details)) if !details.is_empty() => {
                         fill(&gettext("Could not install: {}"), &[&details])
                     }
@@ -543,6 +582,7 @@ impl PackageInstaller {
                 };
                 self.job_failed(message).await;
             }
+            "cancelled" if job.phase.active() => self.job_failed(cancelled_message()).await,
             "failed" => {
                 let reason = args["message"].as_str().unwrap_or_default().to_string();
                 self.job_failed(fill(&gettext("Could not install: {}"), &[&reason]))
@@ -590,6 +630,9 @@ impl PackageInstaller {
     async fn on_appimage(&mut self, args: &Value) {
         if self.current(args).is_none() {
             return;
+        }
+        if args["cancelled"] == true {
+            return self.job_failed(cancelled_message()).await;
         }
         if args["ok"] != true {
             let reason = args["message"].as_str().unwrap_or_default().to_string();
@@ -720,12 +763,10 @@ impl Feature for PackageInstaller {
         self.tracking.clear();
         self.pending.clear();
         self.action_watch = None;
-        if self
-            .job
-            .as_ref()
-            .is_some_and(|j| matches!(j.phase, Phase::Preparing | Phase::Authorizing))
-        {
-            self.desktop.packagekit.cancel();
+        // A stopped feature hears no posts, so a job that can still be
+        // called off ends here.
+        if self.cancel_job() {
+            self.job_failed(cancelled_message()).await;
         }
     }
 
@@ -784,13 +825,7 @@ impl Feature for PackageInstaller {
                 self.start_job(path, kind, trash);
             }
             "cancel" => {
-                if self
-                    .job
-                    .as_ref()
-                    .is_some_and(|j| matches!(j.phase, Phase::Preparing | Phase::Authorizing))
-                {
-                    self.desktop.packagekit.cancel();
-                }
+                self.cancel_job();
             }
             "request_install" => {
                 let (path, _) = package_path(&args)?;
@@ -1107,6 +1142,103 @@ mod tests {
             assert!(!calls.iter().any(|c| c["call"] == "trash"));
             assert!(calls.iter().any(|c| c["call"] == "notify"
                 && c["body"] == "Permission was not granted; nothing was changed."));
+        });
+    }
+
+    const CANCELLED: &str = "The installation was cancelled; nothing was changed.";
+
+    #[test]
+    fn a_cancel_while_preparing_never_reaches_install_files() {
+        if test_pkg_installed() {
+            return eprintln!(
+                "skipped: ubikit-test-pkg is installed (sudo apt remove ubikit-test-pkg)"
+            );
+        }
+        let mut b = Bench::new("cancel-preparing");
+        let Some(deb) = script("make-test-deb.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        with_main(&mut b, |b| {
+            b.start();
+            b.call("install", json!({"path": deb})).unwrap();
+            assert_eq!(b.job()["phase"], "preparing");
+            b.call("cancel", json!({})).unwrap();
+            let posts = b.posts();
+            b.deliver(posts);
+            let job = b.job();
+            assert_eq!(job["phase"], "failed");
+            assert_eq!(job["message"], CANCELLED);
+            let calls = b.fake.calls();
+            assert!(
+                !calls.iter().any(|c| c["call"] == "pk_install"),
+                "{calls:?}"
+            );
+            assert!(!calls.iter().any(|c| c["call"] == "trash"));
+            // Not busy any more.
+            b.call("install", json!({"path": deb})).unwrap();
+        });
+    }
+
+    #[test]
+    fn stopping_while_preparing_never_reaches_install_files() {
+        if test_pkg_installed() {
+            return eprintln!(
+                "skipped: ubikit-test-pkg is installed (sudo apt remove ubikit-test-pkg)"
+            );
+        }
+        let mut b = Bench::new("stop-preparing");
+        let Some(deb) = script("make-test-deb.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        with_main(&mut b, |b| {
+            b.start();
+            b.call("install", json!({"path": deb})).unwrap();
+            b.main.block_on(b.feature.stop());
+            // A stopped feature hears no posts: the job ends now.
+            let job = b.job();
+            assert_eq!(job["phase"], "failed");
+            assert_eq!(job["message"], CANCELLED);
+            // The install future ends on its own, without PackageKit.
+            let posts = b.posts();
+            assert!(
+                posts
+                    .iter()
+                    .all(|(a, args)| *a == "_pk" && args["event"] == "cancelled"),
+                "{posts:?}"
+            );
+            let calls = b.fake.calls();
+            assert!(
+                !calls.iter().any(|c| c["call"] == "pk_install"),
+                "{calls:?}"
+            );
+            assert_eq!(calls.iter().filter(|c| c["call"] == "pk_cancel").count(), 1);
+        });
+    }
+
+    #[test]
+    fn a_cancelled_transaction_says_so() {
+        if test_pkg_installed() {
+            return eprintln!(
+                "skipped: ubikit-test-pkg is installed (sudo apt remove ubikit-test-pkg)"
+            );
+        }
+        let mut b = Bench::new("pk-cancelled");
+        let Some(deb) = script("make-test-deb.sh", &b.downloads(), &[]) else {
+            return;
+        };
+        with_main(&mut b, |b| {
+            b.start();
+            b.fake
+                .apply(&json!({"op": "desk_pk", "script": [
+                    {"authorizing": true},
+                    {"error": "transaction-cancelled", "details": ""},
+                    {"finished": "failed"}
+                ]}))
+                .unwrap();
+            b.call("install", json!({"path": deb})).unwrap();
+            let posts = b.posts();
+            b.deliver(posts);
+            assert_eq!(b.job()["message"], CANCELLED);
         });
     }
 

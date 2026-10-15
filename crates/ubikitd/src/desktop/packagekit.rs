@@ -3,7 +3,7 @@
 //! progress and result as `PkEvent`s (spec §12.4). Flag 0 (not
 //! ONLY_TRUSTED) makes polkit ask for the administrator password each time.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
@@ -77,6 +77,10 @@ pub fn percent_event(percent: u32) -> Option<PkEvent> {
 pub struct PkClient {
     address: Option<String>,
     current: RefCell<Option<TransactionProxy<'static>>>,
+    /// An install is under way.
+    running: Cell<bool>,
+    /// `cancel()` came during this install: InstallFiles must not be sent.
+    cancelled: Cell<bool>,
 }
 
 impl Default for PkClient {
@@ -88,18 +92,36 @@ impl Default for PkClient {
 impl PkClient {
     /// PackageKit on the system bus.
     pub fn new() -> PkClient {
-        PkClient {
-            address: None,
-            current: RefCell::new(None),
-        }
+        PkClient::with_address(None)
     }
 
     /// PackageKit on another bus (tests run a private one).
     pub fn on_bus(address: &str) -> PkClient {
+        PkClient::with_address(Some(address.to_string()))
+    }
+
+    fn with_address(address: Option<String>) -> PkClient {
         PkClient {
-            address: Some(address.to_string()),
+            address,
             current: RefCell::new(None),
+            running: Cell::new(false),
+            cancelled: Cell::new(false),
         }
+    }
+
+    /// Ends a cancelled install before InstallFiles, as PackageKit reports a
+    /// cancelled transaction.
+    async fn abort(tx: Option<&TransactionProxy<'_>>, events: &dyn Fn(PkEvent)) {
+        if let Some(tx) = tx {
+            if let Err(e) = tx.cancel().await {
+                tracing::debug!("cannot cancel the unused transaction: {e}");
+            }
+        }
+        events(PkEvent::Error {
+            code: error_name(17),
+            details: String::new(),
+        });
+        events(PkEvent::Finished { success: false });
     }
 
     async fn connection(&self) -> zbus::Result<zbus::Connection> {
@@ -119,25 +141,39 @@ impl PkClient {
         hints: &[String],
         events: &dyn Fn(PkEvent),
     ) -> zbus::Result<()> {
+        let file = path
+            .to_str()
+            .ok_or_else(|| zbus::Error::Failure("the package path is not UTF-8".into()))?;
+        // A cancel may come during any await before InstallFiles.
         let conn = self.connection().await?;
+        if self.cancelled.get() {
+            Self::abort(None, events).await;
+            return Ok(());
+        }
         let tid = ManagerProxy::new(&conn).await?.create_transaction().await?;
         let tx = TransactionProxy::builder(&conn)
             .path(tid.clone())?
             .build()
             .await?;
+        *self.current.borrow_mut() = Some(tx.clone());
+        if self.cancelled.get() {
+            Self::abort(Some(&tx), events).await;
+            return Ok(());
+        }
         // One ordered stream of this transaction's signals, subscribed
-        // before the call so nothing is missed.
+        // before the call so nothing is missed; only PackageKit's own count.
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
+            .sender(PK_NAME)?
             .path(tid.as_ref())?
             .build();
         let mut stream = zbus::MessageStream::for_match_rule(rule, &conn, None).await?;
-        *self.current.borrow_mut() = Some(tx.clone());
         let hint_refs: Vec<&str> = hints.iter().map(String::as_str).collect();
         tx.set_hints(&hint_refs).await?;
-        let file = path
-            .to_str()
-            .ok_or_else(|| zbus::Error::Failure("the package path is not UTF-8".into()))?;
+        if self.cancelled.get() {
+            Self::abort(Some(&tx), events).await;
+            return Ok(());
+        }
         tx.install_files(0, &[file]).await?;
         while let Some(message) = stream.next().await {
             let message = message?;
@@ -176,12 +212,14 @@ impl PkClient {
                     events(PkEvent::Finished {
                         success: exit == EXIT_SUCCESS,
                     });
-                    break;
+                    return Ok(());
                 }
                 _ => {}
             }
         }
-        Ok(())
+        Err(zbus::Error::Failure(
+            "PackageKit stopped before the installation finished".into(),
+        ))
     }
 }
 
@@ -210,15 +248,24 @@ impl PackageKit for PkClient {
         hints: &[String],
         events: Rc<dyn Fn(PkEvent)>,
     ) -> Result<(), String> {
+        self.running.set(true);
+        self.cancelled.set(false);
         let result = self.run(path, hints, &*events).await;
         self.current.borrow_mut().take();
+        self.running.set(false);
         result.map_err(|e| match e {
             zbus::Error::MethodError(_, Some(message), _) => message,
             other => other.to_string(),
         })
     }
 
+    /// Before InstallFiles the install stops without it; after, PackageKit
+    /// is asked to cancel the transaction. Nothing running: nothing to do.
     fn cancel(&self) {
+        if !self.running.get() {
+            return;
+        }
+        self.cancelled.set(true);
         let Some(tx) = self.current.borrow().clone() else {
             return;
         };
@@ -444,6 +491,107 @@ mod tests {
                 },
                 PkEvent::Finished { success: false },
             ]
+        );
+    }
+
+    /// Pending once, then ready: lets the other half of a `join` run.
+    struct YieldNow(bool);
+
+    impl std::future::Future for YieldNow {
+        type Output = ();
+        fn poll(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<()> {
+            if self.0 {
+                return std::task::Poll::Ready(());
+            }
+            self.0 = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    }
+
+    /// Installs, calling `cancel()` as soon as `ready(client)` holds.
+    fn install_cancelling(client: &PkClient, ready: impl Fn(&PkClient) -> bool) -> Vec<PkEvent> {
+        let main = glib::MainContext::new();
+        main.with_thread_default(|| {
+            let events = Rc::new(RefCell::new(Vec::new()));
+            let sink = events.clone();
+            let hints = hints(None);
+            let install = client.install_file(
+                Path::new("/tmp/ubikit-test.deb"),
+                &hints,
+                Rc::new(move |e| sink.borrow_mut().push(e)),
+            );
+            let cancel = async {
+                while !ready(client) {
+                    YieldNow(false).await;
+                }
+                client.cancel();
+            };
+            let (result, ()) = main.block_on(futures_util::future::join(install, cancel));
+            result.unwrap();
+            events.take()
+        })
+        .unwrap()
+    }
+
+    fn cancelled() -> Vec<PkEvent> {
+        vec![
+            PkEvent::Error {
+                code: "transaction-cancelled".into(),
+                details: String::new(),
+            },
+            PkEvent::Finished { success: false },
+        ]
+    }
+
+    #[test]
+    fn a_cancel_before_the_transaction_exists_never_installs() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, false);
+        let client = PkClient::on_bus(&bus.1);
+        assert_eq!(install_cancelling(&client, |_| true), cancelled());
+        assert!(
+            log.0.lock().unwrap().is_empty(),
+            "{:?}",
+            log.0.lock().unwrap()
+        );
+        // The next install is not cancelled by the old request.
+        assert_eq!(
+            install(&client),
+            [PkEvent::Percentage(40), PkEvent::Finished { success: true }]
+        );
+    }
+
+    #[test]
+    fn a_cancel_after_create_transaction_cancels_it_before_install_files() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, false);
+        let client = PkClient::on_bus(&bus.1);
+        let events = install_cancelling(&client, |c| c.current.borrow().is_some());
+        assert_eq!(events, cancelled());
+        let log = log.0.lock().unwrap().clone();
+        assert!(log.iter().any(|l| l == "cancel"), "{log:?}");
+        assert!(!log.iter().any(|l| l.starts_with("install")), "{log:?}");
+    }
+
+    #[test]
+    fn a_cancel_with_nothing_running_is_forgotten() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, _log) = serve(&bus.1, false);
+        let client = PkClient::on_bus(&bus.1);
+        client.cancel();
+        assert_eq!(
+            install(&client),
+            [PkEvent::Percentage(40), PkEvent::Finished { success: true }]
         );
     }
 
