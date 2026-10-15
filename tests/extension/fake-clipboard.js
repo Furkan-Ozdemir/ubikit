@@ -227,3 +227,98 @@ export class FakeClient {
         return calls;
     }
 }
+
+/** Fake monotonic clock: sleep() resolves at once and records the delay. */
+export class FakeClock {
+    constructor() {
+        this.t = 0;
+        this.sleeps = [];
+    }
+
+    now() {
+        return this.t;
+    }
+
+    sleep(ms) {
+        this.sleeps.push(ms);
+        this.t += ms;
+        return Promise.resolve();
+    }
+}
+
+/** Records virtual key presses as ['press'|'release', keyval]. */
+export class FakeKeyboard {
+    constructor() {
+        this.events = [];
+    }
+
+    press(keyval) {
+        this.events.push(['press', keyval]);
+    }
+
+    release(keyval) {
+        this.events.push(['release', keyval]);
+    }
+}
+
+export function fakeSeat(keyboard) {
+    return {
+        created: 0,
+        createKeyboard() {
+            this.created++;
+            return keyboard;
+        },
+    };
+}
+
+/**
+ * The `shell` side of a Paster. `masks` are returned by pointerMask() in
+ * turn (the last one repeats); windows are plain {id} objects.
+ */
+export function fakeShell({masks = [0], focused = null, alive = () => true, terminal = false, appIds = {},
+    writeOk = true, mimes = [], reads = {}, multiMime = true, shortcut = '<Control><Shift>v'} = {}) {
+    const calls = [];
+    let maskIndex = 0;
+    let owner = {id: 'foreign'};
+    const shell = {
+        calls,
+        focused,
+        multiMime,
+        pointerMask() {
+            const m = masks[Math.min(maskIndex, masks.length - 1)];
+            maskIndex++;
+            return m;
+        },
+        activate(win) {
+            calls.push(['activate', win.id]);
+            shell.focused = win;
+        },
+        isAlive: win => alive(win),
+        bell() {
+            calls.push(['bell']);
+        },
+        terminalPurpose: () => terminal,
+        appIdOf: win => appIds[win.id] ?? null,
+        write(payload) {
+            calls.push(['write', payload]);
+            if (writeOk)
+                owner = {id: `own-${calls.length}`};
+            return Promise.resolve(writeOk);
+        },
+        owner: () => owner,
+        setOwner(o) {
+            owner = o;
+        },
+        mimes: () => mimes,
+        read(mime, max) {
+            calls.push(['read', mime, max]);
+            const r = reads[mime];
+            return Promise.resolve(r === undefined ? {timeout: true} : r);
+        },
+        suspend(key, ms) {
+            calls.push(['suspend', key, ms]);
+        },
+        pastePlainShortcut: () => shortcut,
+    };
+    return shell;
+}
