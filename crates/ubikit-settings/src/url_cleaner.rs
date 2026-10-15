@@ -174,20 +174,110 @@ fn flat_button(icon: &str, tooltip: &str) -> gtk::Button {
         .build()
 }
 
-/// Rebuilds the expanders of the rules group from the stored lists.
+/// One expander's site and its `(name, built-in)` rows.
+pub type RuleShape = (Option<String>, Vec<(String, bool)>);
+
+/// What the expanders are built from, without the on/off state: the sites
+/// and their `(name, built-in)` rows. Equal shapes are updated in place.
+pub fn rule_shape(rows: &[RuleRows]) -> Vec<RuleShape> {
+    rows.iter()
+        .map(|g| {
+            let names = g.names.iter().map(|(n, b, _)| (n.clone(), *b)).collect();
+            (g.site.clone(), names)
+        })
+        .collect()
+}
+
+/// Whether every built-in rule of `site` is turned off.
+pub fn all_builtin_off(rows: &[RuleRows], site: &str) -> bool {
+    rows.iter()
+        .find(|g| g.site.as_deref() == Some(site))
+        .is_some_and(|g| g.names.iter().filter(|(_, b, _)| *b).all(|(_, _, on)| !on))
+}
+
+fn toggle_label(all_off: bool) -> String {
+    if all_off {
+        gettext("Turn on every rule for this site")
+    } else {
+        gettext("Turn off every rule for this site")
+    }
+}
+
+/// The live widgets of the rules group, kept so that switching a rule only
+/// updates rows and never collapses the expander being edited.
+#[derive(Default)]
+struct RuleWidgets {
+    shape: Vec<RuleShape>,
+    expanders: Vec<(Option<String>, adw::ExpanderRow)>,
+    switches: Vec<(Option<String>, String, adw::SwitchRow)>,
+    toggles: Vec<(String, gtk::Button)>,
+}
+
+/// Writes `disabled-parameters` only when it changes, so a switch moved by
+/// [`fill_rules`] to match the stored lists writes nothing.
+fn write_disabled(settings: &gio::Settings, next: Vec<String>) {
+    if next != strv(settings, UC_DISABLED_PARAMETERS) {
+        write(settings, UC_DISABLED_PARAMETERS, next);
+    }
+}
+
+/// Brings the expanders of the rules group in line with the stored lists:
+/// in place when only on/off states changed, otherwise rebuilt with the open
+/// expanders and the focused site kept.
 fn fill_rules(
     group: &adw::PreferencesGroup,
-    rows: &RefCell<Vec<adw::ExpanderRow>>,
+    widgets: &RefCell<Option<RuleWidgets>>,
     settings: &gio::Settings,
 ) {
-    for row in rows.borrow_mut().drain(..) {
-        group.remove(&row);
+    let groups = rule_rows(&current_rules(settings));
+    let shape = rule_shape(&groups);
+    {
+        let current = widgets.borrow();
+        if let Some(w) = current.as_ref().filter(|w| w.shape == shape) {
+            for (site, name, row) in &w.switches {
+                let on = groups
+                    .iter()
+                    .find(|g| &g.site == site)
+                    .and_then(|g| g.names.iter().find(|(n, _, _)| n == name))
+                    .is_some_and(|(_, _, on)| *on);
+                if row.is_active() != on {
+                    row.set_active(on);
+                }
+            }
+            for (site, button) in &w.toggles {
+                button.set_label(&toggle_label(all_builtin_off(&groups, site)));
+            }
+            return;
+        }
     }
-    for g in rule_rows(&current_rules(settings)) {
+    let focus = group.root().and_then(|r| r.focus());
+    let mut expanded: Vec<Option<String>> = Vec::new();
+    let mut focused: Option<Option<String>> = None;
+    let old = widgets.borrow_mut().take();
+    if let Some(old) = old {
+        for (site, expander) in old.expanders {
+            if expander.is_expanded() {
+                expanded.push(site.clone());
+            }
+            if focus
+                .as_ref()
+                .is_some_and(|f| f.is_ancestor(&expander) || *f == expander)
+            {
+                focused = Some(site);
+            }
+            group.remove(&expander);
+        }
+    }
+    let mut built = RuleWidgets {
+        shape,
+        ..RuleWidgets::default()
+    };
+    for g in groups.iter() {
         let expander = adw::ExpanderRow::builder()
             .use_markup(false)
             .title(g.title.as_str())
             .subtitle(g.subtitle.as_str())
+            .expanded(expanded.contains(&g.site))
             .build();
         let builtin: Vec<String> = g
             .names
@@ -196,40 +286,37 @@ fn fill_rules(
             .map(|(n, _, _)| n.clone())
             .collect();
         if let (Some(site), false) = (&g.site, builtin.is_empty()) {
-            let all_off = g.names.iter().filter(|(_, b, _)| *b).all(|(_, _, on)| !on);
             let toggle = gtk::Button::builder()
-                .label(if all_off {
-                    gettext("Turn on every rule for this site")
-                } else {
-                    gettext("Turn off every rule for this site")
-                })
+                .label(toggle_label(all_builtin_off(&groups, site)))
                 .css_classes(["flat"])
                 .valign(gtk::Align::Center)
                 .build();
             let (s, site) = (settings.clone(), site.clone());
+            let site_for_list = site.clone();
             toggle.connect_clicked(move |_| {
                 let names: Vec<&str> = builtin.iter().map(String::as_str).collect();
+                let all_off = all_builtin_off(&rule_rows(&current_rules(&s)), &site);
                 let d = strv(&s, UC_DISABLED_PARAMETERS);
-                write(
-                    &s,
-                    UC_DISABLED_PARAMETERS,
-                    with_disabled(&d, Some(&site), &names, !all_off),
-                );
+                write_disabled(&s, with_disabled(&d, Some(&site), &names, !all_off));
             });
             expander.add_suffix(&toggle);
+            built.toggles.push((site_for_list, toggle));
         }
-        for (name, is_builtin, enabled) in g.names {
-            let (s, site) = (settings.clone(), g.site.clone());
-            if is_builtin {
+        for (name, is_builtin, enabled) in &g.names {
+            let (s, site, name) = (settings.clone(), g.site.clone(), name.clone());
+            if *is_builtin {
                 let row = adw::SwitchRow::builder()
                     .use_markup(false)
                     .title(name.as_str())
-                    .active(enabled)
+                    .active(*enabled)
                     .build();
+                built
+                    .switches
+                    .push((site.clone(), name.clone(), row.clone()));
                 row.connect_active_notify(move |r| {
                     let d = strv(&s, UC_DISABLED_PARAMETERS);
                     let next = with_disabled(&d, site.as_deref(), &[name.as_str()], !r.is_active());
-                    write(&s, UC_DISABLED_PARAMETERS, next);
+                    write_disabled(&s, next);
                 });
                 expander.add_row(&row);
             } else {
@@ -253,8 +340,12 @@ fn fill_rules(
             }
         }
         group.add(&expander);
-        rows.borrow_mut().push(expander);
+        if focused.as_ref() == Some(&g.site) {
+            expander.grab_focus();
+        }
+        built.expanders.push((g.site.clone(), expander));
     }
+    *widgets.borrow_mut() = Some(built);
 }
 
 pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
@@ -424,7 +515,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             "A site adds these parameters to its own share links to track where a link came from. A name you turn off stays in the link.",
         ))
         .build();
-    let rule_rows_now: Rc<RefCell<Vec<adw::ExpanderRow>>> = Rc::default();
+    let rule_rows_now: Rc<RefCell<Option<RuleWidgets>>> = Rc::default();
     fill_rules(&rules_group, &rule_rows_now, &settings);
     shell.page.add(&rules_group);
 
@@ -643,6 +734,40 @@ mod tests {
         assert_eq!(last_text(&json!({"last_removed": ["si"]})), "Removed: si");
         assert_eq!(parameter_count(1), "1 parameter");
         assert_eq!(parameter_count(4), "4 parameters");
+    }
+
+    #[test]
+    fn switching_a_rule_keeps_the_shape_adding_a_name_does_not() {
+        let base = rule_rows(&Rules::builtin());
+        let off = rule_rows(&Rules::from_lists(
+            &v(&[]),
+            &v(&[]),
+            &v(&["|gclid", "youtube.com|si"]),
+        ));
+        assert_ne!(base, off);
+        assert_eq!(rule_shape(&base), rule_shape(&off));
+        let more = rule_rows(&Rules::from_lists(&v(&["ref"]), &v(&[]), &v(&[])));
+        assert_ne!(rule_shape(&base), rule_shape(&more));
+        let site = rule_rows(&Rules::from_lists(
+            &v(&[]),
+            &v(&["example.org|tag"]),
+            &v(&[]),
+        ));
+        assert_ne!(rule_shape(&base), rule_shape(&site));
+        assert!(all_builtin_off(
+            &rule_rows(&Rules::from_lists(
+                &v(&[]),
+                &v(&["youtube.com|extra"]),
+                &v(&[
+                    "youtube.com|si",
+                    "youtube.com|pp",
+                    "youtube.com|feature",
+                    "youtube.com|kw"
+                ]),
+            )),
+            "youtube.com"
+        ));
+        assert!(!all_builtin_off(&base, "youtube.com"));
     }
 
     #[test]
