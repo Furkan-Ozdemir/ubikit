@@ -61,8 +61,11 @@ ubk_dconf_restore() {
 }
 
 # clip.py owns the clipboard until another app copies or 30 s pass, so the
-# copy helpers leave it running in the background.
+# copy helpers leave it running in the background. A writer still serving
+# keeps its window focused and GNOME does not focus the next one, so the
+# previous writer is ended first.
 _ubk_clip_bg() {
+    pkill -f "^python3 $UBK_CLIP --(text|html|png|files|secret) " 2>/dev/null
     python3 "$UBK_CLIP" "$@" >/dev/null 2>&1 &
     disown
     sleep 1
