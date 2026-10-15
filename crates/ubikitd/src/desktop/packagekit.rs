@@ -539,10 +539,14 @@ pub(crate) mod tests {
         let (_server, log) = serve(&bus.1, false);
         let client = PkClient::on_bus(&bus.1);
         assert_eq!(install_cancelling(&client, |_| true), cancelled());
+        // Under load the transaction may already exist when the cancel lands;
+        // then `Cancel` reaches it. Either way nothing may be installed.
+        let log_now = log.0.lock().unwrap().clone();
         assert!(
-            log.0.lock().unwrap().is_empty(),
-            "{:?}",
-            log.0.lock().unwrap()
+            log_now
+                .iter()
+                .all(|l| l == "cancel" || !(l.starts_with("install") || l.starts_with("hints"))),
+            "{log_now:?}"
         );
         // The next install is not cancelled by the old request.
         assert_eq!(
