@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+/* global global */
 // The Ubikit top bar button and its tabbed menu.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -12,7 +13,8 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {UbikitClient} from '../dbus/client.js';
-import {ShortcutManager, showMicOutcome} from '../shortcuts.js';
+import {clipboardCore, ShortcutManager, showMicOutcome} from '../shortcuts.js';
+import {ClipboardCard} from './clipboard-card.js';
 import {HistoryStore} from './graph-model.js';
 import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
@@ -21,6 +23,9 @@ import {ReadoutView} from './readouts.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 import {SystemView} from './system.js';
 import {monitorPrefs} from './system-model.js';
+import {TopbarExtras} from './topbar-extras.js';
+import {visibleToolCards} from './tools-model.js';
+import {UrlCard} from './url-card.js';
 
 // Shared System Monitor settings (spec §5.1); the extension only reads them.
 const MONITOR_SCHEMA = 'io.github.furkan.Ubikit.monitor';
@@ -32,6 +37,19 @@ const TAB_LABELS = {
     controls: () => _('Controls'),
     tools: () => _('Tools'),
 };
+
+// Tools tab cards, created while the tab is shown (spec §16.3–16.5).
+// factory({client, extensionPath, getStates}) → {actor, update(), onMenuOpen(), onMenuClose(), destroy()}
+const TOOL_FACTORIES = new Map();
+
+export function registerToolCard(id, factory) {
+    TOOL_FACTORIES.set(id, factory);
+}
+
+registerToolCard('clipboard', ({client, extensionPath, getStates}) =>
+    new ClipboardCard({client, extensionPath, getState: () => getStates().get('clipboard_history') ?? null}));
+registerToolCard('url', ({client, extensionPath, getStates}) =>
+    new UrlCard({client, extensionPath, getState: () => getStates().get('url_cleaner') ?? null}));
 
 const DURATIONS = [
     [15, () => _('For 15 minutes')],
@@ -77,6 +95,12 @@ class UbikitIndicator extends PanelMenu.Button {
         this._systemSection = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._systemSection);
 
+        this._toolsSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._toolsSection);
+        this._toolCards = new Map();
+        this._toolOrder = '';
+        this._extensionPath = extension.path;
+
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addAction(_('Ubikit Settings'), () => this._client?.openSettings(''));
 
@@ -90,6 +114,7 @@ class UbikitIndicator extends PanelMenu.Button {
                 this._leases?.resend();
                 this._readouts?.update(this._states);
                 this._queueRender();
+                this._topbarExtras?.update(this._states);
             },
             onState: (id, state) => {
                 this._states.set(id, state);
@@ -99,6 +124,7 @@ class UbikitIndicator extends PanelMenu.Button {
                     this._readouts?.update(this._states);
                 if (stateChangeNeedsRender(this._catalog, this._activeTab, id))
                     this._queueRender();
+                this._topbarExtras?.update(this._states);
             },
             onHealth: health => {
                 this._health = health;
@@ -106,6 +132,7 @@ class UbikitIndicator extends PanelMenu.Button {
                     this._shortcuts?.removeAll();
                     this._micIcon.visible = false;
                     this._readouts?.reset();
+                    this._topbarExtras?.update(new Map());
                 }
                 this._queueRender();
             },
@@ -127,6 +154,8 @@ class UbikitIndicator extends PanelMenu.Button {
             onDetail: kind => this.openDetail(kind),
         });
         this._readouts.setPrefs(this._monitorPrefs);
+        this._topbarExtras = new TopbarExtras({box: this._box, client: this._client,
+            quickWindow: {open: () => clipboardCore()?.quickWindow?.open()}});
         this._shortcuts = new ShortcutManager(extension, this._client);
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
@@ -134,6 +163,12 @@ class UbikitIndicator extends PanelMenu.Button {
             } else {
                 closeOpenPicker();
                 closeOpenStrip();
+            }
+            for (const {card} of this._toolCards.values()) {
+                if (open)
+                    card.onMenuOpen();
+                else
+                    card.onMenuClose();
             }
             this._syncSystemActive();
         });
@@ -207,18 +242,46 @@ class UbikitIndicator extends PanelMenu.Button {
         });
     }
 
+    // Dropping or rebuilding the tool cards destroys a focused search field:
+    // keep the keyboard focus in the menu.
     _render() {
+        const toolFocus = this._toolsHaveFocus();
+        this._renderMenu();
+        if (toolFocus && this.menu.isOpen && !this._toolsHaveFocus())
+            this._refocusMenu();
+    }
+
+    _toolsHaveFocus() {
+        const focus = global.stage.get_key_focus();
+        return focus !== null && this._toolsSection.actor.contains(focus);
+    }
+
+    _refocusMenu() {
+        if (this._toolCards.size > 0)
+            this._toolsSection.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+        else if (this._tabItem.visible && this._tabButtons.has(this._activeTab))
+            this._tabButtons.get(this._activeTab).grab_key_focus();
+        else
+            this.menu.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+    }
+
+    _renderMenu() {
         const model = buildPanelModel(this._catalog, this._states, this._activeTab, this._health);
         this._tabItem.visible = model.kind === 'ok';
         const onMixer = model.kind === 'ok' && model.tab === 'mixer' && !model.empty;
         const onSystem = model.kind === 'ok' && model.tab === 'system' && !model.empty;
-        // The Mixer and System tabs update in place, so sliders and graphs
-        // survive state changes.
+        const onTools = model.kind === 'ok' && model.tab === 'tools' && !model.empty &&
+            this._toolCardIds().length > 0;
+        // The Mixer, System and Tools tabs update in place, so sliders,
+        // graphs and search fields survive state changes.
         this._mixerSection.actor.visible = onMixer;
         this._systemSection.actor.visible = onSystem;
-        this._content.actor.visible = !onMixer && !onSystem;
-        if (!onMixer && !onSystem)
+        this._toolsSection.actor.visible = onTools;
+        this._content.actor.visible = !onMixer && !onSystem && !onTools;
+        if (!onMixer && !onSystem && !onTools)
             this._content.removeAll();
+        if (!onTools)
+            this._dropToolCards();
         this._onSystem = onSystem;
         this._syncSystemActive();
 
@@ -239,6 +302,10 @@ class UbikitIndicator extends PanelMenu.Button {
         this._activeTab = model.tab;
         this._syncTabs(model.tabs);
 
+        if (onTools) {
+            this._syncToolCards();
+            return;
+        }
         if (onMixer) {
             const installed = new Set(this._catalog.features.filter(f => f.installed && f.implemented).map(f => f.id));
             const names = new Map(this._catalog.features.map(f => [f.id, f.name]));
@@ -288,6 +355,44 @@ class UbikitIndicator extends PanelMenu.Button {
             if (button.style_class !== styleClass)
                 button.style_class = styleClass;
         }
+    }
+
+    _toolCardIds() {
+        const installed = new Set((this._catalog?.features ?? [])
+            .filter(f => f.installed && f.implemented).map(f => f.id));
+        return visibleToolCards(this._states, installed).filter(id => TOOL_FACTORIES.has(id));
+    }
+
+    // Runs from _render (an idle), never inside a card's own handler.
+    _syncToolCards() {
+        const ids = this._toolCardIds();
+        const order = ids.join(',');
+        if (order !== this._toolOrder) {
+            this._dropToolCards();
+            this._toolOrder = order;
+            for (const id of ids) {
+                const card = TOOL_FACTORIES.get(id)({client: this._client, extensionPath: this._extensionPath,
+                    getStates: () => this._states});
+                const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
+                    style_class: 'ubikit-tool-item'});
+                item.add_child(card.actor);
+                this._toolsSection.addMenuItem(item);
+                this._toolCards.set(id, {card, item});
+                if (this.menu.isOpen)
+                    card.onMenuOpen();
+            }
+        }
+        for (const {card} of this._toolCards.values())
+            card.update();
+    }
+
+    _dropToolCards() {
+        for (const {card, item} of this._toolCards.values()) {
+            card.destroy();
+            item.destroy();
+        }
+        this._toolCards.clear();
+        this._toolOrder = '';
     }
 
     _addInfo(text) {
@@ -385,6 +490,9 @@ class UbikitIndicator extends PanelMenu.Button {
             this._prefsId = 0;
         }
         // Before the client: the views' last `unwatch` calls still go out.
+        this._dropToolCards();
+        this._topbarExtras?.destroy();
+        this._topbarExtras = null;
         this._readouts?.destroy();
         this._readouts = null;
         this._systemView?.destroy();

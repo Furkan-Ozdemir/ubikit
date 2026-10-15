@@ -169,3 +169,21 @@
 .ubikit-clip-swatch { width: 14px; height: 14px; border-radius: 3px; margin-right: 6px; border: 1px solid rgba(255, 255, 255, 0.3); }
 .ubikit-clip-thumb { border-radius: 4px; margin-right: 6px; }
 .ubikit-clip-missing { color: rgba(255, 255, 255, 0.45); }
+
+/* Tools tab cards and the top bar copy label (spec §16.3–16.6) */
+.ubikit-tool-item { padding: 4px 12px; }
+.ubikit-tool-card { spacing: 6px; min-width: 22em; }
+.ubikit-tool-header { spacing: 8px; }
+.ubikit-tool-title { font-weight: bold; }
+.ubikit-tool-search { min-height: 28px; }
+.ubikit-tool-list { max-height: 260px; }
+.ubikit-tool-row { spacing: 2px; padding: 2px 0; }
+.ubikit-tool-row-main { padding: 4px 6px; border-radius: 6px; text-align: left; }
+.ubikit-tool-row-main:hover { background-color: rgba(255, 255, 255, 0.08); }
+.ubikit-tool-row-pinned .ubikit-tool-row-main { font-weight: bold; }
+.ubikit-tool-footer { spacing: 6px; }
+.ubikit-tool-buttons { spacing: 6px; }
+.ubikit-url-output { font-family: monospace; font-size: 0.9em; }
+.ubikit-topbar-extras { spacing: 6px; }
+.ubikit-topbar-preview { max-width: 18em; padding: 0 6px; font-size: 0.9em; }
+.ubikit-topbar-preview:hover { color: #ffffff; }
