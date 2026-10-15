@@ -1,0 +1,7 @@
+{
+  "uuid": "multi-mime@ubikit",
+  "name": "Ubikit G1 prototype",
+  "description": "Measures multi-MIME clipboard ownership (Ubikit Phase 5, Task 1). Not shipped.",
+  "shell-version": ["46"],
+  "version-name": "0.0.1"
+}

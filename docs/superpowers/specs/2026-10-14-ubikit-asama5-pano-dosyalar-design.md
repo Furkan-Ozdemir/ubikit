@@ -152,6 +152,8 @@ görevi yazar); `MULTI_MIME = true` iken alt sınıf kurulumu çalışma anında
 yoluna düşülür ve `console.warn` bir kez yazılır. `paste_plain` ayar alt yazısı aynı görevde sabit metin olarak
 seçilir (§17.3).
 
+**G1 sonucu: başarısız — kanıt:** gjs 1.80.2 `Meta.SelectionSource` alt sınıfını kaydetmiyor ("VFunc read_async accepts another callback as a parameter. This is not supported"; düz gjs ve iç içe kabukta (GNOME Shell 46.0, mutter 46.2) aynı) → ölçüt 1–5 kurulamadı (2–4 uygulanamaz); ölçüt 6: `set_owner(type, null)` panoyu boşaltmıyor (GJS "Argument owner may not be null" ile reddediyor), kendi boş kaynağını sahiplenip `unset_owner` boşaltıyor (CLIPBOARD ve PRIMARY `[]`, `clip.py --read` → `mimes: []`) → `CLEAR_BY_UNSET = true`; ölçüt 7: Nautilus tek MIME `x-special/gnome-copied-files`'ı yapıştırdı (`a (Copy).txt`), tek MIME `text/uri-list`'i yapıştırdı (`b c (Copy).txt`; tek MIME metin kaynağıyla negatif kontrolde dosya oluşmadı) → `FILES_MIMES = ['x-special/gnome-copied-files']`; ölçüt 1, 5, 6 ve 7 yalıtılmış iç içe kabukta otomatik ölçüldü (Ctrl+V Mutter RemoteDesktop ile özel veriyolunda gönderildi), gerçek oturum tekrarı yapılmadı (elle kontrol); iç içe kabuk ölçümünde gerçek dconf dökümü değişmedi.
+
 ### 4.2 G2 — Raf için sürükle-bırak (Raf bölümünün ilk görevi)
 
 Wayland'de Shell aktörü istemci sürüklemelerinin bırakma hedefi olamaz (R§0.10); bırakma hedefi `ubikit-shelf` GTK4
@@ -2100,8 +2102,7 @@ load`); `ubk_copy_text`, `ubk_copy_html`, `ubk_copy_png`, `ubk_copy_files`, `ubk
 
 **Prototip sonuçları** (kapı görevleri doldurur):
 
-- G1 sonucu: _(G1 görevi bu satırı "başarılı" veya "başarısız" + kanıt ile değiştirir; o zamana kadar kod F yolunu
-  varsayılan alır.)_
+- **G1 sonucu: başarısız — kanıt:** gjs 1.80.2 `Meta.SelectionSource` alt sınıfını kaydetmiyor ("VFunc read_async accepts another callback as a parameter. This is not supported"; düz gjs ve iç içe kabukta (GNOME Shell 46.0, mutter 46.2) aynı) → ölçüt 1–5 kurulamadı (2–4 uygulanamaz); ölçüt 6: `set_owner(type, null)` panoyu boşaltmıyor (GJS "Argument owner may not be null" ile reddediyor), kendi boş kaynağını sahiplenip `unset_owner` boşaltıyor (CLIPBOARD ve PRIMARY `[]`, `clip.py --read` → `mimes: []`) → `CLEAR_BY_UNSET = true`; ölçüt 7: Nautilus tek MIME `x-special/gnome-copied-files`'ı yapıştırdı (`a (Copy).txt`), tek MIME `text/uri-list`'i yapıştırdı (`b c (Copy).txt`; tek MIME metin kaynağıyla negatif kontrolde dosya oluşmadı) → `FILES_MIMES = ['x-special/gnome-copied-files']`; ölçüt 1, 5, 6 ve 7 yalıtılmış iç içe kabukta otomatik ölçüldü (Ctrl+V Mutter RemoteDesktop ile özel veriyolunda gönderildi), gerçek oturum tekrarı yapılmadı (elle kontrol); iç içe kabuk ölçümünde gerçek dconf dökümü değişmedi.
 - G2 sonucu: _(G2 görevi bu satırı doldurur; o zamana kadar `dnd = "unsupported"`.)_
 
 ### Bilinen farklar (Vorssaint'le birebir eşlenemeyenler)
