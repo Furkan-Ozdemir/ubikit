@@ -759,6 +759,42 @@ pub const ENTRIES: &[SearchEntry] = &[
         subtitle: n_("A host, a www. address or a whole link."),
         keywords: n_("tracking, link, utm"),
     },
+    // Files Shortcuts
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-cut-paste-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("Nautilus, Files, context menu"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-extension",
+        title: n_("Files extension"),
+        subtitle: "",
+        keywords: n_("Nautilus, Files, context menu, python3-nautilus"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-paste-image",
+        title: n_("Paste copied images as files"),
+        subtitle: n_("In Files, right-click an empty area → Paste image from clipboard here."),
+        keywords: n_("Nautilus, Files, context menu, screenshot, PNG"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-add-to-shelf",
+        title: n_("Add to Shelf"),
+        subtitle: n_("In Files, right-click the selected items → Add to Shelf."),
+        keywords: n_("Nautilus, Files, context menu, drag, drop"),
+    },
+    SearchEntry {
+        page: "nautilus_cut_paste",
+        row: "nautilus-rename-note",
+        title: n_("Rename"),
+        subtitle: n_("Files already renames with F2."),
+        keywords: n_("Nautilus, Files, context menu, F2"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1126,6 +1162,7 @@ mod tests {
             "url_cleaner" => include_str!("url_cleaner.rs").to_string(),
             "clipboard_history" => include_str!("clipboard_history.rs").to_string(),
             "paste_plain" => include_str!("paste_plain.rs").to_string(),
+            "nautilus_cut_paste" => include_str!("nautilus_cut_paste.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),

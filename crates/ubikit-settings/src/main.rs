@@ -16,6 +16,7 @@ mod live;
 mod mic_mute;
 mod mixer;
 mod monitor;
+mod nautilus_cut_paste;
 mod output_switcher;
 mod paste_plain;
 mod preset_offer;

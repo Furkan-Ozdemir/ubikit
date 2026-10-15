@@ -160,6 +160,7 @@ pub fn has_page(id: &str) -> bool {
             | "url_cleaner"
             | "clipboard_history"
             | "paste_plain"
+            | "nautilus_cut_paste"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -270,6 +271,7 @@ mod tests {
             "url_cleaner",
             "clipboard_history",
             "paste_plain",
+            "nautilus_cut_paste",
         ] {
             assert!(has_page(id), "{id}");
         }
