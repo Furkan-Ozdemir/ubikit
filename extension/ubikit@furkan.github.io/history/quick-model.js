@@ -190,3 +190,18 @@ export function payloadForWrite(payload, multiMime) {
         return {...payload, html: null};
     return payload;
 }
+
+/**
+ * The installed desktop id that a stored `app_id` names, or null. The daemon
+ * keeps app ids lowercased while desktop ids are case-sensitive: an exact
+ * match wins, then a case-insensitive one.
+ */
+export function matchDesktopId(appId, desktopIds) {
+    if (typeof appId !== 'string' || appId === '')
+        return null;
+    const want = appId.endsWith('.desktop') ? appId : `${appId}.desktop`;
+    if (desktopIds.includes(want))
+        return want;
+    const key = want.toLowerCase();
+    return desktopIds.find(id => id.toLowerCase() === key) ?? null;
+}

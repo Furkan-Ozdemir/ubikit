@@ -150,4 +150,16 @@ test('batch payloads: F drops the HTML and reports skipped images', () => {
     eq(Q.payloadForWrite(withImages, true), withImages);
 });
 
+test('stored app ids find their case-sensitive desktop id', () => {
+    const ids = ['org.gnome.TextEditor.desktop', 'firefox_firefox.desktop', 'org.gnome.texteditor.desktop.bak'];
+    eq(Q.matchDesktopId('org.gnome.texteditor', ids), 'org.gnome.TextEditor.desktop');
+    eq(Q.matchDesktopId('org.gnome.texteditor.desktop', ids), 'org.gnome.TextEditor.desktop');
+    eq(Q.matchDesktopId('firefox_firefox', ids), 'firefox_firefox.desktop');
+    eq(Q.matchDesktopId('org.gnome.TextEditor', ['org.gnome.texteditor.desktop', 'org.gnome.TextEditor.desktop']),
+        'org.gnome.TextEditor.desktop');
+    eq(Q.matchDesktopId('gimp', ids), null);
+    eq(Q.matchDesktopId('', ids), null);
+    eq(Q.matchDesktopId(null, ids), null);
+});
+
 done();

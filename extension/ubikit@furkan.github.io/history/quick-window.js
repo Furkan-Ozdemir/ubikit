@@ -18,7 +18,7 @@ import {sameAccelerator} from '../clipboard/paste-model.js';
 import {MULTI_MIME, writeClipboard} from '../clipboard/source.js';
 import {showOnAllMonitors} from '../panel/model.js';
 import {batchImagesSkipped, keyAction, moveHighlight, nowParts, nthBadges, PAGE_SIZE, payloadForWrite, placeWindow,
-    rangeSelect, sections, shouldLoadMore, storedSize, timeLabel, windowSize} from './quick-model.js';
+    matchDesktopId, rangeSelect, sections, shouldLoadMore, storedSize, timeLabel, windowSize} from './quick-model.js';
 import {FooterBar, HistoryRow, PreviewPane} from './widgets.js';
 
 const ID = 'clipboard_history';
@@ -37,7 +37,7 @@ function keyName(keyval) {
     if (named)
         return named;
     const u = Clutter.keysym_to_unicode(keyval);
-    return u ? String.fromCodePoint(u).toLowerCase() : '';
+    return u ? String.fromCodePoint(u).toLowerCase() : Clutter.keyval_name(keyval) ?? '';
 }
 
 function accelOf(event) {
@@ -72,6 +72,7 @@ export class QuickWindow {
         this._open = false;
         this._seq = 0;
         this._fetchSeq = 0;
+        this._previewSeq = 0;
         this._sources = new Set();
         this._reset();
     }
@@ -108,6 +109,9 @@ export class QuickWindow {
         this._grab = null;
         this._menu = null;
         this._resize = null;
+        // app_id → Shell.App|null for this opening (misses too).
+        this._apps = new Map();
+        this._desktopIds = null;
     }
 
     _later(ms, fn) {
@@ -221,7 +225,8 @@ export class QuickWindow {
         });
         this._root.add_child(backdrop);
 
-        this._window = new St.BoxLayout({vertical: true, style_class: 'ubikit-quick', reactive: true});
+        this._window = new St.BoxLayout({vertical: true, style_class: 'ubikit-quick', reactive: true,
+            accessible_name: _('Clipboard history')});
         this._window.connect('captured-event', (_a, event) => this._onEvent(event));
         this._root.add_child(this._window);
 
@@ -421,6 +426,11 @@ export class QuickWindow {
         this._loading = false;
         if (!res)
             return;
+        // A change shifted the pages: this one may repeat rows, reload instead.
+        if (!reset && res.rev !== this._rev) {
+            this._queueRefresh();
+            return;
+        }
         this._rev = res.rev;
         this._total = res.total;
         this._items = reset ? res.items : this._items.concat(res.items);
@@ -471,8 +481,7 @@ export class QuickWindow {
             selected: this._selection.includes(item.id), highlighted: item.id === this._highlight,
             pinned: item.pinned};
         if (item.app_id) {
-            const id = item.app_id.endsWith('.desktop') ? item.app_id : `${item.app_id}.desktop`;
-            const app = Shell.AppSystem.get_default().lookup_app(id);
+            const app = this._appFor(item.app_id);
             if (app) {
                 view.appName = app.get_name();
                 view.appIcon = app.get_icon();
@@ -483,17 +492,37 @@ export class QuickWindow {
             view.color = item.color;
         } else if (item.kind === 'image') {
             view.thumb = item.image.thumb;
-            view.imageText = `${_('Image')} · ${item.image.width}×${item.image.height}`;
+            view.imageText = _('Image · %d×%d').replace('%d', () => String(item.image.width))
+                .replace('%d', () => String(item.image.height));
         } else {
             const {count, names, missing} = item.files;
             const [type] = Gio.content_type_guess(names[0] ?? '', null);
             view.filesIcon = Gio.content_type_get_symbolic_icon(type);
-            view.filesText = count <= names.length
-                ? names.join(', ')
+            view.filesText = count <= 3 && count <= names.length
+                ? names.slice(0, 3).join(', ')
                 : ngettext('%d file', '%d files', count).replace('%d', () => String(count));
             view.missing = missing > 0;
         }
         return view;
+    }
+
+    /**
+     * The app of a stored (lowercased) app id: its desktop id as is, the
+     * case-insensitive installed match, then a WM class. Cached per opening.
+     */
+    _appFor(appId) {
+        if (this._apps.has(appId))
+            return this._apps.get(appId);
+        const system = Shell.AppSystem.get_default();
+        let app = system.lookup_app(appId.endsWith('.desktop') ? appId : `${appId}.desktop`);
+        if (!app) {
+            this._desktopIds ??= system.get_installed().map(info => info.get_id()).filter(Boolean);
+            const match = matchDesktopId(appId, this._desktopIds);
+            app = (match && system.lookup_app(match)) || system.lookup_desktop_wmclass(appId) ||
+                system.lookup_startup_wmclass(appId);
+        }
+        this._apps.set(appId, app ?? null);
+        return app ?? null;
     }
 
     _render() {
@@ -596,13 +625,18 @@ export class QuickWindow {
         if (!this._preview || this._pane.editing || this._pane.itemId === id)
             return;
         const openSeq = this._seq;
+        const token = ++this._previewSeq;
         this._takeFocusFromPane();
         this._pane.showLoading();
         const res = await this._client?.invoke(ID, 'get', {id}, {quiet: true});
-        if (!this._open || openSeq !== this._seq || !res?.item || !this._preview || this._pane.editing)
+        if (!this._open || openSeq !== this._seq || token !== this._previewSeq || !this._preview ||
+            this._pane.editing)
             return;
         this._takeFocusFromPane();
-        this._pane.showItem(res.item);
+        if (res?.item)
+            this._pane.showItem(res.item);
+        else
+            this._pane.clear();
     }
 
     // The selectable preview text can take the key focus: give it back to the
