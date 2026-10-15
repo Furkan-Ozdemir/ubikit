@@ -840,6 +840,95 @@ pub const ENTRIES: &[SearchEntry] = &[
         subtitle: "",
         keywords: n_("deb, AppImage, install, apt"),
     },
+    // Shelf
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-open",
+        title: n_("Open the shelf now"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-shortcut-enabled",
+        title: n_("Shelf shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-shake",
+        title: n_("Shake while dragging to open"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-drop-zone",
+        title: n_("Keep dragged files in the top bar"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-drop-zone-placement",
+        title: n_("Position"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-excluded-apps",
+        title: n_("Automatic exceptions"),
+        subtitle: n_(
+            "The shelf does not open by itself while you drag from these apps. The shortcut and the panel work everywhere.",
+        ),
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-remove-after-drop",
+        title: n_("Remove items after dragging them out"),
+        subtitle: n_("Pinned items always stay."),
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-close-after-drop",
+        title: n_("Close after dragging out"),
+        subtitle: "",
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-clear-on-close",
+        title: n_("Clear when closed"),
+        subtitle: n_("Only the close button; pinned items stay."),
+        keywords: n_("drag, drop, files"),
+    },
+    SearchEntry {
+        page: "shelf",
+        row: "shelf-dnd-note",
+        title: n_("Opening while dragging"),
+        subtitle: n_(
+            "In GNOME 46 a window that opens during a drag cannot receive the drop. Open the shelf with the shortcut or from the panel, then drag items onto it.",
+        ),
+        keywords: n_("drag, drop, files"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1209,6 +1298,7 @@ mod tests {
             "paste_plain" => include_str!("paste_plain.rs").to_string(),
             "nautilus_cut_paste" => include_str!("nautilus_cut_paste.rs").to_string(),
             "package_installer" => include_str!("package_installer.rs").to_string(),
+            "shelf" => include_str!("shelf.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),

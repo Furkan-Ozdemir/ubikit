@@ -26,6 +26,7 @@ mod preset_offer;
 mod request;
 mod schemas;
 mod search;
+mod shelf;
 mod shortcut_conflicts;
 mod shortcut_row;
 mod url_cleaner;
