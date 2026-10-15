@@ -9,6 +9,7 @@ mod device_list;
 mod general;
 mod hub;
 mod i18n;
+mod install_package;
 mod keep_awake;
 mod labels;
 mod landing;
@@ -18,6 +19,7 @@ mod mixer;
 mod monitor;
 mod nautilus_cut_paste;
 mod output_switcher;
+mod package_installer;
 mod paste_plain;
 mod preset_offer;
 mod request;
@@ -52,6 +54,21 @@ fn main() -> glib::ExitCode {
         match Request::parse(&args) {
             Request::Wizard => wizard::present(app),
             Request::Page(page) => window::present(app, &page),
+            Request::InstallPackage(path) => {
+                // Keep the app alive while the service connection is made.
+                let hold = app.hold();
+                let app = app.clone();
+                glib::spawn_future_local(async move {
+                    let _hold = hold;
+                    match client::connect().await {
+                        Ok(proxy) => install_package::present(&app, proxy, path),
+                        Err(e) => {
+                            eprintln!("ubikit-settings: {e}");
+                            window::present(&app, "hub");
+                        }
+                    }
+                });
+            }
         }
         glib::ExitCode::SUCCESS
     });

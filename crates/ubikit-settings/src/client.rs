@@ -161,6 +161,7 @@ pub fn has_page(id: &str) -> bool {
             | "clipboard_history"
             | "paste_plain"
             | "nautilus_cut_paste"
+            | "package_installer"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -272,6 +273,7 @@ mod tests {
             "clipboard_history",
             "paste_plain",
             "nautilus_cut_paste",
+            "package_installer",
         ] {
             assert!(has_page(id), "{id}");
         }

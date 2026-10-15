@@ -794,6 +794,50 @@ pub const ENTRIES: &[SearchEntry] = &[
         title: n_("Rename"),
         subtitle: n_("Files already renames with F2."),
         keywords: n_("Nautilus, Files, context menu, F2"),
+    },    // Package Installer
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-watch",
+        title: n_("Watch the Downloads folder"),
+        subtitle: n_(
+            "When a new .deb or AppImage is downloaded, you are asked whether to install it. Nothing is installed by itself.",
+        ),
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-trash",
+        title: n_("Move the download to Trash after installing"),
+        subtitle: n_("Only for .deb packages."),
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-choose",
+        title: n_("Choose a file and install…"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-appimage-dir",
+        title: n_("AppImage location"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
+    },
+    SearchEntry {
+        page: "package_installer",
+        row: "package-installer-requirements",
+        title: n_("Requirements"),
+        subtitle: "",
+        keywords: n_("deb, AppImage, install, apt"),
     },
 ];
 
@@ -1163,6 +1207,7 @@ mod tests {
             "clipboard_history" => include_str!("clipboard_history.rs").to_string(),
             "paste_plain" => include_str!("paste_plain.rs").to_string(),
             "nautilus_cut_paste" => include_str!("nautilus_cut_paste.rs").to_string(),
+            "package_installer" => include_str!("package_installer.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),
