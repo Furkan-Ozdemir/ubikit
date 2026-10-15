@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+/* global TextDecoder */
 // Pastes into the app in front (spec §6.4): remembers the target window,
 // waits until the user lets go of the shortcut's modifiers, then types
 // Shift+Insert (Ctrl+Shift+Insert in terminals) on a virtual keyboard.
-// Everything GNOME-specific comes in through `shell` (core.js builds the
-// real one), so gjs tests drive it with fakes.
-import {appKey, keyvalOf, MODIFIER_KEYVALS, modifiersHeld, parseAccelerator, PASTE_SEQUENCES, pasteKey}
-    from './paste-model.js';
+// Paste as Plain Text (spec §8.3) builds on it. Everything GNOME-specific
+// comes in through `shell` (core.js builds the real one), so gjs tests
+// drive it with fakes.
+import GLib from 'gi://GLib';
+
+import {classifyMimes, X11_META_TARGETS} from './classify.js';
+import {appKey, isMediaMime, keyvalOf, MODIFIER_KEYVALS, mediaTextIsFallback, modifiersHeld, parseAccelerator,
+    PASTE_SEQUENCES, pasteKey, resolveRule, sameAccelerator, htmlToText} from './paste-model.js';
 
 export const MODIFIER_POLL_MS = 15;
 export const MODIFIER_POLL_LIMIT = 100;
 export const FOCUS_SETTLE_MS = 120;
+export const PASTE_PLAIN_KEY = 'ubikit-paste-plain-shortcut';
+export const NATIVE_REBIND_MS = 150;
+export const RESTORE_DELAY_MS = 500;
+const SUSPEND_WHILE_WAITING_MS = 5000;
+const TEXT_LIMIT = 4 << 20;
+const SNAPSHOT_LIMIT = 64 << 20;
 
 export class Paster {
     /**
@@ -26,6 +37,7 @@ export class Paster {
         this._shell = shell;
         this._keyboard = null;
         this._destroyed = false;
+        this._plainBusy = false;
     }
 
     /** The window a later paste goes to: the focused one, now. */
@@ -133,6 +145,126 @@ export class Paster {
         const mine = this._shell.owner();
         await this._clock.sleep(FOCUS_SETTLE_MS);
         return this.pasteToTarget(target, {expectOwner: mine});
+    }
+
+    async _readText(mime) {
+        const r = await this._shell.read(mime, TEXT_LIMIT);
+        if (!(r instanceof Uint8Array))
+            return null;
+        const latin1 = mime === 'STRING' || mime === 'TEXT';
+        return new TextDecoder(latin1 ? 'latin1' : 'utf-8').decode(r);
+    }
+
+    /** Every MIME except X11 meta targets, ≤ 64 MiB in all; null if any read fails. */
+    async _snapshot(mimes) {
+        const entries = [];
+        let total = 0;
+        for (const mime of mimes) {
+            if (X11_META_TARGETS.includes(mime))
+                continue;
+            const left = SNAPSHOT_LIMIT - total;
+            if (left <= 0)
+                return null;
+            const r = await this._shell.read(mime, left);
+            if (this._destroyed || !(r instanceof Uint8Array))
+                return null;
+            total += r.length;
+            entries.push({mime, bytes: new GLib.Bytes(r)});
+        }
+        return entries;
+    }
+
+    async _pasteNative(target, accel) {
+        const bound = this._shell.pastePlainShortcut();
+        const suspend = bound !== null && sameAccelerator(bound, accel);
+        if (suspend)
+            this._shell.suspend(PASTE_PLAIN_KEY, SUSPEND_WHILE_WAITING_MS);
+        await this.waitForModifiersReleased();
+        if (!this._destroyed) {
+            // Typed only into the window the shortcut was pressed in (as pasteToTarget).
+            if (this._focusWindow() === target && this._isAlive(target))
+                this.sendAccelerator(accel);
+            else
+                this._shell.bell();
+        }
+        // Re-added 150 ms after the keys went out (spec §8.3).
+        if (suspend)
+            this._shell.suspend(PASTE_PLAIN_KEY, NATIVE_REBIND_MS);
+    }
+
+    async _pasteGeneric(target) {
+        const mimes = this._shell.mimes();
+        const c = classifyMimes(mimes);
+        if (c.concealed || c.files) {
+            await this.pasteToTarget(target);
+            return;
+        }
+        const original = c.text ? await this._readText(c.text) : null;
+        if (this._destroyed)
+            return;
+        let plain = original;
+        if (plain === null && c.html) {
+            const html = await this._readText('text/html');
+            plain = html === null ? null : htmlToText(html);
+        }
+        if (this._destroyed)
+            return;
+        const media = mimes.some(isMediaMime);
+        if (media && !c.html && (plain === null || mediaTextIsFallback(plain)))
+            plain = null;
+        if (!plain) {
+            await this.pasteToTarget(target);
+            return;
+        }
+        let restore;
+        if (this._shell.multiMime) {
+            const entries = await this._snapshot(mimes);
+            if (this._destroyed)
+                return;
+            if (!entries) {
+                this._shell.bell();
+                return;
+            }
+            restore = {kind: 'snapshot', entries};
+        } else {
+            // G1 F path: only the original text comes back.
+            restore = {kind: 'text', text: original ?? plain};
+        }
+        if (!(await this._shell.write({kind: 'text', text: plain}))) {
+            this._shell.bell();
+            return;
+        }
+        const temporary = this._shell.owner();
+        // Typed only while the temporary plain text is still on the clipboard.
+        await this.pasteToTarget(target, {expectOwner: temporary});
+        await this._clock.sleep(RESTORE_DELAY_MS);
+        if (this._destroyed || this._shell.owner() !== temporary)
+            return;
+        await this._shell.write(restore);
+    }
+
+    /**
+     * Ctrl+Shift+V (spec §8.3). One at a time: a press while a paste and
+     * its restore are still running is ignored.
+     */
+    async pastePlain(rules) {
+        if (this._plainBusy || this._destroyed)
+            return;
+        this._plainBusy = true;
+        try {
+            const target = this.rememberTarget();
+            if (!this._isAlive(target)) {
+                this._shell.bell();
+                return;
+            }
+            const rule = resolveRule(rules, appKey(this._shell.appIdOf(target) ?? ''));
+            if (rule.mode === 'native')
+                await this._pasteNative(target, rule.accel);
+            else
+                await this._pasteGeneric(target);
+        } finally {
+            this._plainBusy = false;
+        }
     }
 
     destroy() {

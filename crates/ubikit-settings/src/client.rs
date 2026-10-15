@@ -159,6 +159,7 @@ pub fn has_page(id: &str) -> bool {
             | "mic_mute"
             | "url_cleaner"
             | "clipboard_history"
+            | "paste_plain"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -268,6 +269,7 @@ mod tests {
             "mic_mute",
             "url_cleaner",
             "clipboard_history",
+            "paste_plain",
         ] {
             assert!(has_page(id), "{id}");
         }

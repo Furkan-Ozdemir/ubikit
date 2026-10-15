@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pure paste rules (spec §6.4, §22.4). Run: gjs -m tests/extension/paste-model.test.js
-import {appKey, HELD_MODIFIER_MASK, keyvalOf, MODIFIER_KEYVALS, modifiersHeld, parseAccelerator, PASTE_SEQUENCES,
-    pasteKey, sameAccelerator, TERMINAL_KEYS}
+import {appKey, HELD_MODIFIER_MASK, htmlToText, isMediaMime, keyvalOf, MODIFIER_KEYVALS, mediaTextIsFallback,
+    modifiersHeld, parseAccelerator, PASTE_SEQUENCES, pasteKey, resolveRule, sameAccelerator, TERMINAL_KEYS}
     from '../../extension/ubikit@furkan.github.io/clipboard/paste-model.js';
 import {done, eq, ok, readJson, test} from './harness.js';
 
@@ -72,6 +72,46 @@ test('held modifiers: Shift, Control, Alt, Super; locks do not count', () => {
     ok(!modifiersHeld(1 << 4), 'Num Lock is not held');
     ok(!modifiersHeld(1 << 8), 'a mouse button is not a modifier');
     eq(HELD_MODIFIER_MASK, 1 | 4 | 8 | 64 | (1 << 26));
+});
+
+const RULES = [
+    {app: 'firefox', mode: 'native', accel: '<Control><Shift>v', source: 'builtin'},
+    {app: 'gedit', mode: 'generic', accel: null, source: 'user'},
+    {app: 'broken', mode: 'native', accel: 'nonsense', source: 'user'},
+];
+
+test('resolveRule: native with its accelerator, generic otherwise', () => {
+    eq(resolveRule(RULES, 'firefox'), {mode: 'native', accel: '<Control><Shift>v'});
+    eq(resolveRule(RULES, 'gedit'), {mode: 'generic'});
+    eq(resolveRule(RULES, 'broken'), {mode: 'generic'});
+    eq(resolveRule(RULES, 'unknown'), {mode: 'generic'});
+    eq(resolveRule(null, 'firefox'), {mode: 'generic'});
+});
+
+test('htmlToText: tags, line breaks, entities, blank lines', () => {
+    eq(htmlToText('<p>Hello <b>world</b></p><p>Two</p>'), 'Hello world\nTwo');
+    eq(htmlToText('a<br>b<br/>c<BR />d'), 'a\nb\nc\nd');
+    eq(htmlToText('<ul><li>x</li><li>y</li></ul>'), 'x\ny');
+    eq(htmlToText('<h2>T</h2><div>d</div>'), 'T\nd');
+    eq(htmlToText('&amp; &lt; &gt; &quot; &#39; &nbsp;|&#65;&#x42;'), '& < > " \'  |AB');
+    eq(htmlToText('&bogus; &#xFFFFFFF;'), '&bogus; &#xFFFFFFF;');
+    eq(htmlToText('<p>a</p>\n\n\n<p>b</p>'), 'a\n\nb');
+    eq(htmlToText('\n\n<p>a</p>\n\n'), 'a');
+    eq(htmlToText('<style>p{}</style><script>x()</script>ok'), 'ok');
+});
+
+test('media text that is only a fallback name or link', () => {
+    for (const t of ['https://example.com/a.png', 'photo.png', 'Report 2026.pdf', '  x.jpeg  '])
+        ok(mediaTextIsFallback(t), t);
+    for (const t of ['two\nlines.png', 'a/b.png', 'no extension', 'file.toolong', '', 'ftp://x/y'])
+        ok(!mediaTextIsFallback(t), t);
+});
+
+test('media MIME types', () => {
+    for (const m of ['image/png', 'audio/ogg', 'video/mp4', 'application/pdf'])
+        ok(isMediaMime(m), m);
+    for (const m of ['text/html', 'application/json', 'text/uri-list'])
+        ok(!isMediaMime(m), m);
 });
 
 done();

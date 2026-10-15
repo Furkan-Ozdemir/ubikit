@@ -14,7 +14,7 @@ use crate::client::{self, Catalog, UbikitProxy};
 use crate::search::{self, Item, Move};
 use crate::{
     audio_priority, clipboard_history, general, hub, keep_awake, landing, mic_mute, mixer, monitor,
-    output_switcher, url_cleaner,
+    output_switcher, paste_plain, url_cleaner,
 };
 
 thread_local! {
@@ -389,7 +389,8 @@ impl Ui {
             | "mic_mute"
             | "mixer"
             | "url_cleaner"
-            | "clipboard_history" => {
+            | "clipboard_history"
+            | "paste_plain" => {
                 let mut pages = self.pages.borrow_mut();
                 pages
                     .entry(page.to_string())
@@ -399,6 +400,7 @@ impl Ui {
                         "mic_mute" => mic_mute::build(proxy),
                         "url_cleaner" => url_cleaner::build(proxy),
                         "clipboard_history" => clipboard_history::build(proxy),
+                        "paste_plain" => paste_plain::build(proxy),
                         _ => mixer::build(proxy),
                     })
                     .clone()

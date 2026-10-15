@@ -679,6 +679,32 @@ pub const ENTRIES: &[SearchEntry] = &[
         subtitle: n_("Not encrypted; only your account can read it."),
         keywords: n_("clipboard, copy, paste, history"),
     },
+    // Paste as Plain Text
+    SearchEntry {
+        page: "paste_plain",
+        row: "paste-plain-enabled",
+        title: n_("Paste as plain text"),
+        subtitle: if crate::paste_plain::RESTORES_ALL_FORMATS {
+            n_("Pastes what you copied without color, font or formatting. The original stays on the clipboard.")
+        } else {
+            n_("Pastes what you copied without color, font or formatting. The original text stays on the clipboard.")
+        },
+        keywords: n_("clipboard, copy, paste, history"),
+    },
+    SearchEntry {
+        page: "paste_plain",
+        row: "paste-plain-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "paste_plain",
+        row: "paste-plain-app-rules",
+        title: n_("App rules"),
+        subtitle: n_("These apps use their own plain paste shortcut; the clipboard does not change."),
+        keywords: n_("clipboard, copy, paste, history"),
+    },
     // Clean URL
     SearchEntry {
         page: "url_cleaner",
@@ -1099,6 +1125,7 @@ mod tests {
             "mic_mute" => include_str!("mic_mute.rs").to_string(),
             "url_cleaner" => include_str!("url_cleaner.rs").to_string(),
             "clipboard_history" => include_str!("clipboard_history.rs").to_string(),
+            "paste_plain" => include_str!("paste_plain.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),

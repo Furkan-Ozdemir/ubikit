@@ -17,6 +17,7 @@ mod mic_mute;
 mod mixer;
 mod monitor;
 mod output_switcher;
+mod paste_plain;
 mod preset_offer;
 mod request;
 mod schemas;

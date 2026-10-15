@@ -99,3 +99,62 @@ export const HELD_MODIFIER_MASK = (1 << 0) | (1 << 2) | (1 << 3) | (1 << 6) | (1
 export function modifiersHeld(mask) {
     return (mask & HELD_MODIFIER_MASK) !== 0;
 }
+
+/**
+ * {mode: 'native', accel} for a valid native rule of `key`, else {mode: 'generic'}.
+ * Valid as in the Rust rules: at least one modifier, then a key.
+ */
+export function resolveRule(rules, key) {
+    const rule = (rules ?? []).find(r => r.app === key);
+    const parsed = rule?.mode === 'native' ? parseAccelerator(rule.accel) : null;
+    if (parsed && parsed.mods.length > 0)
+        return {mode: 'native', accel: rule.accel};
+    return {mode: 'generic'};
+}
+
+const NAMED_ENTITIES = {amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' '};
+
+function decodeEntity(match, body) {
+    if (body[0] !== '#')
+        return NAMED_ENTITIES[body.toLowerCase()] ?? match;
+    const code = body[1] === 'x' || body[1] === 'X' ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+    if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
+        return match;
+    return String.fromCodePoint(code);
+}
+
+/**
+ * Plain text of an HTML fragment (spec §8.3/4.4): tags dropped, block ends
+ * and <br> become line breaks, common entities decoded, at most one blank
+ * line in a row, no leading or trailing blank lines.
+ */
+export function htmlToText(html) {
+    let s = String(html ?? '');
+    s = s.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, () => '');
+    s = s.replace(/<br\s*\/?>/gi, () => '\n');
+    s = s.replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi, () => '\n');
+    s = s.replace(/<[^>]*>/g, () => '');
+    s = s.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (m, body) => decodeEntity(m, body));
+    const lines = [];
+    for (const line of s.split(/\r?\n/)) {
+        const blank = line.trim() === '';
+        if (blank && (lines.length === 0 || lines[lines.length - 1] === ''))
+            continue;
+        lines.push(blank ? '' : line);
+    }
+    while (lines.length > 0 && lines[lines.length - 1] === '')
+        lines.pop();
+    return lines.join('\n');
+}
+
+/** A single line that is a link or a bare file name: the text side of a copied image. */
+export function mediaTextIsFallback(text) {
+    const t = String(text ?? '').trim();
+    if (t === '' || /[\r\n]/.test(t))
+        return false;
+    return /^https?:\/\/\S+$/i.test(t) || /^[^/\\]+\.[A-Za-z0-9]{1,5}$/.test(t);
+}
+
+export function isMediaMime(mime) {
+    return /^(image|audio|video)\//.test(mime) || mime === 'application/pdf';
+}
