@@ -11,6 +11,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {actionModeFlags, activationOf, showOnAllMonitors, wantedKeybindings} from './panel/model.js';
+import {activeShelfShell} from './shelf/shelf-shell.js';
 
 // The clipboard core (clipboard/core.js) registers itself here, so the
 // shortcuts reach its quick window and paster without an import cycle.
@@ -195,7 +196,12 @@ export class ShortcutManager {
         case 'shelf':
             this._afterOverview(() => {
                 const [x, y] = global.get_pointer();
-                this._client.invoke('shelf', 'toggle', {reason: 'shortcut', x, y});
+                // Through the shelf shell, so the window opens at the pointer (§10.5).
+                const shell = activeShelfShell();
+                if (shell)
+                    shell.toggle('shortcut', x, y);
+                else
+                    this._client.invoke('shelf', 'toggle', {reason: 'shortcut', x, y});
             });
             break;
         }

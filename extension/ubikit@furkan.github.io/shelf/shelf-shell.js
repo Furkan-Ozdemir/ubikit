@@ -5,12 +5,13 @@
 // keep above and stick to every workspace.
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {appKey} from '../clipboard/paste-model.js';
 import {focusAppId} from '../clipboard/watcher.js';
-import {clampToWorkArea, dragKind, shakeAnchor, ShakeDetector} from './drag-model.js';
+import {clampToWorkArea, dragKind, dragPlan, shakeAnchor, ShakeDetector} from './drag-model.js';
 
 export const SHELF_APP_ID = 'io.github.furkan.Ubikit.Shelf';
 
@@ -27,6 +28,8 @@ const NAUTILUS_KEY = 'org.gnome.nautilus';
 // A request whose window never mapped (the shelf was already open) must not
 // place a later, unrelated one.
 const PENDING_MS = 3000;
+// How long the types of an XWayland drag (none at drag-begin) are read again.
+const POLL_MS = 2000;
 
 function monitorAt(x, y) {
     const monitors = Main.layoutManager.monitors;
@@ -53,7 +56,7 @@ export class ShelfShell {
         this._endId = 0;
         this._sampleId = 0;
         this._detector = null;
-        this._unknownDrag = false;
+        this._pollUntil = 0;
         this._zoneOpen = false;
     }
 
@@ -70,7 +73,8 @@ export class ShelfShell {
     disable() {
         if (active === this)
             active = null;
-        this._stopSampling();
+        // A drop zone opened for a drag still in progress closes like at its end.
+        this._onDragEnd();
         if (this._createdId)
             global.display.disconnect(this._createdId);
         if (this._beginId)
@@ -96,8 +100,8 @@ export class ShelfShell {
         this._pending = {reason, x, y, at: nowMs()};
         const args = x === null ? {reason} : {reason, x: Math.round(x), y: Math.round(y)};
         this._client?.invoke('shelf', 'open', args);
-        // A shake while the drop zone is already showing moves it under the pointer.
-        if (reason === 'shake') {
+        // A shake while our drop zone is showing moves it under the pointer.
+        if (reason === 'shake' && this._zoneOpen) {
             for (const win of this._windows.keys()) {
                 if (this._showing(win))
                     this._place(win);
@@ -105,9 +109,10 @@ export class ShelfShell {
         }
     }
 
-    toggle(reason) {
-        this._pending = {reason, x: null, y: null, at: nowMs()};
-        this._client?.invoke('shelf', 'toggle', {reason});
+    toggle(reason, x = null, y = null) {
+        this._pending = {reason, x, y, at: nowMs()};
+        const args = x === null ? {reason} : {reason, x: Math.round(x), y: Math.round(y)};
+        this._client?.invoke('shelf', 'toggle', args);
     }
 
     _state() {
@@ -186,6 +191,11 @@ export class ShelfShell {
         switch (pending?.reason) {
         case 'shake':
             return shakeAnchor(pending.x, pending.y);
+        case 'shortcut': {
+            // At the pointer, where it was when the shortcut was pressed.
+            const [x, y] = pending.x === null ? global.get_pointer() : [pending.x, pending.y];
+            return shakeAnchor(x, y);
+        }
         case 'drop_zone':
             if (state?.drop_zone_placement === 'top-center') {
                 const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
@@ -196,9 +206,9 @@ export class ShelfShell {
         case 'files':
             return this._indicatorAnchor();
         default: {
-            // The keyboard shortcut (Task 9) and Files' "Add to Shelf" invoke
-            // the daemon directly; Files is focused only in the second case.
-            const app = focusAppId();
+            // Opened without us (Files' "Add to Shelf" invokes the daemon
+            // directly): under the icon from Files, else at the pointer.
+            const app = this._focusApp();
             if (app && appKey(app) === NAUTILUS_KEY)
                 return this._indicatorAnchor();
             const [x, y] = global.get_pointer();
@@ -234,52 +244,58 @@ export class ShelfShell {
         return global.display.get_selection().get_mimetypes(Meta.SelectionType.SELECTION_DND);
     }
 
+    _focusApp() {
+        return focusAppId(Shell.WindowTracker.get_default());
+    }
+
+    // A shelf on screen (opened by the shortcut or panel) is left alone,
+    // and so is a drag that starts in the shelf itself (a tile dragged out).
+    _shelfOpen() {
+        for (const win of this._windows.keys()) {
+            if (this._showing(win))
+                return true;
+        }
+        return this._isShelf(global.display.focus_window);
+    }
+
     _onDragBegin() {
         // A drag-begin without a drag-end before it: start over.
-        this._stopSampling();
-        const s = this._state();
-        if (s?.status !== 'running' || s.dnd !== 'supported' || !(s.shake_to_open || s.drop_zone))
-            return;
-        const kind = dragKind(this._dndMimes());
-        if (kind === 'other')
-            return;
-        const app = focusAppId();
-        if (app && (s.excluded_apps ?? []).includes(appKey(app)))
-            return;
-        this._unknownDrag = kind === 'unknown';
-        if (s.drop_zone) {
+        this._onDragEnd();
+        this._start(dragKind(this._dndMimes()));
+    }
+
+    _start(kind) {
+        const plan = dragPlan({state: this._state(), kind, app: this._focusApp(), shelfOpen: this._shelfOpen()});
+        this._pollUntil = plan.poll ? nowMs() + POLL_MS : 0;
+        if (plan.zone) {
             this._zoneOpen = true;
             this.open('drop_zone');
         }
-        if (!s.shake_to_open && !this._unknownDrag)
-            return;
-        if (s.shake_to_open) {
+        if (plan.shake) {
             const scale = global.display.get_monitor_scale(global.display.get_current_monitor());
             this._detector = new ShakeDetector({scale});
         }
-        this._sampleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SAMPLE_MS, () => this._sample());
+        if ((plan.poll || plan.shake) && !this._sampleId)
+            this._sampleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SAMPLE_MS, () => this._sample());
     }
 
     _sample() {
-        if (this._unknownDrag) {
+        if (this._pollUntil) {
+            // XWayland: nothing opens until the types show a content drag.
             const kind = dragKind(this._dndMimes());
-            if (kind === 'other') {
-                // Not content after all (the types arrived late): undo.
-                this._sampleId = 0;
-                this._onDragEnd();
-                return GLib.SOURCE_REMOVE;
-            }
+            if (kind === 'unknown' && nowMs() < this._pollUntil)
+                return GLib.SOURCE_CONTINUE;
+            this._pollUntil = 0;
             if (kind === 'content')
-                this._unknownDrag = false;
+                this._start(kind);
         }
-        if (this._detector) {
-            const [x, y] = global.get_pointer();
-            if (this._detector.push(x, y, nowMs()))
-                this.open('shake', x, y);
-        } else if (!this._unknownDrag) {
+        if (!this._detector) {
             this._sampleId = 0;
             return GLib.SOURCE_REMOVE;
         }
+        const [x, y] = global.get_pointer();
+        if (this._detector.push(x, y, nowMs()))
+            this.open('shake', x, y);
         return GLib.SOURCE_CONTINUE;
     }
 
@@ -289,7 +305,7 @@ export class ShelfShell {
             this._sampleId = 0;
         }
         this._detector = null;
-        this._unknownDrag = false;
+        this._pollUntil = 0;
     }
 
     _onDragEnd() {

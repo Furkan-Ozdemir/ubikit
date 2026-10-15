@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {clampToWorkArea, dragKind, isContentDrag, shakeAnchor, ShakeDetector, shelfCardModel}
+import {clampToWorkArea, dragKind, dragPlan, isContentDrag, shakeAnchor, ShakeDetector, shelfCardModel}
     from '../../extension/ubikit@furkan.github.io/shelf/drag-model.js';
 import {done, eq, ok, readJson, test} from './harness.js';
 
@@ -44,6 +44,29 @@ test('XWayland drags have no types yet at drag-begin', () => {
     eq(dragKind(['GTK_NOTEBOOK_TAB']), 'other');
     eq(dragKind(null), 'other');
     eq(dragKind(undefined), 'other');
+});
+
+test('a drag opens the zone and shakes only for content, while no shelf is open', () => {
+    const state = {status: 'running', dnd: 'supported', shake_to_open: true, drop_zone: true,
+        excluded_apps: ['org.gnome.texteditor']};
+    const none = {zone: false, shake: false, poll: false};
+    const plan = over => dragPlan({state, kind: 'content', app: 'org.gnome.nautilus', shelfOpen: false, ...over});
+    eq(plan({}), {zone: true, shake: true, poll: false});
+    eq(plan({state: {...state, drop_zone: false}}), {zone: false, shake: true, poll: false});
+    eq(plan({state: {...state, shake_to_open: false}}), {zone: true, shake: false, poll: false});
+    // Already open (by the shortcut or panel), or the drag comes out of the shelf itself.
+    eq(plan({shelfOpen: true}), none);
+    // Unknown types (XWayland at drag-begin): nothing yet, only keep reading the types.
+    eq(plan({kind: 'unknown'}), {zone: false, shake: false, poll: true});
+    eq(plan({kind: 'unknown', shelfOpen: true}), none);
+    eq(plan({kind: 'other'}), none);
+    eq(plan({app: 'org.gnome.texteditor'}), none);
+    eq(plan({app: 'org.gnome.TextEditor.desktop'}), none);
+    eq(plan({app: null}), {zone: true, shake: true, poll: false});
+    eq(plan({state: {...state, dnd: 'unsupported'}}), none);
+    eq(plan({state: {...state, status: 'stopped'}}), none);
+    eq(plan({state: {...state, shake_to_open: false, drop_zone: false}}), none);
+    eq(plan({state: null}), none);
 });
 
 test('windows are clamped into the work area', () => {

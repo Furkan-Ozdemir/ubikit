@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pure drag helpers for the shelf (spec §10.5). No GNOME imports, so gjs can test it.
+import {appKey} from '../clipboard/paste-model.js';
 import {formatAccelerator} from '../panel/model.js';
 
 const CONTENT_MIMES = new Set([
@@ -23,12 +24,35 @@ export function isContentDrag(mimes) {
 /**
  * 'content', 'other', or 'unknown': XWayland drags (Chrome, X11 apps) report
  * no types at drag-begin (G2 measurement), so their types are read again
- * while the drag goes on.
+ * while the drag goes on; only content opens anything.
  */
 export function dragKind(mimes) {
     if (isContentDrag(mimes))
         return 'content';
     return Array.isArray(mimes) && mimes.length === 0 ? 'unknown' : 'other';
+}
+
+const NO_PLAN = Object.freeze({zone: false, shake: false, poll: false});
+
+/**
+ * What a drag-begin does (spec §10.5): open the drop zone and/or watch for a
+ * shake, only for a content drag from a non-excluded app while no shelf is
+ * open. An open shelf (opened by the shortcut or panel, or the source of a
+ * drag out of it) is left alone. Unknown types only start polling them.
+ * @param {{state: object|null, kind: string, app: string|null, shelfOpen: boolean}} p
+ */
+export function dragPlan({state, kind, app, shelfOpen}) {
+    if (state?.status !== 'running' || state.dnd !== 'supported' || shelfOpen)
+        return NO_PLAN;
+    const zone = state.drop_zone === true;
+    const shake = state.shake_to_open === true;
+    if (!(zone || shake) || kind === 'other')
+        return NO_PLAN;
+    if (app && (state.excluded_apps ?? []).includes(appKey(app)))
+        return NO_PLAN;
+    if (kind === 'unknown')
+        return {zone: false, shake: false, poll: true};
+    return {zone, shake, poll: false};
 }
 
 /** Moves `rect` ({x, y, width, height}) inside `area`; oversized windows stick to the top left. */
