@@ -21,6 +21,9 @@ use std::rc::Rc;
 
 fn main() -> ExitCode {
     logging::init();
+    if std::env::args().nth(1).as_deref() == Some("--restore-keybindings") {
+        return desktop::keybindings::restore_cli();
+    }
     i18n::init();
     let main_loop = glib::MainLoop::new(None, false);
     let exit_code = Rc::new(Cell::new(0u8));
