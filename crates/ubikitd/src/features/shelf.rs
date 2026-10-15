@@ -180,10 +180,9 @@ impl Shelf {
         let dir = self.files_dir();
         ensure_private_dir(&self.dir)
             .and_then(|_| ensure_private_dir(&dir))
-            .map_err(|e| InvokeError::Failed(e.to_string()))?;
+            .map_err(|e| store_error(&e))?;
         let name = format!("{id}.{ext}");
-        write_private_atomic(&dir.join(&name), bytes)
-            .map_err(|e| InvokeError::Failed(e.to_string()))?;
+        write_private_atomic(&dir.join(&name), bytes).map_err(|e| store_error(&e))?;
         Ok(name)
     }
 
@@ -571,9 +570,50 @@ impl Feature for Shelf {
     }
 }
 
+/// A storage failure as the client shows it: translated, by kind (the OS
+/// text stays in the log).
+fn store_error(e: &std::io::Error) -> InvokeError {
+    use std::io::ErrorKind;
+    tracing::warn!("cannot store a shelf file: {:?}", e.kind());
+    InvokeError::Failed(match e.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
+            gettext("There is not enough disk space to keep this item.")
+        }
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+            gettext("Ubikit cannot write to its shelf folder.")
+        }
+        _ => gettext("This item could not be saved to the shelf."),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_errors_reach_the_client_translatable() {
+        use std::io::{Error, ErrorKind};
+        let text = |kind| match store_error(&Error::from(kind)) {
+            InvokeError::Failed(m) => m,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            text(ErrorKind::StorageFull),
+            "There is not enough disk space to keep this item."
+        );
+        assert_eq!(
+            text(ErrorKind::QuotaExceeded),
+            "There is not enough disk space to keep this item."
+        );
+        assert_eq!(
+            text(ErrorKind::PermissionDenied),
+            "Ubikit cannot write to its shelf folder."
+        );
+        assert_eq!(
+            text(ErrorKind::Other),
+            "This item could not be saved to the shelf."
+        );
+    }
     use crate::desktop::fake::FakeDesktop;
     use crate::desktop::Desktop;
     use crate::metrics::QueueSpawner;
