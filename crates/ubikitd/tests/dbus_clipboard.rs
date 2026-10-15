@@ -672,7 +672,14 @@ fn packages_inspect_install_and_downloads() {
     let Some(deb) = script("make-test-deb.sh", &home.path("fixtures")) else {
         return;
     };
-    let info = invoke(&p, "package_installer", "inspect", json!({"path": deb}))["info"].clone();
+    // `inspect` answers at once; the result arrives in the state.
+    let id = invoke(&p, "package_installer", "inspect", json!({"path": deb}))["inspection"]["id"]
+        .clone();
+    wait_until("inspected", || {
+        let inspection = state(&p, "package_installer")["inspection"].clone();
+        inspection["id"] == id && inspection["status"] != "running"
+    });
+    let info = state(&p, "package_installer")["inspection"]["info"].clone();
     assert_eq!(
         (info["kind"].clone(), info["package"].clone()),
         (json!("deb"), json!("ubikit-test-pkg"))
