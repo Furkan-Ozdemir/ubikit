@@ -1314,18 +1314,18 @@ mod tests {
     }
 
     #[test]
-    fn moving_the_shortcut_onto_super_m_takes_that_too() {
+    fn moving_the_shortcut_onto_super_m_takes_that_and_gives_super_v_back() {
         let mut b = Bench::new("onto-m");
         b.pump();
         b.fake.calls();
         b.set(CH_SHORTCUT, SettingValue::StrList(vec!["<Super>m".into()]));
         assert_eq!(
             b.fake.calls(),
-            vec![json!({"call": "keybindings_set", "value": []})]
+            vec![json!({"call": "keybindings_set", "value": ["<Super>v"]})]
         );
         let snap = load_snapshot(&snapshot_file(&b.root)).unwrap().unwrap();
         assert_eq!(snap.original, vec!["<Super>v", "<Super>m"]);
-        assert_eq!(snap.removed, vec!["<Super>v", "<Super>m"]);
+        assert_eq!(snap.removed, vec!["<Super>m"]);
     }
 
     #[test]
