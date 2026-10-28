@@ -225,7 +225,9 @@ Clutter'da seçilmez, bu yüzden tam saydam yapılmaz), sağ üstte küçük HUD
 dayanır, bu yüzden siyah kip ölçüt 1'i ayrıca geçmelidir — geçmezse G1'in "1, 2, 5 veya 6 başarısız" satırı
 uygulanır: kapı görevi durur ve kullanıcıya dönülür).
 Ayarlarda dürüst not: "GNOME 46'da ekran görünürken tıklamalar güvenle engellenemiyor; ekran temizlik sırasında
-kararır." Sonuç `capabilities.js` `VISIBLE_MODE = true|false` ile kodlanır.
+kararır." Sonuç `capabilities.js` `VISIBLE_MODE = true|false` ile kodlanır; aynı değer Rust'ta
+`ubikit_core::cleaning::VISIBLE_MODE` sabitidir (daemon `keep_screen_visible`'ı buna göre yayınlar, ayarlar sayfası satırı
+buna göre gösterir; ikisinin eşitliği ortak vektörle denetlenir; uygulayıcının kararı, koordinatör onaylı).
 
 ### 4.3 B1 — GtkSourceView 5 bağlaması (`scratchpad` bölümünün ilk görevi, prototip değil derleme kontrolü)
 
@@ -712,6 +714,14 @@ Kontroller sekmesinde `quick_toggles` satırı ve hızlı paneldeki barındırı
   etkinliğini kaybetmesi (Shell `misc/loginManager.js` oturum vekilinin `Active` özelliği `false`: VT değiştirme ya da
   hızlı kullanıcı değiştirme), eklentinin `disable()`'ı, Shell'in kendisinin genel bakışa/kilit ekranına geçmesi.
   `monitors-changed` → monitör alt aktörleri yeniden kurulur, kilit sürer.
+- **Ekran kilidi ve eklentinin devre dışı kalması (koordinatör kararı):** eklentinin oturum kipi olmadığından GNOME her
+  ekran kiliti başında `disable()` çağırır. Kilit sırasında hangi olay önce gözlenirse neden o olur: `sessionMode`
+  `updated` ∧ `isLocked` önce gelirse `"locked"`, doğrudan `disable()` gelirse `"disabled"`; neden uydurulmaz.
+  `disable()` yolu da `stop()`'un tamamını eşzamanlı çalıştırır (fare bırakma beklemesi atlanır: `popModal`, kaplama ve
+  zamanlayıcılar kaldırılır, enjeksiyon geri alınır) ve `report_active {active: false, reason}`'u en iyi çabayla
+  gönderir. Kilit açılınca `enable()` hiçbir kilit durumu taşımaz (`CleaningMode` yeni nesnedir, `active = false`);
+  daemon'daki `active: true` kalıntısı ilk durum eşitlemesinde `report_active {active: false, reason: "disabled"}` ile
+  düzeltilir; eski `lock_seq` yeniden kilitlemez (§13.5).
 - **Bitiş** `stop(reason)`: istek fare yarıdayken (düğme basılı) geldiyse kök aktörün `button-release-event`'i ya da en
   çok 5 s beklenir (R§4.1); sonra `popModal` (klavye odağı önceki pencereye döner), kaplama yok edilir, zamanlayıcılar
   kaldırılır, `Invoke(cleaning_mode, report_active, {active: false, reason})`. `reason`: `"button"`, `"escape"`,
@@ -799,10 +809,22 @@ geri yükleme yükü getirir (R§11.4).
   `.ubikit-scratchpad` CSS'i `background-opacity`'den.
 - **Konum ve boyut** (`scratchpad/scratchpad-shell.js`): eklenti `window-created`'da `get_gtk_application_id()` (yoksa
   `get_wm_class()`) `io.github.furkan.Ubikit.Scratchpad` olan pencereyi tutar; ilk karede `make_above()`, `stick()`
-  (tüm çalışma alanları) ve konum: oturumda daha önce açıldıysa son çerçeve (`get_frame_rect()` gizlenirken kaydedilir;
-  yalnızca eklenti belleğinde, Vorssaint "uygulama çalıştığı sürece"), aksi imlecin monitöründe yatay orta, merkez
-  alttan %58, kenardan ≥ 16 px (§6 `place`). Kaydedilen çerçeve hiçbir monitörün çalışma alanıyla kesişmiyorsa yeniden
-  ortalanır (R§6.1). GNOME 46'da layer-shell yok; pencere Alt+Tab ve Etkinlikler'de görünebilir (bilinen fark).
+  (tüm çalışma alanları), pencereye odak (`Main.activateWindow`; koordinatör kararı) ve konum: daha önce açıldıysa son
+  çerçeve, aksi imlecin monitöründe yatay orta, merkez alttan %58, kenardan ≥ 16 px (§6 `place`). Kaydedilen çerçeve
+  hiçbir monitörün çalışma alanıyla kesişmiyorsa yeniden ortalanır (R§6.1). GNOME 46'da layer-shell yok; pencere
+  Alt+Tab ve Etkinlikler'de görünebilir (bilinen fark).
+- **Son çerçeve daemon'dadır (koordinatör kararı):** eklentinin oturum kipi yoktur, bu yüzden GNOME her ekran
+  kilidinde eklentiyi devre dışı bırakıp yeniden etkinleştirir; eklenti belleğindeki konum kaybolurdu. Eklenti pencere
+  gizlenirken (ve boyut/konum değişimi bittikten 500 ms sonra) `Invoke(scratchpad, set_geometry, {x, y, width, height,
+  monitor})` gönderir; daemon bunu GSettings anahtarı olarak değil (tercih değil, çalışma durumu) durum dosyası
+  `~/.local/state/ubikit/scratchpad-geometry.json` (0600, atomik) olarak saklar ve durumda `geometry` alanında
+  yayınlar; eklenti konumu her açılışta buradan okur. Ekran kilitleri, eklenti/servis yeniden başlatmaları ve oturumlar
+  arasında korunur (Vorssaint "uygulama çalıştığı sürece"den geniş; bilinen fark). Bozuk/eksik dosya → `geometry:
+  null` (varsayılan konum).
+- **`disable()`/`enable()`:** `disable()` yalnızca sinyal bağlantılarını ve zamanlayıcıları keser; açık karalama
+  penceresinden `make_above`/`stick` **kaldırılmaz**, pencere yerinde kalır. `enable()`'da eklenti
+  `global.display.list_all_windows()` içinde pencereyi yeniden bulur, `make_above()`/`stick()`'i yeniden uygular ve
+  izlemeye devam eder (yeniden konumlandırmaz).
 - **Dışarı tıklayınca kapan:** pencere `notify::is-active` → `false` olunca, iğne kapalıysa ve dışa aktarma/yeniden
   adlandırma/onay iletişimi açık değilse gizlenir (R§6.2 `dismissesOnOutsideClick`). Gizlerken bekleyen kayıt hemen
   gönderilir (`flushSave`).
@@ -887,8 +909,13 @@ geri yükleme yükü getirir (R§11.4).
   `Failed("Notlarınız açılamadı. Olduğu gibi bırakıldı.")` döner, dosyaya dokunulmaz. Pencere kalıcı bant gösterir:
   "Notlarınız açılamadı. Olduğu gibi bırakıldı." (R§6.3 Vorssaint metni) + "Tekrar dene" (`reload`) + "Klasörü aç" +
   "Kenara al ve yeni başla" (`set_aside`, onaylı: "Okunamayan dosya pads.json.bad-<zaman> adıyla saklanır ve boş bir
-  defterle başlanır."). Düzenleyici bu durumda salt okunurdur. Kenara alma yalnızca kullanıcı eylemiyle olur ve dosya
-  silinmez (Aşama 5'in otomatik kenara almasından farkı, D17).
+  defterle başlanır."). **Pencere yalnızca bandı gösterir** (koordinatör kararı): sekme şeridi ve düzenleyici boş ve
+  duyarsızdır; hiçbir not metni gösterilmez. Kenara alma yalnızca kullanıcı eylemiyle olur ve dosya silinmez (Aşama
+  5'in otomatik kenara almasından farkı, D17).
+- **"Yazılamaz ama notlar var" durumu yoktur** (koordinatör kararı): daha önce başarıyla okunmuş bir belgeden sonra
+  `reload` (ya da servis yeniden başlangıcındaki okuma) başarısız olursa daemon son iyi bellek kopyasını sunmaya devam
+  etmez; okunamaz duruma düşer (`load` → `document: null`, `writable: false`), bellekteki belgeyi bırakır ve dosyaya hiç
+  yazmaz. Pencere bu durumda da yalnızca bandı gösterir.
 - Tek tek bozuk sekme (alan eksik/yanlış tip) atılmaz: belge bütün olarak okunamaz sayılır (notlar kısmi okunup kısmi
   yazılırsa kayıp olur, D17). Bilinmeyen alanlar yok sayılır; `selected_id` geçersizse ilk sekme.
 - **Yazma:** her değiştirici eylemden sonra belge serileştirilir; son yazılanla aynıysa yazılmaz (R§6.3); aksi
@@ -990,7 +1017,9 @@ izinler her yazımda yeniden uygulanır; yazım atomiktir; okuma bağı izlemez.
 
 ### 12.2 Diğerleri
 
-Hızlı panel, hızlı eylemler ve temizleme modu dosya yazmaz. Durum dosyası (`~/.local/state/ubikit/`) eklenmez.
+Hızlı panel, hızlı eylemler ve temizleme modu dosya yazmaz. Tek yeni durum dosyası
+`${XDG_STATE_HOME:-~/.local/state}/ubikit/scratchpad-geometry.json` (0600; `{"x", "y", "width", "height",
+"monitor"}`; koordinatör kararı, §10.2); ayar değildir, dışa aktarılmaz, `--purge` siler.
 
 ## 13. D-Bus eylemleri ve durum JSON'u
 
@@ -1057,8 +1086,11 @@ bunları yayınlıyor).
 {"status": "running", "rev": 17, "pad_count": 2, "writable": true, "save_error": false, "message": null,
  "visible": false, "shortcut_enabled": false, "shortcut": "<Control><Alt><Super>n", "shortcut_ready": true,
  "shortcut_error": null, "retention": "never", "close_on_click_outside": true, "background_opacity": 0,
- "text_size": 13, "show_in_panel": true}
+ "text_size": 13, "show_in_panel": true,
+ "geometry": {"x": 770, "y": 380, "width": 380, "height": 300, "monitor": 0}}
 ```
+
+`geometry` son kaydedilen pencere çerçevesidir (yoksa `null`; §10.2, durum dosyasından).
 
 | Eylem | Argümanlar | Etki / dönüş |
 |---|---|---|
@@ -1073,6 +1105,7 @@ bunları yayınlıyor).
 | `set_aside` | `{}` | yalnızca `writable = false` iken: `pads.json` → `pads.json.bad-<unix>` (boş ad bulunana kadar), boş belge |
 | `open` / `toggle` / `hide` | `{}` | `AppActivator` ile `show` / `toggle` / `hide` (D-Bus etkinleştirme) |
 | `report_visible` | `{visible: b}` | yalnızca `ubikit-scratchpad` çağırır → `visible` |
+| `set_geometry` | `{x: i, y: i, width: u, height: u, monitor: u}` | yalnızca eklenti çağırır; boyut 280–8192 / 220–8192'ye kırpılır; durum dosyasına atomik yazılır → `geometry` |
 | `shortcut_status` / `retry` | | |
 
 Not metni yalnızca `load` dönüşündedir; `save` dönüşü metni geri göndermez. `rev` her belge değişiminde artar; açık
@@ -1082,7 +1115,9 @@ pencere başka bir kaynaktan değişiklik görmez (tek pencere), `rev` yalnızca
 
 Ayarlar uygulaması Shell ile doğrudan konuşamaz; "Hızlı paneli aç" ve "Klavyeyi şimdi kilitle" daemon durumundaki
 sayaçla (`open_seq`, `lock_seq`) iletilir (Aşama 5 `clear_seq` deseni). Eklenti bağlanınca ilk gördüğü değeri kaydeder,
-yalnızca artışa tepki verir.
+yalnızca artışa tepki verir. **Daemon yeniden başlayınca** sayaçlar 0'dan başlar; eklenti servisin yeniden
+göründüğünü (sahip değişimi) görünce ilk durumdaki değeri yeni taban olarak alır, Aşama 5 `followClearSeq` ile aynı
+(uygulayıcının kararı, koordinatör onaylı).
 
 ### 13.6 Test nesnesi eklemeleri (`UBIKIT_DESKTOP_FAKE=1`)
 
@@ -1168,7 +1203,7 @@ yerinde kalır, yeni üç kart sabit sırayla arkalarına eklenir (D26). Her kar
 | `quick-toggles-show-empty-trash` | Empty the Trash → Çöpü boşalt | `show-empty-trash`; alt yazı "Always asks first. This can't be undone." → "Her zaman önce sorar. Bu geri alınamaz." |
 | `quick-toggles-show-eject` | Eject all disks → Tüm diskleri çıkar | `show-eject-disks` |
 | `quick-toggles-show-hidden-files` | Show or hide hidden files → Gizli dosyaları göster veya gizle | `show-hidden-files`; alt yazı "Files and file dialogs follow it right away." → "Dosyalar ve dosya seçme pencereleri hemen uyar." |
-| `quick-toggles-eject-excluded` | Excluded Drives → Hariç Tutulan Sürücüler | Aşama 2 `monitor/features.rs` grubunun aynısı (`excluded_drives_group()`; "Sürücü Ekle…", satır başına "Kaldır"); alt yazı (mevcut msgid) "Drives on this list are never ejected by Eject All." ; disk adları `plain::row` |
+| `quick-toggles-eject-excluded` | Excluded Drives → Hariç Tutulan Sürücüler | Aşama 2 `monitor/features.rs` grubunun aynısı (`excluded_drives_group()`; "Sürücü Ekle…", satır başına "Kaldır"); alt yazı (mevcut msgid) "Drives on this list are never ejected by Eject All." ; disk adları `plain::row`. "Sürücü Ekle…" menüsünün adları bu sayfada `quick_toggles` durumundan (`eject.names`, `refresh` sonrası) gelir, `monitor_disk` kurulu olmasa da çalışır (uygulayıcının kararı, koordinatör onaylı) |
 
 Grup: "Gösterilen eylemler" (açıklama "Kontroller sekmesinde ve hızlı panelde hangi eylemlerin görüneceğini seçin.").
 
@@ -1306,7 +1341,7 @@ tarafından elle** yapılır (§4, §23'te işaretli).
 |---|---|
 | Modal kapma `KEYBOARD` içermiyor (hızlı panel) | Panel açılmaz, zil |
 | Modal kapma `KEYBOARD` içermiyor (temizleme) | Kilit kurulmaz, zil + OSD "Klavye kilitlenemedi", `report_active {active: false, reason: "grab_failed"}` |
-| Kilit sürerken eklenti devre dışı / Shell yeniden başlar | `disable()` kilidi bitirir; Shell yeniden başlarsa kilit yoktur |
+| Kilit sürerken eklenti devre dışı (ekran kilidi dahil) / Shell yeniden başlar | `disable()` kilidi eşzamanlı bitirir, neden gözlenen olaydır (`"locked"` ya da `"disabled"`); `enable()` temiz başlar, daemon'daki `active` kalıntısı düzeltilir (§9.2); Shell yeniden başlarsa kilit yoktur |
 | Kilitliyken servis kapandı | Kilit sürer (yerel); `report_active` hatası yok sayılır; güvenlik süresi eklentidedir |
 | G1/G2 başarısız | §4 yedekleri; ayarlarda dürüst not |
 | Hızlı panelde öğenin özelliği `error` | Kutucuk soluk + ipucu ileti; tıklama özelliğin ayar sayfasını açar |
@@ -1316,7 +1351,7 @@ tarafından elle** yapılır (§4, §23'te işaretli).
 | UDisks2 erişilemiyor | `eject_all` → `Failed` (Aşama 2 metni); satırda 2,4 s |
 | Disk meşgul | `last.message` UDisks metni (Aşama 2 `eject_message`); diğer sürücülere devam edilir |
 | `show-hidden` yazılamadı | `Failed("Gizli dosyalar ayarı değiştirilemedi: {}")` |
-| Not dosyası okunamıyor | `writable = false`, Vorssaint bandı, düzenleyici salt okunur, dosyaya dokunulmaz (§10.6) |
+| Not dosyası okunamıyor (ilk okumada ya da önceki iyi okumadan sonra `reload`'da) | `document: null`, `writable = false`, pencerede yalnızca Vorssaint bandı ("Tekrar dene", "Kenara al ve yeni başla"), düzenleyici boş ve duyarsız, dosyaya dokunulmaz (§10.6) |
 | Not yazılamadı / geri okuma uyuşmuyor | Bellek korunur, `save_error`, kalıcı bant; sonraki değişiklikte yeniden denenir |
 | Belge 16 MiB'ı aşacak | `save` → `Failed` (`too_large`); pencere bandı "Bu not çok büyük; son değişiklik kaydedilmedi." |
 | `ubikit-scratchpad` etkinleştirilemiyor | `open` → `Failed("Karalama defteri açılamadı: {}")`; panel kartında ileti |
@@ -1474,7 +1509,10 @@ Bu makinede `pidstat -p <pid> 60 1` ve `ps -o rss` ile ölçülür:
 - **`.deb` (cargo-deb):** `/usr/bin/ubikit-scratchpad`, `/usr/share/dbus-1/services/io.github.furkan.Ubikit.Scratchpad.service`,
   simge; `depends` += `libgtksourceview-5-0` (B1 geçerse); `recommends` += `gvfs` (çöp). `packaging/deb-assets.sh`
   hizmet dosyasını işler.
-- **Makefile:** değişiklik yok (yeni crate çalışma alanına eklenir; `check` zaten tüm cargo testlerini çalıştırır).
+- **Makefile** (koordinatör düzeltmesi): yeni crate çalışma alanına eklenir; D-Bus entegrasyon testleri yalnızca
+  `dbus-run-session` satırında adıyla çalıştığından `test` hedefindeki satır `--test dbus_api --test dbus_monitor
+  --test dbus_clipboard --test dbus_tools` olur. Bu aşamada eklenen başka her entegrasyon testi de aynı satıra
+  eklenir.
 
 ## 22. Uygulama sırası ve paralellik
 
@@ -1564,7 +1602,8 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
     (`ubk_notes_backup` sonrası, servis durdurulup `jq` ile) çekilince yeniden başlatma + açma → o sekmenin metni boş,
     adı duruyor; diğer sekme değişmemiş.
 15. **Okunamayan dosya:** `pads.json`'a çöp yazıp servis yeniden başlatılınca pencere "Notlarınız açılamadı. Olduğu
-    gibi bırakıldı." bandını gösterir, düzenleyici salt okunur, `sha256sum pads.json` değişmez; "Kenara al ve yeni
+    gibi bırakıldı." bandını gösterir, sekme şeridi ve düzenleyici boş ve duyarsız (hiç not metni görünmez),
+    `sha256sum pads.json` değişmez; iyi bir okumadan sonra dosya bozulup "Tekrar dene"ye basılınca da aynı band; "Kenara al ve yeni
     başla" → `pads.json.bad-*` (içerik aynı) + boş defter.
 16. **Yazma hatası:** `chmod 500 ~/.local/share/ubikit/scratchpad` → yazınca "Notlarınız kaydedilemedi…" bandı;
     `chmod 700` → sonraki yazımda bant kalkar ve dosya güncellenir.
@@ -1593,13 +1632,14 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
   yalnızca Hızlı eylemler ve URL temizle (diğerleri Aşama 7/8 ile). Ubikit'e özgü Raf kutucuğu var.
 - **Karalama defteri** gerçek bir yüzer panel değil, üstte tutulan GTK4 penceresidir: Alt+Tab ve Etkinlikler'de
   görünebilir, açılınca odak alır (GNOME 46'da layer-shell yok); arka plan bulanıklaştırılmaz, saydamlık %85–100
-  aralığına eşlenir; belge 16 MiB ile sınırlıdır; konum/boyut yalnızca oturum boyunca hatırlanır (Vorssaint: uygulama
-  çalıştığı sürece); notlar ayar dışa aktarımına dahil değildir; okunamayan dosyayı kenara alma Ubikit'e özgü,
+  aralığına eşlenir; belge 16 MiB ile sınırlıdır; konum/boyut daemon'un durum dosyasında kalıcıdır (Vorssaint:
+  yalnızca uygulama çalıştığı sürece); notlar ayar dışa aktarımına dahil değildir; okunamayan dosyayı kenara alma Ubikit'e özgü,
   kullanıcı eylemli bir çıkıştır.
 - **Kısayollar** ⌃⌘V / ⌃⌥⌘N yerine Ctrl+Super+V / Ctrl+Alt+Super+N.
-- **Eklenti kapalıyken** hızlı panel, temizleme modu ve hızlı eylem satırları yoktur; karalama defteri ayarlardan ve
-  kısayolsuz da açılamaz (pencereyi Shell konumlandırır; elle başlatılan `ubikit-scratchpad` yine çalışır ama
-  konumlandırılmaz ve üstte tutulmaz).
+- **Eklenti kapalıyken** hızlı panel, temizleme modu, hızlı eylem satırları ve karalama defteri kısayolu yoktur.
+  Karalama defteri ayarlar sayfasındaki "Karalama defterini aç" ile (daemon `open` → D-Bus etkinleştirme) **yine
+  açılır**, ama konumlandırılmaz, üstte tutulmaz ve tüm çalışma alanlarına yapışmaz (koordinatör kararı). Daemon'da
+  "Shell var" sinyali yoktur; bu durum ayrıca algılanmaz.
 
 ## 25. Karar günlüğü
 
@@ -1640,6 +1680,12 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
 | D33 | Temizleme kilidi Shell'de yereldir, hiçbir yere kalıcı yazılmaz; daemon yalnızca bildirim alır | Shell/eklenti çökerse kilit kalmaz; daemon gecikmesi kilidi geciktirmez |
 | D34 | Modal kod `ui/modal-surface.js`'e çıkarılır, Aşama 5 hızlı penceresi de onu kullanır | Üç modal yüzey tek doğrulanmış iskelet (R§12.1) |
 | D35 | Prototip kapıları yalnızca G1 (NONE kipinde tuş kapsamı) ve G2 (görünür ekranda tıklama engeli); GtkSourceView bağlaması derleme kontrolü (B1) | Kullanıcı kuralı: yalnızca gerçek bilinmeyen; diğer desenler Aşama 5'te kanıtlı |
+| D36 | **Koordinatör kararı:** karalama penceresinin son çerçevesi daemon'da (`set_geometry` + `geometry` durum alanı, `~/.local/state/ubikit/scratchpad-geometry.json`); `disable()` pencereden `make_above`/`stick`'i kaldırmaz, `enable()` pencereyi yeniden bulup uygular | Eklentinin oturum kipi yok; GNOME her ekran kilidinde eklentiyi kapatıp açar |
+| D37 | **Koordinatör kararı:** temizleme kilidi ekran kilidinde biter; neden gözlenen olaydır (`"locked"`/`"disabled"`); `enable()` temiz başlar | Dürüst kayıt; kilit açıldıktan sonra kalıntı olmasın |
+| D38 | **Koordinatör kararı:** okunamayan not dosyasında pencere yalnızca bandı gösterir (düzenleyici boş ve duyarsız); iyi bir okumadan sonra başarısız `reload` da okunamaz duruma düşürür, daemon bellekteki kopyayı sunmaz ve yazmaz | "Notlar var ama yazılamaz" durumu olmasın; tek doğruluk kaynağı dosya |
+| D39 | **Koordinatör kararı:** eklenti kapalıyken ayarlardan karalama defteri açılır (konumsuz, üstte değil); "Shell var" sinyali yok | Basitlik; pencerenin kendisi yine kullanılabilir |
+| D40 | **Koordinatör kararı:** Makefile'ın `dbus-run-session` satırına `--test dbus_tools` (ve yeni her entegrasyon testi) eklenir | Entegrasyon testleri yalnızca o satırda adıyla çalışır |
+| D41 | **Uygulayıcı kararları (koordinatör onaylı):** daemon yeniden başlayınca `lock_seq`/`open_seq` tabanı yeniden alınır (`followClearSeq` gibi); "Sürücü Ekle…" adları `quick_toggles` durumundan; eklenti karalama penceresi göründüğünde ona odak verir; G2 sonucu Rust'ta da `ubikit_core::cleaning::VISIBLE_MODE` sabiti | Küçük uygulama ayrıntıları; davranış tutarlılığı |
 
 **Prototip sonuçları** (kapı görevleri doldurur):
 
