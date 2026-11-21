@@ -126,7 +126,11 @@ fn six_features_install_with_their_state_fields() {
         assert_eq!(f["planned"], true, "{id}");
         install(&p, id);
     }
-    assert_eq!(feature(&c, "nautilus_rename")["implemented"], false);
+    assert!(!c["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["id"] == "nautilus_rename"));
     assert!(c["features"]
         .as_array()
         .unwrap()

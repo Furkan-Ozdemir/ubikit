@@ -58,7 +58,7 @@ pub struct FeatureInfo {
     pub support: String,
     pub phase: u8,
     pub implemented: bool,
-    /// False for features of a dropped roadmap phase ("Not planned").
+    /// False for features dropped from the roadmap; `parse` drops them.
     #[serde(default = "planned_by_default")]
     pub planned: bool,
     pub name: String,
@@ -74,13 +74,27 @@ pub struct ImportReport {
 }
 
 impl Catalog {
+    /// Parses `GetCatalog`, dropping entries that must never be shown (not
+    /// planned or unsupported) in case an older service still lists them,
+    /// then the groups and presets left without features (spec §2.4).
     pub fn parse(text: &str) -> Result<Catalog, String> {
-        serde_json::from_str(text).map_err(|e| {
+        let mut catalog: Catalog = serde_json::from_str(text).map_err(|e| {
             format!(
                 "{}: {e}",
                 gettext("Unexpected reply from the Ubikit service")
             )
-        })
+        })?;
+        catalog
+            .features
+            .retain(|f| f.planned && f.support != "none");
+        let features = &catalog.features;
+        catalog
+            .groups
+            .retain(|g| features.iter().any(|f| f.group == g.id));
+        catalog
+            .presets
+            .retain(|p| features.iter().any(|f| p.features.contains(&f.id)));
+        Ok(catalog)
     }
 
     /// Installed, implemented features that have their own settings page.
@@ -225,17 +239,11 @@ mod tests {
     #[test]
     fn parses_the_core_catalog() {
         let c = Catalog::parse(&core_catalog().to_string()).unwrap();
-        assert_eq!(c.groups.len(), 8);
-        assert_eq!(c.presets.len(), 3);
-        assert_eq!(c.features.len(), ubikit_core::catalog::CATALOG.len());
+        assert_eq!(c.groups.len(), 5);
+        assert_eq!(c.presets.len(), 2);
+        assert_eq!(c.features.len(), 37);
         assert_eq!(c.pages().count(), 0);
         assert!(Catalog::parse("[]").is_err());
-        let scroll = c
-            .features
-            .iter()
-            .find(|f| f.id == "scroll_inverter")
-            .unwrap();
-        assert!(!scroll.planned);
         assert!(
             c.features
                 .iter()
@@ -250,6 +258,46 @@ mod tests {
         }
         let old = Catalog::parse(&old.to_string()).unwrap();
         assert!(old.features.iter().all(|f| f.planned));
+    }
+
+    #[test]
+    fn parse_drops_hidden_entries_of_older_services() {
+        let feature = |id: &str, group: &str, support: &str, planned: bool| {
+            json!({
+                "id": id, "group": group, "energy": "idle", "permissions": [],
+                "support": support, "phase": 5, "implemented": true, "planned": planned,
+                "name": id, "description": id, "installed": false,
+                "state": {"status": "stopped"},
+            })
+        };
+        let old = json!({
+            "groups": [
+                {"id": "windows_dock", "name": "Windows and Dock"},
+                {"id": "tools", "name": "Tools"},
+            ],
+            "presets": [
+                {"id": "old", "name": "Old", "description": "old", "features": ["a"]},
+                {"id": "essential", "name": "Essential", "description": "e", "features": ["c"]},
+            ],
+            "features": [
+                feature("a", "windows_dock", "full", false),
+                feature("b", "windows_dock", "none", true),
+                feature("c", "tools", "full", true),
+            ],
+        });
+        let c = Catalog::parse(&old.to_string()).unwrap();
+        assert_eq!(
+            c.features.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+            ["c"]
+        );
+        assert_eq!(
+            c.groups.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
+            ["tools"]
+        );
+        assert_eq!(
+            c.presets.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            ["essential"]
+        );
     }
 
     #[test]

@@ -5,6 +5,16 @@ export const TABS = ['mixer', 'system', 'controls', 'tools'];
 export const DEFAULT_TAB = 'controls';
 
 /**
+ * Catalog entries the user may see: an older service can still list entries
+ * that are not planned or not supported on Ubuntu (Phase 6 spec §2.4).
+ *
+ * @param {object|null} catalog parsed GetCatalog() result
+ */
+export function visibleFeatures(catalog) {
+    return (catalog?.features ?? []).filter(f => f.planned !== false && f.support !== 'none');
+}
+
+/**
  * @param {object|null} catalog parsed GetCatalog() result
  * @param {Map<string, object>} states live feature states from signals
  * @param {string} activeTab the tab the user picked
@@ -19,7 +29,7 @@ export function buildPanelModel(catalog, states, activeTab, health) {
         return {kind: 'service-down'};
 
     const tab = TABS.includes(activeTab) ? activeTab : DEFAULT_TAB;
-    const shown = catalog.features.filter(f => f.installed && f.implemented && TABS.includes(f.panel_tab));
+    const shown = visibleFeatures(catalog).filter(f => f.installed && f.implemented && TABS.includes(f.panel_tab));
     const tabs = TABS.map(id => ({
         id,
         count: shown.filter(f => f.panel_tab === id).length,

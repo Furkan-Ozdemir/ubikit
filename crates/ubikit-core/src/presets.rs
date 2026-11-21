@@ -32,12 +32,6 @@ pub static PRESETS: &[Preset] = &[
         ],
     },
     Preset {
-        id: "windows",
-        name: n_("Windows"),
-        description: n_("App switcher, window layout and Dock tools."),
-        features: &["switcher", "window_layout", "dock_preview", "dock_click"],
-    },
-    Preset {
         id: "battery",
         name: n_("Battery"),
         description: n_("A lean monitor with nothing that listens to input."),
@@ -55,13 +49,13 @@ mod tests {
     use crate::catalog;
 
     #[test]
-    fn presets_reference_existing_features() {
-        assert_eq!(PRESETS.len(), 3);
+    fn presets_reference_visible_features() {
+        assert_eq!(PRESETS.len(), 2);
         for p in PRESETS {
             for id in p.features {
                 assert!(
-                    catalog::find(id).is_some(),
-                    "preset {} has unknown {}",
+                    catalog::find(id).unwrap().visible(),
+                    "preset {} has hidden {}",
                     p.id,
                     id
                 );

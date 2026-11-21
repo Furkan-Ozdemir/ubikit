@@ -3,7 +3,7 @@
 import System from 'system';
 
 import {buildPanelModel, formatAccelerator, formatUntil, micRowModel, shouldReport, showOnAllMonitors, stateChangeNeedsRender, TABS,
-    wantedKeybindings}
+    visibleFeatures, wantedKeybindings}
     from '../../extension/ubikit@furkan.github.io/panel/model.js';
 import {appListSummary, appRow, inputPicker, isBoost, mixerModel, mixerSections, outputPicker, parsePercent,
     percentOf, showReset, structureKey} from '../../extension/ubikit@furkan.github.io/panel/mixer-model.js';
@@ -70,6 +70,29 @@ test('tabs count installed features that have a tab', () => {
     ]);
     eq(m.rows, [{id: 'keep_awake', name: 'Keep Awake', state: {status: 'running', active: false, until: null}}]);
     eq(m.empty, false);
+});
+
+test('visibleFeatures drops entries an older service still lists', () => {
+    const old = {features: [
+        {id: 'keep_awake', planned: true, support: 'full'},
+        {id: 'scroll_inverter', planned: false, support: 'full'},
+        {id: 'window_maximizer', planned: true, support: 'none'},
+        {id: 'mixer', support: 'full'},
+    ]};
+    eq(visibleFeatures(old).map(f => f.id), ['keep_awake', 'mixer']);
+    eq(visibleFeatures(null), []);
+});
+
+test('the panel never shows a hidden entry, even installed', () => {
+    const old = {features: [
+        {id: 'keep_awake', name: 'Keep Awake', panel_tab: 'controls', installed: true, implemented: true,
+            planned: true, support: 'full', state: {status: 'running'}},
+        {id: 'super_key', name: 'Super Key', panel_tab: 'controls', installed: true, implemented: true,
+            planned: false, support: 'full', state: {status: 'running'}},
+    ]};
+    const m = buildPanelModel(old, new Map(), 'controls', healthy);
+    eq(m.rows.map(r => r.id), ['keep_awake']);
+    eq(m.tabs.find(t => t.id === 'controls').count, 1);
 });
 
 test('live states override catalog states', () => {

@@ -384,14 +384,14 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
         let installed = settings::installed(&self.backend);
         let groups: Vec<Value> = Group::ALL
             .iter()
+            .filter(|g| catalog::visible().any(|e| e.group == **g))
             .map(|g| json!({ "id": g, "name": tr(g.name()) }))
             .collect();
         let presets: Vec<Value> = PRESETS
             .iter()
             .map(|p| json!({ "id": p.id, "name": tr(p.name), "description": tr(p.description), "features": p.features }))
             .collect();
-        let features: Vec<Value> = CATALOG
-            .iter()
+        let features: Vec<Value> = catalog::visible()
             .map(|e| {
                 json!({
                     "id": e.id,
@@ -745,14 +745,14 @@ mod tests {
         block_on(rt.set_installed("keep_awake", true)).unwrap();
         let tr = |s: &str| format!("tr:{s}");
         let c = rt.catalog_json(&tr);
-        assert_eq!(c["groups"].as_array().unwrap().len(), 8);
+        assert_eq!(c["groups"].as_array().unwrap().len(), 5);
         assert_eq!(
             c["groups"][0],
-            json!({"id": "windows_dock", "name": "tr:Windows and Dock"})
+            json!({"id": "clipboard_files", "name": "tr:Clipboard and Files"})
         );
-        assert_eq!(c["presets"].as_array().unwrap().len(), 3);
+        assert_eq!(c["presets"].as_array().unwrap().len(), 2);
         let features = c["features"].as_array().unwrap();
-        assert_eq!(features.len(), crate::catalog::CATALOG.len());
+        assert_eq!(features.len(), crate::catalog::visible().count());
         let ka = features.iter().find(|f| f["id"] == "keep_awake").unwrap();
         assert_eq!(ka["implemented"], true);
         assert_eq!(ka["installed"], true);
@@ -760,30 +760,81 @@ mod tests {
         assert_eq!(ka["panel_tab"], "controls");
         assert_eq!(ka["name"], "tr:Keep Awake");
         assert_eq!(ka["state"]["status"], "running");
-        let mixer = features
-            .iter()
-            .find(|f| f["id"] == "window_layout")
-            .unwrap();
-        assert_eq!(mixer["implemented"], false);
-        assert_eq!(mixer["state"], json!({"status": "stopped"}));
-        let maximizer = features
-            .iter()
-            .find(|f| f["id"] == "window_maximizer")
-            .unwrap();
-        assert_eq!(maximizer["support"], "none");
-        assert_eq!(maximizer["panel_tab"], Value::Null);
         assert_eq!(ka["planned"], true);
-        let scroll = features
+        for hidden in [
+            "window_layout",
+            "window_maximizer",
+            "scroll_inverter",
+            "quit_window_protection",
+        ] {
+            assert!(
+                !features.iter().any(|f| f["id"] == hidden),
+                "{hidden} is listed"
+            );
+        }
+    }
+
+    #[test]
+    fn catalog_json_lists_only_visible_entries_and_groups() {
+        let (rt, _) = runtime();
+        let c = rt.catalog_json(&|s: &str| s.to_string());
+        let ids: Vec<&str> = c["features"]
+            .as_array()
+            .unwrap()
             .iter()
-            .find(|f| f["id"] == "scroll_inverter")
-            .unwrap();
-        assert_eq!(scroll["planned"], false);
-        assert_eq!(scroll["implemented"], false);
-        let quit = features
+            .map(|f| f["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 37);
+        for hidden in [
+            "window_layout",
+            "island",
+            "wallpaper",
+            "nautilus_rename",
+            "scroll_inverter",
+        ] {
+            assert!(!ids.contains(&hidden), "{hidden}");
+        }
+        let groups: Vec<&str> = c["groups"]
+            .as_array()
+            .unwrap()
             .iter()
-            .find(|f| f["id"] == "quit_window_protection")
-            .unwrap();
-        assert_eq!(quit["planned"], true);
+            .map(|g| g["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                "clipboard_files",
+                "sound",
+                "energy_display",
+                "tools",
+                "monitor"
+            ]
+        );
+        assert!(c["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["planned"] == true));
+        let presets: Vec<&str> = c["presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(presets, ["essential", "battery"]);
+    }
+
+    #[test]
+    fn reserved_ids_are_not_implemented() {
+        let (mut rt, _) = runtime();
+        assert_eq!(
+            block_on(rt.set_installed("wallpaper", true)),
+            Err(RuntimeError::NotImplemented("wallpaper".into()))
+        );
+        assert_eq!(
+            block_on(rt.invoke("island", "toggle", json!({}))).map(|_| ()),
+            Err(RuntimeError::NotImplemented("island".into()))
+        );
     }
 
     #[test]

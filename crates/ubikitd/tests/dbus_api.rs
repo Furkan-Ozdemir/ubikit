@@ -33,12 +33,16 @@ fn catalog_and_api_version() {
     let c = catalog(&p);
     assert_eq!(
         c["features"].as_array().unwrap().len(),
-        ubikit_core::catalog::CATALOG.len()
+        ubikit_core::catalog::visible().count()
     );
-    assert_eq!(c["groups"].as_array().unwrap().len(), 8);
-    assert_eq!(c["presets"].as_array().unwrap().len(), 3);
+    assert_eq!(c["groups"].as_array().unwrap().len(), 5);
+    assert_eq!(c["presets"].as_array().unwrap().len(), 2);
     assert_eq!(feature(&c, "mixer")["implemented"], true);
-    assert_eq!(feature(&c, "switcher")["implemented"], false);
+    assert!(!c["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["id"] == "switcher"));
     assert_eq!(state(&p, "switcher"), json!({"status": "stopped"}));
 }
 

@@ -19,7 +19,7 @@ import {ClipboardCard} from './clipboard-card.js';
 import {HistoryStore} from './graph-model.js';
 import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
-import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender} from './model.js';
+import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender, visibleFeatures} from './model.js';
 import {ReadoutView} from './readouts.js';
 import {ShelfCard, shelfIcon} from './shelf-card.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
@@ -110,8 +110,9 @@ class UbikitIndicator extends PanelMenu.Button {
 
         this._client = new UbikitClient({
             onCatalog: catalog => {
-                this._catalog = catalog;
-                this._states = new Map(catalog.features.map(f => [f.id, f.state]));
+                // Every later consumer sees only the entries the user may see.
+                this._catalog = {...catalog, features: visibleFeatures(catalog)};
+                this._states = new Map(this._catalog.features.map(f => [f.id, f.state]));
                 this._shortcuts?.update(this._states);
                 this._updateMicIcon();
                 // The service may have restarted and lost every lease.

@@ -1483,6 +1483,19 @@ mod tests {
         assert!(super::items(None)
             .iter()
             .all(|i| i.page == "hub" || i.page == "general"));
+        for hidden in [
+            "window_layout",
+            "island",
+            "wallpaper",
+            "nautilus_rename",
+            "extra_brightness",
+        ] {
+            let row = format!("feature:{hidden}");
+            assert!(
+                !items.iter().any(|i| i.row.as_deref() == Some(row.as_str())),
+                "{hidden}"
+            );
+        }
     }
 
     #[test]

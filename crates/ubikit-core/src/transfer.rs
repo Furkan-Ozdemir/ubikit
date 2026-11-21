@@ -356,4 +356,24 @@ mod tests {
         .to_string();
         assert_eq!(plan_import(&b, &ok, &yes).unwrap().values.len(), 2);
     }
+
+    #[test]
+    fn reserved_ids_are_skipped_on_import() {
+        let b = MemoryBackend::with_defaults();
+        let text = json!({"format": FORMAT, "version": VERSION, "keys": {
+            "io.github.furkan.Ubikit/installed-features":
+                ["keep_awake", "window_layout", "island", "wallpaper", "nautilus_rename"]}})
+        .to_string();
+        let installable =
+            |id: &str| crate::catalog::find(id).is_some_and(|e| e.visible() && e.implemented);
+        let plan = plan_import(&b, &text, &installable).unwrap();
+        assert_eq!(plan.installed, Some(vec!["keep_awake".to_string()]));
+        for id in ["window_layout", "island", "wallpaper", "nautilus_rename"] {
+            assert!(
+                plan.skipped
+                    .contains(&format!("io.github.furkan.Ubikit/installed-features:{id}")),
+                "{id}"
+            );
+        }
+    }
 }
