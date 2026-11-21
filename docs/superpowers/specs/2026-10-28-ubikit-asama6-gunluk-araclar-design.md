@@ -893,7 +893,7 @@ geri yükleme yükü getirir (R§11.4).
 - `create` 12'de `Failed("En çok 12 karalama defteri tutabilirsiniz.")`; `close` son sekmede `Failed` (arayüz bu yolu
   göstermez); kapatılan seçiliyse komşusu (sağdaki, yoksa soldaki) seçilir.
 - `save {id, text}` → metin değişmişse `modified_at = now` (UNIX saniyesi, kesirli); aynıysa hiçbir şey yazılmaz.
-  Serileştirilmiş belge 16 MiB'ı aşacaksa `Failed` (`reason: "too_large"`), bellek ve dosya değişmez.
+  Serileştirilmiş belge 16 MiB'ı aşacaksa `Failed` (ileti metni "too large" hatasıdır; `Failed` yalnızca metin taşır), bellek ve dosya değişmez.
 - **Kendiliğinden temizleme** (`retention::apply`, R§6.3): `retention ≠ never` iken her sekmeye ayrı uygulanır; son
   düzenlemesi süreden eski (`now − modified_at > süre`) sekmenin **metni boşaltılır**, sekme ve adı kalır,
   `modified_at` değişmez. `modified_at` yoksa ya da gelecekteyse (saat geri gitmişse) temizlenmez. Uygulandığı anlar:
@@ -1095,7 +1095,7 @@ bunları yayınlıyor).
 | Eylem | Argümanlar | Etki / dönüş |
 |---|---|---|
 | `load` | `{}` | kendiliğinden temizleme uygulanır → `{rev, document: {pads: [{id, name, text, modified_at}], selected_id}}` (okunamazsa `document: null`) |
-| `save` | `{id, text}` | §10.5; `writable = false` → `Failed`; 16 MiB aşımı → `Failed` (`reason: "too_large"`) |
+| `save` | `{id, text}` | §10.5; `writable = false` → `Failed`; 16 MiB aşımı → `Failed` (çok büyük iletisi) |
 | `create` | `{}` | → `{id}`; 12'de `Failed` |
 | `rename` | `{id, name}` | `clean_name`; boş → `InvalidArgs` |
 | `close` | `{id}` | son sekmede `Failed` |
@@ -1103,7 +1103,7 @@ bunları yayınlıyor).
 | `reorder` | `{ids: [s]}` | tüm kimliklerin permütasyonu değilse `InvalidArgs` |
 | `reload` | `{}` | dosya yeniden okunur (okunamaz banttaki "Tekrar dene") |
 | `set_aside` | `{}` | yalnızca `writable = false` iken: `pads.json` → `pads.json.bad-<unix>` (boş ad bulunana kadar), boş belge |
-| `open` / `toggle` / `hide` | `{}` | `AppActivator` ile `show` / `toggle` / `hide` (D-Bus etkinleştirme) |
+| `open` / `toggle` / `hide` | `{}` | `AppActivator` ile `show` / `toggle` / `hide` (D-Bus etkinleştirme; çağrı hemen döner, etkinleştirme hatası durumun `message` alanına yazılır) |
 | `report_visible` | `{visible: b}` | yalnızca `ubikit-scratchpad` çağırır → `visible` |
 | `set_geometry` | `{x: i, y: i, width: u, height: u, monitor: u}` | yalnızca eklenti çağırır; boyut 280–8192 / 220–8192'ye kırpılır; durum dosyasına atomik yazılır → `geometry` |
 | `shortcut_status` / `retry` | | |
@@ -1353,8 +1353,8 @@ tarafından elle** yapılır (§4, §23'te işaretli).
 | `show-hidden` yazılamadı | `Failed("Gizli dosyalar ayarı değiştirilemedi: {}")` |
 | Not dosyası okunamıyor (ilk okumada ya da önceki iyi okumadan sonra `reload`'da) | `document: null`, `writable = false`, pencerede yalnızca Vorssaint bandı ("Tekrar dene", "Kenara al ve yeni başla"), düzenleyici boş ve duyarsız, dosyaya dokunulmaz (§10.6) |
 | Not yazılamadı / geri okuma uyuşmuyor | Bellek korunur, `save_error`, kalıcı bant; sonraki değişiklikte yeniden denenir |
-| Belge 16 MiB'ı aşacak | `save` → `Failed` (`too_large`); pencere bandı "Bu not çok büyük; son değişiklik kaydedilmedi." |
-| `ubikit-scratchpad` etkinleştirilemiyor | `open` → `Failed("Karalama defteri açılamadı: {}")`; panel kartında ileti |
+| Belge 16 MiB'ı aşacak | `save` → `Failed` (çok büyük iletisi); pencere bandı "Bu not çok büyük; son değişiklik kaydedilmedi." |
+| `ubikit-scratchpad` etkinleştirilemiyor | `open` hemen döner (etkinleştirme zaman uyumsuzdur); hata durumun `message` alanına "Karalama defteri açılamadı: {}" olarak yazılır; panel kartında ileti |
 | Pencere açıkken daemon yeniden başladı | Pencere sonraki kaydı yeniden dener; `NotRunning`/bağlantı hatasında bant + pencere gizlenmez (§10.6) |
 | `sourceview5` yok (B1) | Derleme zamanı kararı; GtkTextView yedeği (§4.3) |
 | Kısayol Mutter tarafından reddedildi | `shortcut_error` (Aşama 1); ayarlar uyarısı |
@@ -1516,8 +1516,9 @@ Bu makinede `pidstat -p <pid> 60 1` ve `ps -o rss` ile ölçülür:
 
 ## 22. Uygulama sırası ve paralellik
 
-Aynı anda **en çok 3 alt ajan** (kullanıcı kuralı; daha fazlası Claude Code'u çökertiyor). Plan dalga dalga ilerler;
-her dalga kendi doğrulamasıyla (`make check`) kapanır. Kapı şeridi de bir ajan sayılır.
+Aynı anda **en çok 2 alt ajan** (kullanıcı kuralı, 2026-11-21; ilk sürümde 3). Plan dalga dalga ilerler;
+her dalga ilgili crate testleri ve `make test-extension` ile kapanır; `make check` (çeviri denetimi dahil) yalnızca
+kapanış dalgasında çalışır. Kapı şeridi de bir ajan sayılır.
 
 | Dalga | İçerik | Paralel şeritler (≤ 3) |
 |---|---|---|
@@ -1532,8 +1533,8 @@ her dalga kendi doğrulamasıyla (`make check`) kapanır. Kapı şeridi de bir a
   `features/mod.rs`, `desktop/mod.rs`, `testing.rs`, `panel/model.js`, `panel/tools-model.js`, `panel/indicator.js`,
   `search.rs`, `po/tr.po`, `po/POTFILES`, `Cargo.toml` çalışma alanı, `install.sh`/`uninstall.sh`,
   `crates/ubikitd/Cargo.toml` deb varlıkları) bir dalgada **tek şeride** atanır; diğer şeritler bunlara dokunmaz,
-  gereken eklemeleri rapor eder; koordinatör dalga sonunda birleştirir. `po/tr.po` her dalganın sonunda bir kez
-  güncellenir.
+  gereken eklemeleri rapor eder; koordinatör dalga sonunda birleştirir. `po/tr.po` ve `po/POTFILES` yalnızca kapanış
+  dalgasında güncellenir.
 - 6.1 G1/G2'ye bağlıdır; 6.4 hızlı paneli diğer araçları barındırdığı için en son gelir (6.2'nin `TogglesView`'ı ve
   6.1'in `ModalSurface`'ı gerekir). 6.2 ve 6.3 birbirinden bağımsızdır ama şerit sınırı nedeniyle ayrı dalgalardır.
 
