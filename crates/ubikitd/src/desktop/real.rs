@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Real desktop ports: the wall clock, launchers, ubikit-shelf activation and
-//! environment probes. Session events, GNOME keybindings and PackageKit live
-//! in `screensaver`, `keybindings` and `packagekit`.
+//! Real desktop ports: the wall clock, launchers, activation of Ubikit's own
+//! apps and environment probes. Session events, GNOME keybindings,
+//! PackageKit, the Trash and the file chooser preference live in
+//! `screensaver`, `keybindings`, `packagekit`, `trash` and `filechooser`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,10 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use gio::prelude::*;
 
-use super::{DesktopLauncher, EnvProbe, ShelfApp, WallClock};
-
-pub const SHELF_BUS_NAME: &str = "io.github.furkan.Ubikit.Shelf";
-pub const SHELF_PATH: &str = "/io/github/furkan/Ubikit/Shelf";
+use super::{AppActivator, DesktopLauncher, EnvProbe, WallClock};
 
 pub struct SystemClock;
 
@@ -74,21 +72,29 @@ fn gio_launch(path: &Path) -> Result<(Vec<String>, String), String> {
     Ok((vec!["launch".to_string(), text.to_string()], app_id))
 }
 
-/// D-Bus-activates ubikit-shelf through org.freedesktop.Application.
-pub struct ZbusShelfApp {
+/// The object path GApplication exports `app_id` at: "/" + the id with dots
+/// turned into slashes (and dashes into underscores, as GLib does).
+pub fn app_object_path(app_id: &str) -> String {
+    format!("/{}", app_id.replace('.', "/").replace('-', "_"))
+}
+
+/// D-Bus-activates Ubikit's own apps (ubikit-shelf, ubikit-scratchpad)
+/// through org.freedesktop.Application.
+pub struct ZbusAppActivator {
     conn: zbus::Connection,
 }
 
-impl ZbusShelfApp {
+impl ZbusAppActivator {
     pub fn new(conn: zbus::Connection) -> Self {
-        ZbusShelfApp { conn }
+        ZbusAppActivator { conn }
     }
 }
 
 #[async_trait(?Send)]
-impl ShelfApp for ZbusShelfApp {
+impl AppActivator for ZbusAppActivator {
     async fn activate(
         &self,
+        app_id: &str,
         action: &str,
         param: Option<(String, i32, i32)>,
     ) -> Result<(), String> {
@@ -100,8 +106,8 @@ impl ShelfApp for ZbusShelfApp {
         let platform: HashMap<&str, Value<'_>> = HashMap::new();
         self.conn
             .call_method(
-                Some(SHELF_BUS_NAME),
-                SHELF_PATH,
+                Some(app_id),
+                app_object_path(app_id).as_str(),
                 Some("org.freedesktop.Application"),
                 "ActivateAction",
                 &(action, params, platform),
@@ -249,6 +255,14 @@ mod tests {
                 ],
                 "ubikit-appimage-x".to_string()
             )
+        );
+    }
+
+    #[test]
+    fn app_object_paths_follow_the_app_id() {
+        assert_eq!(
+            app_object_path("io.github.furkan.Ubikit.Scratchpad"),
+            "/io/github/furkan/Ubikit/Scratchpad"
         );
     }
 

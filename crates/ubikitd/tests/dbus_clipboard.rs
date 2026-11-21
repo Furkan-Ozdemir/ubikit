@@ -653,8 +653,9 @@ fn shelf_holds_items_and_opens_through_activation() {
     );
     assert_eq!(error_name(over.unwrap_err()), format!("{ERR}.Failed"));
     invoke(&p, "shelf", "open", json!({"reason": "panel"}));
-    let seen = wait_call(&t, "shelf_activate", |c| c["call"] == "shelf_activate");
-    let call = seen.iter().find(|c| c["call"] == "shelf_activate").unwrap();
+    let seen = wait_call(&t, "app_activate", |c| c["call"] == "app_activate");
+    let call = seen.iter().find(|c| c["call"] == "app_activate").unwrap();
+    assert_eq!(call["app"], "io.github.furkan.Ubikit.Shelf");
     assert_eq!(call["action"], "show");
     assert_eq!(call["param"][0], "panel");
 }
