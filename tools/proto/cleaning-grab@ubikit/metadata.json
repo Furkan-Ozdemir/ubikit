@@ -1,0 +1,7 @@
+{
+  "uuid": "cleaning-grab@ubikit",
+  "name": "Ubikit G6 cleaning grab probe",
+  "description": "Prototype for Phase 6 spec §4.1/§4.2. Not installed by make install.",
+  "shell-version": ["46"],
+  "version-name": "0.0.1"
+}
