@@ -361,4 +361,56 @@
     <key name="watch-downloads" type="b"><default>true</default><summary>Watch the Downloads folder</summary></key>
     <key name="trash-after-install" type="b"><default>true</default><summary>Move installed downloads to the trash</summary></key>
   </schema>
+  <schema id="io.github.furkan.Ubikit.quick-launcher" path="/io/github/furkan/Ubikit/features/quick-launcher/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="shortcut-enabled" type="b"><default>true</default><summary>Quick panel shortcut</summary></key>
+    <key name="ubikit-quick-launcher-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Super&gt;v']</default>
+      <summary>Shortcut</summary>
+    </key>
+    <key name="item-order" type="as"><default>[]</default><summary>Order of the quick panel tools</summary></key>
+    <key name="hidden-items" type="as"><default>[]</default><summary>Quick panel tools that are hidden</summary></key>
+    <key name="show-in-panel" type="b"><default>true</default><summary>Show in panel</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.quick-toggles" path="/io/github/furkan/Ubikit/features/quick-toggles/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="show-empty-trash" type="b"><default>true</default><summary>Empty the Trash</summary></key>
+    <key name="show-eject-disks" type="b"><default>true</default><summary>Eject all disks</summary></key>
+    <key name="show-hidden-files" type="b"><default>true</default><summary>Show or hide hidden files</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.cleaning-mode" path="/io/github/furkan/Ubikit/features/cleaning-mode/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="keep-screen-visible" type="b"><default>false</default><summary>Keep screen visible</summary></key>
+    <key name="auto-unlock-minutes" type="u">
+      <range min="1" max="60"/>
+      <default>5</default>
+      <summary>Unlock automatically after</summary>
+    </key>
+    <key name="show-in-panel" type="b"><default>true</default><summary>Show in panel</summary></key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.scratchpad" path="/io/github/furkan/Ubikit/features/scratchpad/">
+    <key name="enabled" type="b"><default>true</default><summary>Enabled</summary></key>
+    <key name="shortcut-enabled" type="b"><default>false</default><summary>Scratchpad shortcut</summary></key>
+    <key name="ubikit-scratchpad-shortcut" type="as">
+      <default>['&lt;Control&gt;&lt;Alt&gt;&lt;Super&gt;n']</default>
+      <summary>Shortcut</summary>
+    </key>
+    <key name="retention" type="s">
+      <choices><choice value="never"/><choice value="day"/><choice value="week"/><choice value="month"/></choices>
+      <default>'never'</default>
+      <summary>Clear on its own</summary>
+    </key>
+    <key name="close-on-click-outside" type="b"><default>true</default><summary>Close when I click outside</summary></key>
+    <key name="background-opacity" type="u">
+      <range min="0" max="100"/>
+      <default>0</default>
+      <summary>Background</summary>
+    </key>
+    <key name="text-size" type="u">
+      <range min="10" max="22"/>
+      <default>13</default>
+      <summary>Text size</summary>
+    </key>
+    <key name="show-in-panel" type="b"><default>true</default><summary>Show in panel</summary></key>
+  </schema>
 </schemalist>
