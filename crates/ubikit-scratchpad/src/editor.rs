@@ -39,8 +39,37 @@ fn new_view() -> (gtk::TextView, gtk::TextBuffer, sourceview5::SearchContext) {
     settings.set_wrap_around(true);
     let search = sourceview5::SearchContext::new(&buffer, Some(&settings));
     search.set_highlight(true);
+    follow_style(&buffer);
     let view = sourceview5::View::with_buffer(&buffer);
     (view.upcast(), buffer.upcast(), search)
+}
+
+/// GtkSourceView paints with its own colour scheme: keep it on the light or
+/// dark one the window uses, or dark text lands on a dark window. The
+/// classic pair keeps full-contrast text (the Adwaita pair greys it).
+#[cfg(feature = "sourceview")]
+fn follow_style(buffer: &sourceview5::Buffer) {
+    fn apply(buffer: &sourceview5::Buffer, dark: bool) {
+        let name = if dark { "classic-dark" } else { "classic" };
+        let scheme = sourceview5::StyleSchemeManager::default().scheme(name);
+        buffer.set_style_scheme(scheme.as_ref());
+    }
+    let manager = adw::StyleManager::default();
+    apply(buffer, manager.is_dark());
+    let weak = buffer.downgrade();
+    let id = manager.connect_dark_notify(move |m| {
+        if let Some(buffer) = weak.upgrade() {
+            apply(&buffer, m.is_dark());
+        }
+    });
+    // The style manager lives for the process; the buffer does not.
+    let manager = manager.downgrade();
+    let id = std::cell::Cell::new(Some(id));
+    buffer.add_weak_ref_notify_local(move || {
+        if let (Some(m), Some(id)) = (manager.upgrade(), id.take()) {
+            m.disconnect(id);
+        }
+    });
 }
 
 #[cfg(not(feature = "sourceview"))]

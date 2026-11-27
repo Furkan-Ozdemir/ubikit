@@ -34,7 +34,7 @@ fn main() -> glib::ExitCode {
         let Some(ui) = startup_ui.upgrade() else {
             return;
         };
-        load_css(ui.css_provider());
+        ui.attach_css(load_css());
         for (action, accel) in window::ACCELS {
             app.set_accels_for_action(action, &[accel]);
         }
@@ -76,9 +76,11 @@ fn install_actions(app: &adw::Application, ui: &Rc<ScratchpadUi>) {
     }
 }
 
-fn load_css(dynamic: &gtk::CssProvider) {
+/// Adds the static style and returns the provider for the live settings.
+fn load_css() -> gtk::CssProvider {
+    let dynamic = gtk::CssProvider::new();
     let Some(display) = gtk::gdk::Display::default() else {
-        return;
+        return dynamic;
     };
     let provider = gtk::CssProvider::new();
     provider.load_from_string(include_str!("style.css"));
@@ -89,7 +91,8 @@ fn load_css(dynamic: &gtk::CssProvider) {
     );
     gtk::style_context_add_provider_for_display(
         &display,
-        dynamic,
+        &dynamic,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
     );
+    dynamic
 }

@@ -74,7 +74,6 @@ struct Widgets {
     pin: gtk::ToggleButton,
     band: gtk::Revealer,
     band_label: gtk::Label,
-    band_actions: gtk::Box,
     body: gtk::Stack,
     status: adw::StatusPage,
     status_retry: gtk::Button,
@@ -94,7 +93,8 @@ pub struct ScratchpadUi {
     app: adw::Application,
     client: RefCell<Option<Client>>,
     state: RefCell<Value>,
-    css: gtk::CssProvider,
+    /// Set at startup, once GTK is up.
+    css: RefCell<Option<gtk::CssProvider>>,
     css_text: RefCell<String>,
     widgets: RefCell<Option<Widgets>>,
     pads: RefCell<Vec<PadView>>,
@@ -121,7 +121,7 @@ impl ScratchpadUi {
             app: app.clone(),
             client: RefCell::new(None),
             state: RefCell::new(Value::Null),
-            css: gtk::CssProvider::new(),
+            css: RefCell::new(None),
             css_text: RefCell::new(String::new()),
             widgets: RefCell::new(None),
             pads: RefCell::new(Vec::new()),
@@ -140,8 +140,11 @@ impl ScratchpadUi {
     }
 
     /// The provider for the text size and background opacity (§10.1, D23).
-    pub fn css_provider(&self) -> &gtk::CssProvider {
-        &self.css
+    pub fn attach_css(&self, provider: gtk::CssProvider) {
+        *self.css.borrow_mut() = Some(provider);
+        self.css_text.borrow_mut().clear();
+        let state = self.state.borrow().clone();
+        self.apply_prefs(&state);
     }
 
     // ---- service ---------------------------------------------------------
@@ -205,18 +208,14 @@ impl ScratchpadUi {
         }
         let unsaved = self.queue.borrow().has_unsaved();
         match self.mode.get() {
-            Mode::Ready | Mode::Loading if !running => {
-                if unsaved {
-                    // Keep the text on screen: it is not stored anywhere else.
-                    self.set_notice(Some(not_saved_text()));
-                } else {
-                    self.set_mode(Mode::NotInstalled);
-                }
-            }
+            // Open pads stay on screen whatever the service says (it also
+            // reports "stopped" while it shuts down): their text may exist
+            // nowhere else. A save that fails shows the band instead.
+            Mode::Loading if !running => self.set_mode(Mode::NotInstalled),
             Mode::NotInstalled | Mode::Unreachable if running => self.load(),
             // A reload failed elsewhere: show only the band, unless the
             // window holds text the daemon never got (it stays visible).
-            Mode::Ready if !writable && !unsaved => self.load(),
+            Mode::Ready if running && !writable && !unsaved => self.load(),
             _ => {}
         }
         self.update_band();
@@ -243,8 +242,9 @@ impl ScratchpadUi {
              .ubikit-scratchpad-text {{ font-size: {size}pt; }}\n",
             opacity_alpha(opacity)
         );
-        if *self.css_text.borrow() != css {
-            self.css.load_from_string(&css);
+        let provider = self.css.borrow().clone();
+        if let Some(provider) = provider.filter(|_| *self.css_text.borrow() != css) {
+            provider.load_from_string(&css);
             *self.css_text.borrow_mut() = css;
         }
     }
@@ -659,6 +659,7 @@ impl ScratchpadUi {
             .heading_use_markup(false)
             .body_use_markup(false)
             .extra_child(&entry)
+            .focus_widget(&entry)
             .build();
         dialog.add_responses(&[
             ("cancel", &gettext("Cancel")),
@@ -849,7 +850,8 @@ impl ScratchpadUi {
         w.tab_view.set_sensitive(ready);
         w.footer.set_sensitive(ready);
         match mode {
-            Mode::Ready | Mode::Unreadable => w.body.set_visible_child_name("pads"),
+            Mode::Ready => w.body.set_visible_child_name("pads"),
+            Mode::Unreadable => w.body.set_visible_child_name("unreadable"),
             Mode::Loading => w.body.set_visible_child_name("blank"),
             Mode::NotInstalled => {
                 w.status.set_title(&gettext("Scratchpad is not installed"));
@@ -948,19 +950,16 @@ impl ScratchpadUi {
 
     fn update_band(&self) {
         let Some(w) = self.widgets() else { return };
-        let unreadable = self.mode.get() == Mode::Unreadable;
-        let text = if unreadable {
-            Some(not_opened_text())
-        } else if let Some(notice) = self.notice.borrow().clone() {
+        let text = if let Some(notice) = self.notice.borrow().clone() {
             Some(notice)
         } else if self.state.borrow()["save_error"] == true && self.mode.get() == Mode::Ready {
             Some(not_saved_text())
         } else {
             None
         };
-        w.band_actions.set_visible(unreadable);
         if let Some(text) = &text {
             w.band_label.set_text(text);
+            w.band_label.set_tooltip_text(Some(text));
         }
         w.band.set_reveal_child(text.is_some());
     }
@@ -1317,6 +1316,7 @@ impl ScratchpadUi {
         let tab_bar = adw::TabBar::builder()
             .view(&tab_view)
             .autohide(false)
+            // Expanded tabs squeezed into 380 px make libadwaita 1.5 warn.
             .expand_tabs(false)
             .hexpand(true)
             .end_action_widget(&add)
@@ -1344,37 +1344,58 @@ impl ScratchpadUi {
         // The strip is the handle: the window moves by it, not by its body.
         let handle = gtk::WindowHandle::builder().child(&header).build();
 
+        // The band over the pads: one message, at most three lines.
         let band_label = gtk::Label::builder()
+            .wrap(true)
+            .lines(3)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .xalign(0.0)
+            .hexpand(true)
+            .build();
+        let band_row = gtk::Box::builder()
+            .spacing(8)
+            .css_classes(["ubikit-scratchpad-band"])
+            .build();
+        band_row.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        band_row.append(&band_label);
+        let band = gtk::Revealer::builder().child(&band_row).build();
+
+        // An unreadable file (§10.6): the band is all the window shows, in
+        // the body, scrolled so the window keeps its minimum size.
+        let unreadable_label = gtk::Label::builder()
+            .label(not_opened_text())
             .wrap(true)
             .xalign(0.0)
             .hexpand(true)
             .build();
-        let band_row = gtk::Box::builder().spacing(8).build();
-        band_row.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
-        band_row.append(&band_label);
+        let unreadable_row = gtk::Box::builder().spacing(8).build();
+        unreadable_row.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        unreadable_row.append(&unreadable_label);
         let try_again = gtk::Button::with_label(&gettext("Try again"));
         let open_folder = gtk::Button::with_label(&gettext("Open folder"));
         let set_aside = gtk::Button::with_label(&gettext("Set aside and start over"));
         set_aside.add_css_class("destructive-action");
-        let band_actions = gtk::FlowBox::builder()
+        let unreadable_actions = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .column_spacing(6)
             .row_spacing(6)
             .max_children_per_line(3)
             .build();
         for b in [&try_again, &open_folder, &set_aside] {
-            band_actions.insert(b, -1);
+            unreadable_actions.insert(b, -1);
         }
-        let band_actions_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        band_actions_box.append(&band_actions);
-        let band_box = gtk::Box::builder()
+        let unreadable_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
+            .spacing(8)
+            .valign(gtk::Align::Start)
             .css_classes(["ubikit-scratchpad-band"])
             .build();
-        band_box.append(&band_row);
-        band_box.append(&band_actions_box);
-        let band = gtk::Revealer::builder().child(&band_box).build();
+        unreadable_box.append(&unreadable_row);
+        unreadable_box.append(&unreadable_actions);
+        let unreadable = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&unreadable_box)
+            .build();
 
         let search_entry = gtk::SearchEntry::builder().hexpand(true).build();
         let search_bar = gtk::SearchBar::builder()
@@ -1396,6 +1417,7 @@ impl ScratchpadUi {
         let body = gtk::Stack::builder().vexpand(true).build();
         body.add_named(&tab_view, Some("pads"));
         body.add_named(&status, Some("status"));
+        body.add_named(&unreadable, Some("unreadable"));
         body.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("blank"));
         body.set_visible_child_name("blank");
 
@@ -1405,8 +1427,17 @@ impl ScratchpadUi {
                 ui.apply_mark(mark);
             }
         });
-        let format_revealer = gtk::Revealer::builder()
+        // Scrolls sideways below its natural width, so the window can still
+        // shrink to its 280 px minimum.
+        let bar_scroller = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_width(true)
+            .propagate_natural_height(true)
             .child(&bar)
+            .build();
+        let format_revealer = gtk::Revealer::builder()
+            .child(&bar_scroller)
             .transition_type(gtk::RevealerTransitionType::SlideUp)
             .build();
         let format_toggle = gtk::ToggleButton::builder()
@@ -1448,9 +1479,10 @@ impl ScratchpadUi {
             .default_height(DEFAULT_SIZE.1)
             .width_request(MIN_SIZE.0)
             .height_request(MIN_SIZE.1)
-            .css_classes(["ubikit-scratchpad"])
             .content(&content)
             .build();
+        // Added, not set: the builder's css-classes would drop `background` and `csd`.
+        window.add_css_class("ubikit-scratchpad");
 
         let w = Widgets {
             window: window.clone(),
@@ -1460,7 +1492,6 @@ impl ScratchpadUi {
             pin: pin.clone(),
             band,
             band_label,
-            band_actions: band_actions_box,
             body,
             status,
             status_retry: status_retry.clone(),
@@ -1538,6 +1569,8 @@ impl ScratchpadUi {
                 return;
             };
             if n == 2 && on_tab(&bar, x, y) {
+                // Ours, not the window handle's (it would maximize).
+                g.set_state(gtk::EventSequenceState::Claimed);
                 // The first press selected the tab; rename it once that settled.
                 let weak = weak.clone();
                 glib::idle_add_local_once(move || {
