@@ -10,7 +10,7 @@ schemas:
 
 test: schemas
 	cargo test --workspace
-	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api --test dbus_monitor --test dbus_clipboard -- --test-threads=1'
+	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikitd --test dbus_api --test dbus_monitor --test dbus_clipboard --test dbus_tools -- --test-threads=1'
 	dbus-run-session -- sh -c 'UBIKIT_TEST_BUS="$$DBUS_SESSION_BUS_ADDRESS" cargo test -p ubikit-helper --test helper_bus -- --test-threads=1'
 
 node_modules: package.json
