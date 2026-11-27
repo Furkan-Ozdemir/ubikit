@@ -1787,7 +1787,8 @@ seçeneği ekle"); tasarım onaylandı.
   çıkar); raf gizlenip çıkar (öğeleri daemon'dadır). Ardından daemon `Msg::Shutdown` yoluyla (`stop_all`,
   `gio::Settings::sync`) 0 koduyla çıkar; `ubikitd.service`'in `Restart=always` + `RestartSec=1`'i onu yeni dille geri
   getirir. Ayarlar uygulaması `io.github.furkan.Ubikit1`'in yeni sahibini (en çok 15 s) bekler, `LANGUAGE`'ı
-  oturumunkine döndürür ve kendini `--page=general` ile yeniden çalıştırır (`exec`). Not kaybı yoktur.
+  oturumunkine döndürür ve kendini `--page=general` ile yeniden çalıştırır (`exec`). Not kaybı yoktur: karalama
+  defteri diskte olmayan not tutuyorsa çıkmayı reddeder ve `Restart` vazgeçilir (§28), "Şimdi uygula" nedeni gösterir.
 - **GNOME Shell eklentisi:** gnome-shell'in yerel ayarı süreç genelidir, eklenti başına değiştirilemez. Bu yüzden
   `i18n/mo.js` saf bir `.mo` okuyucusudur (iki bayt sırası, bağlam `\x04`, çoğul biçimleri `Plural-Forms`
   başlığından genel bir C ifade ayrıştırıcısıyla; okunamayan başlıkta İngilizce kural; dizin `nplurals`'a kırpılır).
@@ -1817,26 +1818,39 @@ simgesinde"); koordinatör kararları:
   "Ubikit'i başlat" (`Start Ubikit`) — `panel/service-menu.js` `serviceMenuItem(health)`. Sol tık bugünkü gibi paneli
   açar; dokunmada panel artık parmak kalkınca açılır (uzun basmayla ayrılabilsin diye; `PressRouter`). Menünün kendi
   `PopupMenuManager`'ı vardır.
-- **Kapat:** eklenti D-Bus'ta yeni `Quit()` yöntemini çağırır (API sürümü 1 kalır; yalnızca ek). Daemon hemen yanıt
-  verir; §27'nin yolu yeniden kullanılır: `ubikit-scratchpad` ve `ubikit-shelf` `AppActivator::quit` ile kaydederek
-  çıkar (çalışmayan uygulama başlatılmaz). Ardından `ServiceUnit::stop_own_unit`: systemd kullanıcı yöneticisine
+- **Kapat:** eklenti D-Bus'ta yeni `Quit()` yöntemini çağırır (API sürümü 1 kalır; yalnızca ek). §27'nin yolu yeniden
+  kullanılır: `ubikit-scratchpad` ve `ubikit-shelf` `AppActivator::quit` ile kaydederek çıkar (çalışmayan uygulama
+  başlatılmaz); `Quit` (ve `Restart`) ikisi çıktıktan sonra yanıt verir. Karalama defterinin `quit` eylemi yalnızca
+  diskte olmayan hiçbir şey kalmadığında çıkar (`logic::quit_step`/`after_quit_saves`: yalnızca pencerede olan
+  sekme, yazılamayan metin, kenar şeridi ya da başarısız kayıt → reddeder, pencereyi şeridiyle ve gerekirse
+  "Kaydedilmemiş notlar kaybolacak." sorusuyla gösterir ve veri yolunda kalır); düz SIGTERM (oturum kapanışı) bugünkü
+  en-iyi-çaba kaydını korur. Bir uygulama reddederse, 5 s içinde çıkmazsa ya da çağrı başarısız olursa `Quit`/`Restart`
+  **vazgeçilir**: hizmet çalışmaya devam eder, yöntem çevrilmiş nedenle `Failed` döner ("The scratchpad has unsaved
+  notes" → "Karalama Defteri'nde kaydedilmemiş notlar var", "The shelf did not close" → "Raf kapanmadı"); eklenti
+  bunu bildirim olarak gösterir ve `stoppedByUser`'ı geri alır, ayarlar uygulamasının "Şimdi uygula"sı bildirim
+  şeridinde gösterir. Uygulamalar çıktıysa `ServiceUnit::stop_own_unit`: systemd kullanıcı yöneticisine
   (`org.freedesktop.systemd1`, `NO_AUTO_START`) `GetUnitByPID(kendi pid)` sorulur; birimin `Id`'si `ubikitd.service`
   ise `StopUnit("ubikitd.service", "replace")` çağrılır. systemd SIGTERM gönderir → olağan `Msg::Shutdown`
   (`stop_all`: her özellik durur, Super+V GNOME'a geri verilir; `gio::Settings::sync`). Açıkça durdurulan birimde
   `Restart=always` uygulanmaz, hizmet durmuş kalır. Süreç bu birim değilse (elle başlatılmış, systemd yok — testler)
   hizmet kendisi kapanır (çıkış 0). İkinci bir `Quit`/`Restart` bir şey değiştirmez.
 - **Kapalıyken:** eklentinin istemcisi (`dbus/client.js`) `stoppedByUser` durumuna geçer: `refresh`, `invoke`,
-  `getState` hiçbir çağrı yapmaz (her çağrı hizmeti D-Bus ile yeniden başlatırdı), sağlık `{serviceDown: true,
-  stopped: true}`. Durum modül düzeyindedir: eklentinin kapatılıp açılması (ekran kilidi, §27 dil değişikliği) onu
+  `getState` hiçbir çağrı yapmaz (her çağrı hizmeti D-Bus ile yeniden başlatırdı), giden hizmetin son durumlarından
+  yalnızca `stopped` olanlar iletilir, sağlık `{serviceDown: true, stopped: true}`. Hiçbir pasif çağrı hizmeti
+  başlatmaz: ayarlar uygulamasının Sistem İzleyicisi kirası zamanlayıcıdan gönderildiği için `NoAutoStart` ile gider
+  (`live::invoke_if_running`); hizmeti yalnızca açık bir kullanıcı eylemi başlatır. Durum modül düzeyindedir: eklentinin kapatılıp açılması (ekran kilidi, §27 dil değişikliği) onu
   korur; yeni oturum onsuz başlar. Ayarlar uygulaması açıksa bilinen "hizmet çalışmıyor" durumunu gösterir.
 - **Başlat:** menüdeki "Ubikit'i başlat", paneldeki "Hizmeti yeniden başlat" (kapalıyken) ya da "Ubikit Ayarları"
   `startService()` çağırır: durum kalkar, `GetCatalog` hizmeti D-Bus ile etkinleştirir (`SystemdService=
   ubikitd.service` → systemd başlatır; eklentiden kabuk komutu yok); gösterge bir yeniden başlatmadan sonraki gibi
   bağlanır. Başka biri hizmeti başlatırsa (ayarlar uygulaması, `Gio.bus_watch_name` adın önce bırakılıp sonra yeniden
   alındığını görür) durum da kalkar.
-- **Temizleme modu:** kilitliyken menüye ulaşılamaz. Yine de bir `Quit` gelirse daemon `cleaning_mode`'u durdurur ve
-  `{"status": "stopped"}` durumu kilidi `disabled` nedeniyle bitirir; yalnızca kaybolan hizmet (durum yok) yerel kilidi
-  bitirmez (D33).
+- **Temizleme modu:** kilitliyken menüye ulaşılamaz. Yine de bir `Quit` gelirse kilit `disabled` nedeniyle biter:
+  `Quit` daemon'a `quitting` işaretini koyar ve `cleaning_mode`'un durmuş durumu `{"status": "stopped", "quit": true}`
+  olur; özellik kapatılır ya da kaldırılırsa `{"status": "stopped", "disabled": true}`. Başka her hizmet durması
+  (yeniden başlatma, SIGTERM, çökme, kaybolan hizmet) işaretsizdir ve §18'deki gibi yerel kilit sürer.
+- **Yarış (bilinen):** eski hizmet hâlâ kaydedip dururken basılan "Ubikit'i başlat" eski sahibe ulaşabilir; birim hemen
+  ardından durursa gösterge "çalışmıyor" gösterir, panelin bir sonraki açılışı hizmeti yeniden başlatır.
 - `Quit` eklentiyi kapatmaz, hiçbir ayarı değiştirmez; sonraki oturum açılışında Ubikit her zamanki gibi başlar.
 - **Çeviri:** "Quit Ubikit" → "Ubikit'i kapat", "Start Ubikit" → "Ubikit'i başlat"; `panel/service-menu.js`
   `po/POTFILES`'ta.
