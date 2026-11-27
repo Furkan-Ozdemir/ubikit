@@ -176,7 +176,49 @@ export class CleaningMode {
         }
     }
 
+    /** Never a lock without a way out, and never a mode stuck waiting: a Shell call that throws ends the attempt like a failed grab. */
     _lockNow() {
+        let overlay = null;
+        let surface = null;
+        try {
+            return this._lockOrThrow(built => {
+                overlay = built.overlay;
+                surface = built.surface;
+            });
+        } catch (e) {
+            console.warn(`Ubikit: cleaning mode could not lock the keyboard: ${e.message}`);
+            if (this._lock) {
+                // Armed already: the usual teardown pops the modal and reports.
+                this._finish('grab_failed');
+                return false;
+            }
+            try {
+                surface?.close('grab_failed');
+            } catch (closeError) {
+                console.warn(`Ubikit: cleaning mode could not close its surface: ${closeError.message}`);
+            }
+            return this._lockFailed(overlay);
+        }
+    }
+
+    /** No keyboard grab (or no overlay): no lock. `overlay` is destroyed when there is one. */
+    _lockFailed(overlay) {
+        const env = this._env;
+        try {
+            overlay?.destroy();
+        } catch (e) {
+            console.warn(`Ubikit: cleaning mode could not destroy its overlay: ${e.message}`);
+        }
+        this._phase = 'idle';
+        env.bell(_('Could not lock the keyboard'));
+        env.osd('dialog-warning-symbolic', _('Could not lock the keyboard'));
+        this._report(false, 'grab_failed');
+        this._becameIdle();
+        return false;
+    }
+
+    /** `built` is told about the overlay and surface as soon as each exists, for the cleanup on a throw. */
+    _lockOrThrow(built) {
         const env = this._env;
         const minutes = minutesOf(this._prefs);
         const overlay = env.buildOverlay({
@@ -185,6 +227,7 @@ export class CleaningMode {
             minutes,
             onUnlock: () => this.stop('button'),
         });
+        built({overlay, surface: null});
         const surface = new ModalSurface({
             env,
             actionMode: env.actionModes.NONE,
@@ -194,16 +237,9 @@ export class CleaningMode {
             closeOnOverview: false,
             closeOnLock: true,
         });
-        if (!surface.open(overlay.root, overlay.content)) {
-            // Never a lock without a way out: no keyboard grab, no lock.
-            overlay.destroy();
-            this._phase = 'idle';
-            env.bell(_('Could not lock the keyboard'));
-            env.osd('dialog-warning-symbolic', _('Could not lock the keyboard'));
-            this._report(false, 'grab_failed');
-            this._becameIdle();
-            return false;
-        }
+        built({overlay, surface});
+        if (!surface.open(overlay.root, overlay.content))
+            return this._lockFailed(overlay);
         const lock = {surface, overlay, counter: new UnlockCounter(), minutes, elapsed: 0,
             safetyId: null, minuteId: null, offs: [], restores: []};
         this._lock = lock;

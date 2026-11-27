@@ -181,6 +181,52 @@ await atest('grab without keyboard: no lock, bell, OSD, grab_failed', async () =
     eq(await mode.start('panel'), true, 'a later attempt locks');
 });
 
+await atest('an overlay that fails to build: no lock, idle again, grab_failed', async () => {
+    const timers = new FakeTimers();
+    const env = new FakeCleaningEnv(timers);
+    const reports = [];
+    let idle = 0;
+    const client = {
+        invoke(feature, action, args) {
+            reports.push(args);
+            return Promise.resolve({});
+        },
+    };
+    const mode = new CleaningMode({client, env, onIdle: () => idle++});
+    mode.onStates(statesOf({}));
+    env.buildOverlay = () => {
+        throw new Error('monitor 3 is gone');
+    };
+    eq(await mode.start('panel'), false);
+    eq(mode.busy, false, 'not stuck in waiting');
+    eq(mode.active, false);
+    eq(env.pushed.length, 0);
+    eq(env.held, 0);
+    eq(timers.pending(), 0);
+    eq(env.bells.length, 1);
+    eq(env.osds, [['dialog-warning-symbolic', 'Could not lock the keyboard']]);
+    eq(reports, [{active: false, reason: 'grab_failed'}]);
+    eq(idle, 1);
+    // A Shell call failing after the overlay exists destroys that overlay.
+    const later = setup();
+    later.env.buildOverlay = function (options) {
+        const overlay = FakeCleaningEnv.prototype.buildOverlay.call(this, options);
+        this.pushModal = () => {
+            throw new Error('pushModal failed');
+        };
+        return overlay;
+    };
+    eq(await later.mode.start('panel'), false);
+    eq(later.env.overlays.length, 1);
+    ok(later.env.overlays[0].destroyed, 'the half-built overlay is destroyed');
+    eq(later.mode.busy, false);
+    eq(later.env.held, 0);
+    eq(later.reports, [{active: false, reason: 'grab_failed'}]);
+    delete later.env.pushModal;
+    later.env.buildOverlay = FakeCleaningEnv.prototype.buildOverlay;
+    eq(await later.mode.start('panel'), true, 'a later attempt locks');
+});
+
 await atest('waits for the mouse button, at most 5 s', async () => {
     const released = setup();
     released.env.buttonsHeld = true;
