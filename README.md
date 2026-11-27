@@ -21,8 +21,7 @@ with graphs, top bar readouts, alerts, optional read-only administrator helper. 
 Files Shortcuts and the Package Installer. Phase 4 is not planned. The design is in
 `docs/superpowers/specs/2026-10-14-ubikit-asama5-pano-dosyalar-design.md`.
 
-The Dynamic Island features were moved to the last phase (Phase 10) by decision, so the phases in between
-ship without them.
+Phase 6 (Daily Tools) is in progress; Phases 7, 8 and 9 come next. Phase 3 is not planned.
 
 ### Known differences from the macOS app
 

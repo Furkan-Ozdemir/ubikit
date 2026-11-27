@@ -41,7 +41,8 @@ sayfa.
 
 - **`radial_menu`, `command_bar`, `wallpaper`:** kullanıcı kararıyla yapılmayacak (§2). Kimlikleri katalogda
   saklıdır ama hiçbir kullanıcı yüzeyinde görünmez.
-- **Aşama 3 (Pencereler) ve Aşama 10 (Dynamic Island, `island_*`)** özelliklerinin tamamı (§2).
+- **Aşama 3 (Pencereler)** özelliklerinin tamamı (§2). Dynamic Island (eski Aşama 10, `island*`) yol haritasından
+  tamamen kaldırıldı (§2).
 - `quick_toggles` için Vorssaint'in GNOME'da zaten bulunan ya da kullanıcının istemediği eylemleri: Karanlık/açık mod,
   Klavye ışığı, Mikrofonu sustur (Aşama 1 `mic_mute` var), Ekranı kilitle, Ekranı kapat, Ekran koruyucu, Masaüstü
   simgeleri (ding eklentisini kapatıp açmak), Gece ışığı, Rahatsız etmeyin, Wi-Fi, Bluetooth (R§11.3, D3). GNOME Hızlı
@@ -56,35 +57,41 @@ sayfa.
 
 ## 2. Yol haritası ve katalog görünürlüğü değişikliği
 
-**Karar (2026-10-28):** Aşama 3 (Pencereler) ve Aşama 10 (Dynamic Island) yapılmayacak; Aşama 6'da yalnızca bu
+**Karar (2026-10-28):** Aşama 3 (Pencereler) yapılmayacak; Aşama 6'da yalnızca bu
 dört özellik yapılır (`radial_menu`, `command_bar`, `wallpaper` yapılmayacak). Uygulama sırası **6 → 7 → 8 → 9** olur.
 Aşama 0 spec'inin §3'üne aynı commit'te tek satırlık karar notu eklenir.
+
+**Karar (2026-11-27):** Dynamic Island (eski Aşama 10, `island*`) tamamen kaldırıldı: `dynamic_island` grubu ve 13
+girdisi katalogdan silinir, kimlikler emekliye ayrılır (`RETIRED_IDS`, §2.2) ve yeniden kullanılmaz. Bu kimlikleri
+anan bir dışa aktarım dosyası hatasız içe aktarılır, kimlik `skipped`'e düşer (§2.3).
 
 **Görünürlük kuralı (kullanıcı kararı, Aşama 5 §2'deki "Planlanmadı" rozetinin yerine geçer):** planlanmayan ve
 Ubuntu'da desteklenmeyen hiçbir katalog girdisi kullanıcıya **hiçbir yerde** gösterilmez: Özellik Merkezi, ayar
 araması, sihirbaz, ön ayarlar, üst bar paneli, eklenti, hızlı panel. Girdiler katalogda **saklı kimlik** olarak kalır
 (ID'ler kalıcıdır, asla yeniden kullanılmaz/adlandırılmaz, Aşama 0 §4) ve ayar içe aktarımında hata üretmez.
 
-### 2.1 Gizlenen girdiler (40)
+### 2.1 Gizlenen girdiler (27)
 
 | Neden | Girdiler |
 |---|---|
 | Aşama 3 bırakıldı (8) | `switcher`, `dock_preview`, `dock_click`, `window_maximizer`, `window_layout`, `auto_quit`, `spaces_order`, `quit_window_protection` |
 | Aşama 4 bırakıldı (13, Aşama 5 §2) | `scroll_inverter`, `scroll_horizontal`, `focus_follows_mouse`, `smooth_scroll`, `linear_scroll`, `mouse_acceleration`, `mouse_navigation`, `mouse_button_shortcuts`, `middle_click`, `mouse_click_debounce`, `keyboard_debounce`, `text_snippets`, `super_key` |
-| Aşama 10 bırakıldı (13) | `island`, `island_calendar`, `island_notifications`, `island_gestures`, `island_timer`, `island_accessories`, `island_lyrics`, `island_queue`, `island_live_equalizer`, `island_downloads`, `island_agents`, `island_watch`, `island_mascot` |
 | Aşama 6'dan çıkarıldı (3) | `radial_menu`, `command_bar`, `wallpaper` |
 | `support = none` (3 ek; `window_maximizer`, `spaces_order` zaten Aşama 3'te) | `nautilus_rename`, `music_block`, `extra_brightness` |
 
-Kalan **37** girdi görünür. `windows_dock`, `mouse_keyboard` ve `dynamic_island` gruplarında görünür girdi kalmaz;
-bu gruplar da gösterilmez.
+Kalan **37** girdi görünür (katalogda toplam 64 girdi). `windows_dock` ve `mouse_keyboard` gruplarında görünür girdi
+kalmaz; bu gruplar da gösterilmez.
 
 ### 2.2 Çekirdek (`ubikit-core::catalog`)
 
 ```rust
 /// Roadmap phases the user decided not to build (Phase 5 spec §2, Phase 6 spec §2).
-pub const DROPPED_PHASES: &[u8] = &[3, 4, 10];
+pub const DROPPED_PHASES: &[u8] = &[3, 4];
 /// Single features dropped from a phase that is still built (Phase 6 spec §2).
 pub const DROPPED_IDS: &[&str] = &["radial_menu", "command_bar", "wallpaper"];
+/// Ids removed from the catalog for good (Dynamic Island, the old Phase 10,
+/// removed 2026-11-27). Settings may still name them; they are never reused.
+pub const RETIRED_IDS: &[&str] = &["island", "island_calendar", /* … 13 island* ids */ "island_mascot"];
 
 impl Entry {
     /// Still on the roadmap: neither its phase nor the feature itself was dropped.
@@ -99,8 +106,10 @@ pub fn visible() -> impl Iterator<Item = &'static Entry> { CATALOG.iter().filter
 
 - `catalog::find(id)` saklı kimlikleri de bulmaya devam eder (iç kullanım, içe aktarma, testler).
 - Yeni katalog testi `hidden_entries_are_reserved` (eski `phase_four_is_not_planned`'ın yerine): §2.1 tablosundaki
-  40 kimlik tam olarak `!visible()` olanlardır; hepsi `implemented = false`; görünür girdi sayısı 37; hiçbir ön ayar
-  görünmeyen bir girdi içermez; `DROPPED_PHASES == [3, 4, 10]`. `dynamic_island_is_the_last_phase` değişmez.
+  27 kimlik tam olarak `!visible()` olanlardır; hepsi `implemented = false`; görünür girdi sayısı 37; hiçbir ön ayar
+  görünmeyen bir girdi içermez; `DROPPED_PHASES == [3, 4]`. `dynamic_island_is_the_last_phase` kaldırılır; yerine
+  `retired_ids_are_never_reused`: `RETIRED_IDS` 13 `island*` kimliğidir ve hiçbir katalog girdisi bunlardan birini
+  kullanmaz.
 
 ### 2.3 `GetCatalog` (D1)
 
@@ -109,11 +118,13 @@ pub fn visible() -> impl Iterator<Item = &'static Entry> { CATALOG.iter().filter
   özellikleri kimlikle arar ve bilinmeyeni yok sayar). `planned` alanı korunur ve döndürülen her girdide `true`'dur
   (Aşama 5 istemcileri için).
 - `SetInstalled`/`SetEnabled`/`Invoke` saklı bir kimlikle çağrılırsa bugünkü gibi `NotImplemented` döner
-  (`UnknownFeature` değil: kimlik bilinir ama sunulmaz).
+  (`UnknownFeature` değil: kimlik bilinir ama sunulmaz). Emekli kimlikler (`RETIRED_IDS`) katalogda yoktur; onlarla
+  çağrı, bilinmeyen her kimlik gibi `UnknownFeature` döner.
 - **İçe aktarma:** `transfer::plan_import` saklı kimlikleri `installed-features` listesinden bugünkü gibi
   `skipped`'e (`installed-features:<id>`) alır; hata yok. Saklı özelliklerin GSettings şeması yoktur, dolayısıyla
-  başka anahtar etkilenmez. Test: `reserved_ids_are_skipped_on_import` (`window_layout`, `island`, `wallpaper`,
-  `nautilus_rename` → `skipped`, `Ok`).
+  başka anahtar etkilenmez. Test: `reserved_ids_are_skipped_on_import` (`window_layout`, `wallpaper`, `nautilus_rename`
+  ve emekli `island` → `skipped`, `Ok`; emekli özelliğin kendi anahtarı `io.github.furkan.Ubikit.island/enabled` da
+  bilinmeyen anahtar olarak `skipped`).
 - **Ön ayarlar:** `windows` ön ayarının dört özelliği de Aşama 3'tür; ön ayar `PRESETS`'ten **kaldırılır** (kalanlar:
   `essential`, `battery`). Kök şemadaki `last-preset = 'windows'` değeri geçerli kalır ve zararsızdır:
   `preset_offer::pending_offer` bilinmeyen ön ayarda zaten boş döner; sihirbaz yalnızca katalogdaki ön ayarları
@@ -164,7 +175,7 @@ gibi Başlık Düzenindedir (D21):
 Yalnızca gerçek bilinmeyenler kapıyla kapatılır; Aşama 5'te kanıtlanmış desenler (modal St yüzey, D-Bus
 etkinleştirmeli GTK4 penceresi + Shell konumlandırması, `trash:///`, GSettings yazımı) kapı değildir. Prototipler
 `tools/proto/` altında kalır ve `make install` ile kurulmaz. Önce yalıtılmış iç içe/başsız kabukta (özel veriyolu,
-geçici HOME/XDG, `GSETTINGS_BACKEND=memory`, Mutter RemoteDesktop ile sanal klavye/işaretçi; Aşama 5 G1/G2 düzeni),
+geçici HOME/XDG, `GSETTINGS_BACKEND=keyfile`, Mutter RemoteDesktop ile sanal klavye/işaretçi; Aşama 5 G1/G2 düzeni),
 sonra gerçek oturumda (dconf anlık görüntüsüyle, §23) çalıştırılır. Fiziksel tuş gerektiren ölçütler **(elle)**
 işaretlidir: kullanıcı basar, ajan sonucu ölçer. Her kapının sonucu kapı görevinin commit'inde bu bölüme ve §25'e tek
 satırla yazılır ("G1 sonucu: başarılı/başarısız — kanıt: …").
@@ -322,7 +333,8 @@ alır → her düzenlemeden 0,8 s sonra `save {id, text}` → daemon atomik yaza
 
 ```
 crates/ubikit-core/src/
-  catalog.rs        DROPPED_PHASES = [3, 4, 10], DROPPED_IDS, Entry::visible(), visible(); dört özellik implemented;
+  catalog.rs        DROPPED_PHASES = [3, 4], DROPPED_IDS, RETIRED_IDS, Entry::visible(), visible(); dört özellik
+                    implemented; `dynamic_island` grubu ve 13 `island*` girdisi silinir;
                     side/support düzeltmeleri (§2, §3)
   presets.rs        `windows` ön ayarı kaldırılır (§2.3)
   runtime.rs        catalog_json yalnızca görünür girdiler ve dolu gruplar (§2.3)
@@ -1378,11 +1390,13 @@ kapmasına dokunmaz.
 
 ### 19.1 `ubikit-core` birim testleri
 
-- `catalog`: `hidden_entries_are_reserved` (§2.2: 40 gizli kimlik, 37 görünür, gizlilerin hepsi uygulanmamış, ön
+- `catalog`: `hidden_entries_are_reserved` (§2.2: 27 gizli kimlik, 37 görünür, gizlilerin hepsi uygulanmamış, ön
   ayarlar yalnızca görünür girdiler), `implemented_set_matches_phase_six`, `tools_entries_match_phase_six`,
-  `dynamic_island_is_the_last_phase` (değişmez); `presets_reference_visible_features` (2 ön ayar).
-- `runtime`: `catalog_json` gizli girdi ve boş grup içermez (`windows_dock`, `mouse_keyboard`, `dynamic_island` yok),
-  her girdide `planned: true`; saklı kimlikle `set_installed` → `NotImplemented`.
+  `retired_ids_are_never_reused` (`dynamic_island_is_the_last_phase` kaldırıldı); `presets_reference_visible_features`
+  (2 ön ayar).
+- `runtime`: `catalog_json` gizli girdi ve boş grup içermez (`windows_dock`, `mouse_keyboard` yok), her girdide
+  `planned: true`; saklı kimlikle `set_installed` → `NotImplemented`; emekli kimlikle `set_installed`/`invoke`/`state`
+  → `UnknownFeature` (`retired_ids_are_unknown`).
 - `transfer`: `reserved_ids_are_skipped_on_import`.
 - `quick_launcher::clean_layout`: boş → varsayılan sıra; bilinmeyen/yinelenen atılır; eksik öğe komşusunun arkasına;
   gizli listede `ITEMS` dışı atılır; sonuç her zaman tam permütasyon; 64 sınırı.
@@ -1424,9 +1438,9 @@ kapmasına dokunmaz.
 
 Servis `UBIKIT_DESKTOP_FAKE=1`, `UBIKIT_SYSTEM_FAKE=1`, `GSETTINGS_BACKEND=memory` ve geçici XDG dizinleriyle başlar.
 
-1. `GetCatalog`: 37 girdi, gizli 40 kimliğin hiçbiri yok, üç boş grup yok, `presets` yalnız `essential` ve `battery`;
-   dört özellik `implemented: true`. `SetInstalled("window_layout", true)` → `NotImplemented`. Saklı kimlikli içe
-   aktarma `Ok` + `skipped`.
+1. `GetCatalog`: 37 girdi, gizli 27 kimliğin hiçbiri yok, iki boş grup yok, `presets` yalnız `essential` ve `battery`;
+   dört özellik `implemented: true`. `SetInstalled("window_layout", true)` → `NotImplemented`;
+   `SetInstalled("island", true)` → `UnknownFeature`. Saklı ve emekli kimlikli içe aktarma `Ok` + `skipped`.
 2. Dört özelliği kur → §13 durum alanlarının tamamı.
 3. Hızlı eylemler: `refresh`; `empty_trash {confirmed: true}` → `Calls` silinen adlar; `eject_all` → sahte UDisks
    çağrıları; `set_hidden_files true` → `Calls` iki yazım.
@@ -1557,12 +1571,12 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
 2. G1, G2 ve B1 sonuçları §4 ve §25'e kanıtıyla yazılmış; `capabilities.js` sabitleri ve `Cargo.toml` bağımlılığı
    sonuçla tutarlı.
 3. `make install` + oturum yenileme: Özellik Merkezi'nde dört özellik kurulabilir; "Pencereler ve Dock", "Klavye ve
-   Fare", "Dynamic Island" grupları, `radial_menu`, `command_bar`, `wallpaper`, `nautilus_rename`, `music_block`,
-   `extra_brightness` **hiçbir yerde yok** (hub, ayar aramasında "dock", "island", "wallpaper", "kaydırma" araması,
-   sihirbaz ön ayarları, üst bar paneli) (göz); "Pencereler" ön ayarı yok; "Planlanmadı" ve "Ubuntu'da desteklenmiyor"
+   Fare" grupları, `window_layout`, `radial_menu`, `command_bar`, `wallpaper`, `nautilus_rename`, `music_block`,
+   `extra_brightness` **hiçbir yerde yok** (hub, ayar aramasında "dock", "pencere düzeni", "wallpaper", "kaydırma"
+   araması, sihirbaz ön ayarları, üst bar paneli) (göz); "Pencereler" ön ayarı yok; "Planlanmadı" ve "Ubuntu'da desteklenmiyor"
    rozetleri hiçbir yerde yok; Aşama 7–9 girdileri "Yakında · Aşama N" rozetiyle görünür.
-4. `installed-features` içinde `window_layout` ve `island` olan bir dışa aktarım dosyası içe aktarılınca hata yok;
-   ikisi atlananlar listesinde.
+4. `installed-features` içinde `window_layout`, `wallpaper` ve emekli `island` olan bir dışa aktarım dosyası içe
+   aktarılınca hata yok; üçü atlananlar listesinde.
 5. **Hızlı panel:** Ctrl+Super+V gnome-text-editor üzerindeyken paneli imlecin monitöründe açar (göz: 3 sütun,
    dört Aşama 6 özelliği, `keep_awake`, `mic_mute` ve Aşama 5 araçları kuruluyken sekiz kutucuk, rozetler 1–8);
    `keep_awake` kurulu değilken kutucuğu yok, kurulunca ilk sırada. Oklar + Return,
@@ -1587,9 +1601,15 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
    G1 S ise ses/parlaklık/medya tuşları da (`wpctl get-volume` değişmez); Esc 4 kez + `a` + Esc 4 kez → kilit sürer;
    Esc 5 kez (aralar < 6 s) → açılır ve klavye odağı gnome-text-editor'a döner; Esc basılı tutmak tek basış sayılır;
    iki Esc arası 7 s bekleme diziyi sıfırlar. "Kilidi aç" tıklaması açar. Kilitliyken bir pencereye tıklamak hiçbir
-   şey yapmaz.
+   şey yapmaz. G1'den taşınanlar (elle, kilitliyken): tek başına Super basışı genel bakışı açmaz; Ctrl+Alt+T terminal,
+   Ctrl+Alt+Super+M hiçbir Ubikit/GNOME eylemi, Ctrl+Alt+Del oturum kapatma iletişim kutusu açmaz; AudioNext parçayı
+   değiştirmez (MPRIS başlığı aynı), ekran parlaklığı tuşları parlaklığı, klavye arka ışığı tuşları arka ışığı
+   değiştirmez.
 10. **Temizleme modu — görünür (G2 S ise; elle):** "Ekranı görünür tut" açıkken ekran görünür, sağ üstte HUD; pencere
-    tıklamaları, kaydırma ve üst bar engelli; HUD "Kilidi aç" çalışır. G2 F ise ayar satırı yok, dürüst not var.
+    tıklamaları, kaydırma ve üst bar engelli; HUD "Kilidi aç" çalışır. G2'den taşınanlar (elle): fiziksel fare
+    tekerleği ve dokunmatik yüzey kaydırması hiçbir pencereyi kaydırmaz; üst bardaki Ubikit menüsüne tıklamak menüyü
+    açmaz; imleç kilit boyunca görünür kalır; kaplama ekranda hiçbir şeyi değiştirmez (kilit sırasında ve öncesinde
+    ekran aynı görünür). G2 F ise ayar satırı yok, dürüst not var.
 11. **Güvenlik süresi:** `auto-unlock-minutes = 1` → kilit 60 ± 2 s sonra kendiliğinden açılır, OSD görünür; kaplamada
     "Kilit 1 dakika sonra kendiliğinden açılır". Ayarlardan "Klavyeyi şimdi kilitle" de kilitler; eklenti kapatılıp
     açılınca eski `lock_seq` yeniden kilitlemez.
@@ -1632,7 +1652,7 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
 - **Temizleme modunda fare** yalnızca "Kilidi aç" düğmesine tıklar (Vorssaint'te tıklamalar geçer); güvenlik amaçlı
   otomatik açılma Vorssaint'te yoktur. Güç düğmesi ve Ctrl+Alt+F1–F12 engellenemez. G1/G2 sonucuna göre medya
   tuşları ya da "Ekranı görünür tut" yedek davranışa düşebilir (§4).
-- **Hızlı panel** Island içinde açılmaz; Vorssaint'in "kapak kapalıyken uyanık" ve 15–480 dk süre listesi yerine
+- **Hızlı panel:** Vorssaint'in "kapak kapalıyken uyanık" ve 15–480 dk süre listesi yerine
   Ubikit `keep_awake`'in süreleri; mikrofon rozeti ve renk seçici seçenek kartı yok; panelde barındırılan araçlar
   yalnızca Hızlı eylemler ve URL temizle (diğerleri Aşama 7/8 ile). Ubikit'e özgü Raf kutucuğu var.
 - **Karalama defteri** gerçek bir yüzer panel değil, üstte tutulan GTK4 penceresidir: Alt+Tab ve Etkinlikler'de
@@ -1707,10 +1727,11 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
   Ctrl+Alt+Super+N kapalı, 5 dk / 1–60, 13 pt / 10–22, `never`, 12 sekme / 40 karakter / 16 MiB, 0,8 s, Esc×5 / 6 s,
   fare bırakma 5 s, 2,4 s hata, %62/%58, 420 px / 3 sütun); durum alanları (§13) ile eklentinin okuduğu alanlar (§7,
   §8.4, §9, §14) aynı (`order`, `hidden`, `open_seq`, `lock_seq`, `trash`, `eject`, `hidden_files`, `show_*`,
-  `pad_count`); gizli kimlik sayısı §2.1 (40) ↔ §19.1 ↔ §19.3 ↔ §23/3 aynı; not metni sinyallerde yok (§13 ↔ §16 ↔
+  `pad_count`); gizli kimlik sayısı §2.1 (27) ↔ §19.1 ↔ §19.3 ↔ §23/3 aynı; not metni sinyallerde yok (§13 ↔ §16 ↔
   §19.3/5 ↔ §23/17); `show-hidden` geri alınmaz (§8.2 ↔ §21 ↔ D6).
-- **Kapsam:** kullanıcı kararlarının hepsi yer aldı: dört özellik ve adları (§1, §3, D21); üç özelliğin ve Aşama 3/10'un
-  bırakılması, Aşama 0 notu (§2); gizli girdilerin hiçbir yerde görünmemesi, saklı kimlik + içe aktarma, rozetlerin
+- **Kapsam:** kullanıcı kararlarının hepsi yer aldı: dört özellik ve adları (§1, §3, D21); üç özelliğin ve Aşama 3'ün
+  bırakılması, Dynamic Island'ın kaldırılması, Aşama 0 notu (§2); gizli girdilerin hiçbir yerde görünmemesi, saklı
+  kimlik + içe aktarma, rozetlerin
   kaldırılması, `support = none` (§2, D1, D27); hızlı eylemlerde yalnız üç eylem, Aşama 2 çıkarma yolu, canlı gizli
   dosyalar anahtarı (§8); temizleme modunda modal kapma, medya tuşları, "Ekranı görünür tut" + tıklama engeli,
   "Kilidi aç", Esc×5/6 s, 5 dk güvenlik ayarı, dürüst VT/güç notu (§9); karalama defterinde ayrı GTK4 uygulaması +
