@@ -109,6 +109,13 @@ impl SaveQueue {
         self.failed.remove(pad_id);
     }
 
+    /// The user chose to lose everything unsent (a stranded window, §18).
+    pub fn discard(&mut self) {
+        self.pending.clear();
+        self.in_flight.clear();
+        self.failed.clear();
+    }
+
     pub fn has_unsaved(&self) -> bool {
         !(self.pending.is_empty() && self.in_flight.is_empty() && self.failed.is_empty())
     }
@@ -125,6 +132,76 @@ impl SaveQueue {
             .map(|(_, at)| at + SAVE_DEBOUNCE_MS)
             .min()
     }
+}
+
+/// What the band over the pads shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Band {
+    Hidden,
+    /// One message (a failed save, a refused action, `save_error`).
+    Message,
+    /// The notes file became unreadable while this window holds unsent text
+    /// (§18): the text stays, with Try again, Open folder and Set aside.
+    Stranded,
+}
+
+impl Band {
+    pub fn has_actions(self) -> bool {
+        self == Band::Stranded
+    }
+}
+
+/// `ready`: pads are shown; `writable`: the daemon can store them;
+/// `unsaved`: the queue owes it text; `message`: a notice or `save_error`.
+pub fn band(ready: bool, writable: bool, unsaved: bool, message: bool) -> Band {
+    if ready && !writable && unsaved {
+        Band::Stranded
+    } else if ready && message {
+        Band::Message
+    } else {
+        Band::Hidden
+    }
+}
+
+/// One step of hiding the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HideStep {
+    /// Send everything unsent, then decide with `after_flush`.
+    Flush,
+    /// Keep the window (the band says why).
+    Stay,
+    /// Ask "Unsaved notes will be lost." first; hide only on `discard_confirmed`.
+    AskDiscard,
+    /// Typed meanwhile: flush again.
+    Again,
+    Hide,
+}
+
+/// A hide was asked for; `explicit` is the user's or the daemon's request,
+/// not a focus change. A stranded window never hides without confirmation.
+pub fn hide_request(stranded: bool, explicit: bool) -> HideStep {
+    match (stranded, explicit) {
+        (true, true) => HideStep::AskDiscard,
+        (true, false) => HideStep::Stay,
+        (false, _) => HideStep::Flush,
+    }
+}
+
+/// After every answer to the flush: `refocused` is a focus-loss hide whose
+/// window got the focus back meanwhile.
+pub fn after_flush(all_ok: bool, unsaved: bool, refocused: bool) -> HideStep {
+    if !all_ok || refocused {
+        HideStep::Stay
+    } else if unsaved {
+        HideStep::Again
+    } else {
+        HideStep::Hide
+    }
+}
+
+/// The response of the "Unsaved notes will be lost." dialog that hides.
+pub fn discard_confirmed(response: &str) -> bool {
+    response == "close"
 }
 
 /// Focus left the window: hide unless pinned or one of our dialogs has it.
@@ -288,6 +365,52 @@ mod tests {
         assert_eq!(changed_span("same", "same"), (4, 4, String::new()));
         assert_eq!(changed_span("**x**", "x"), (0, 5, "x".to_string()));
         assert_eq!(changed_span("", "- "), (0, 0, "- ".to_string()));
+    }
+
+    #[test]
+    fn a_broken_file_with_unsent_text_strands_the_window_with_actions() {
+        // ready, writable, unsaved, message
+        assert_eq!(band(true, false, true, true), Band::Stranded);
+        assert_eq!(band(true, false, true, false), Band::Stranded);
+        assert_eq!(band(true, false, false, true), Band::Message);
+        assert_eq!(band(true, true, true, true), Band::Message);
+        assert_eq!(band(true, true, true, false), Band::Hidden);
+        assert_eq!(band(false, false, true, false), Band::Hidden);
+        assert!(Band::Stranded.has_actions());
+        assert!(!Band::Message.has_actions() && !Band::Hidden.has_actions());
+    }
+
+    #[test]
+    fn a_stranded_window_closes_only_after_the_user_confirms() {
+        assert_eq!(hide_request(true, true), HideStep::AskDiscard);
+        assert_eq!(hide_request(true, false), HideStep::Stay);
+        assert_eq!(hide_request(false, true), HideStep::Flush);
+        assert_eq!(hide_request(false, false), HideStep::Flush);
+        assert!(discard_confirmed("close"));
+        for other in ["copy", "cancel", ""] {
+            assert!(!discard_confirmed(other));
+        }
+        let mut q = SaveQueue::new();
+        q.edit("a", "x", 0);
+        q.flush();
+        q.sent("a", false);
+        q.discard();
+        assert!(!q.has_unsaved());
+        assert!(q.flush().is_empty());
+    }
+
+    #[test]
+    fn after_the_flush_the_window_hides_only_when_everything_landed() {
+        // all_ok, unsaved, refocused
+        assert_eq!(after_flush(true, false, false), HideStep::Hide);
+        assert_eq!(after_flush(false, true, false), HideStep::Stay);
+        assert_eq!(after_flush(true, true, false), HideStep::Again);
+        assert_eq!(after_flush(true, false, true), HideStep::Stay);
+        let mut q = SaveQueue::new();
+        q.edit("a", "x", 0);
+        assert!(!q.flush().is_empty());
+        q.sent("a", false);
+        assert_eq!(after_flush(false, q.has_unsaved(), false), HideStep::Stay);
     }
 
     #[test]

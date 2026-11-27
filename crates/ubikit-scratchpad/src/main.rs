@@ -61,7 +61,7 @@ fn main() -> glib::ExitCode {
 fn install_actions(app: &adw::Application, ui: &Rc<ScratchpadUi>) {
     let actions: [(&str, window::UiAction); 3] = [
         ("show", |ui| ui.show()),
-        ("hide", |ui| ui.request_hide()),
+        ("hide", |ui| ui.request_hide(true)),
         ("toggle", |ui| ui.toggle()),
     ];
     for (name, f) in actions {
