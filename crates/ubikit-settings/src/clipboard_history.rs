@@ -14,7 +14,7 @@ use ubikit_core::settings::{
     CH_AUTO_CLEAR_ON_SCREEN_OFF, CH_AUTO_CLEAR_ON_SLEEP, CH_IGNORED_APPS, CH_INCLUDE_IMAGES_FILES,
     CH_LIMIT, CH_SAVE_HISTORY, CH_SHORTCUT, CH_SHORTCUT_ENABLED, CH_SHOW_IN_PANEL,
     CH_SKIP_SENSITIVE, CH_TOPBAR_PREVIEW, CH_TOPBAR_PREVIEW_LENGTH, MIC_SHORTCUT, PP_SHORTCUT,
-    SH_SHORTCUT, SWITCHER_SHORTCUT,
+    SH_SHORTCUT, SP_SHORTCUT, SWITCHER_SHORTCUT,
 };
 
 use crate::app_picker::{app_display, pick_app};
@@ -43,6 +43,10 @@ const OTHERS: &[Other] = &[
     Other {
         schema: "shelf",
         key: SH_SHORTCUT,
+    },
+    Other {
+        schema: "scratchpad",
+        key: SP_SHORTCUT,
     },
 ];
 

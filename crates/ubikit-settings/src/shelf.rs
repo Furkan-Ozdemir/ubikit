@@ -13,7 +13,7 @@ use ubikit_core::clipboard::paste_rules::app_key;
 use ubikit_core::settings::{
     CH_SHORTCUT, MIC_SHORTCUT, PP_SHORTCUT, SH_CLEAR_ON_CLOSE, SH_CLOSE_AFTER_DROP, SH_DROP_ZONE,
     SH_DROP_ZONE_PLACEMENT, SH_EXCLUDED_APPS, SH_REMOVE_AFTER_DROP, SH_SHAKE_TO_OPEN, SH_SHORTCUT,
-    SH_SHORTCUT_ENABLED, SWITCHER_SHORTCUT,
+    SH_SHORTCUT_ENABLED, SP_SHORTCUT, SWITCHER_SHORTCUT,
 };
 
 use crate::app_picker;
@@ -45,6 +45,10 @@ const OTHERS: &[Other] = &[
     Other {
         schema: "paste_plain",
         key: PP_SHORTCUT,
+    },
+    Other {
+        schema: "scratchpad",
+        key: SP_SHORTCUT,
     },
 ];
 
