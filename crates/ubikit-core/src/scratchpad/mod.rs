@@ -103,12 +103,15 @@ pub fn default_name(template: &str, n: u32) -> String {
     template.replacen("%d", &n.to_string(), 1)
 }
 
-/// The smallest n ≥ 1 whose default name no pad uses.
+/// The smallest n ≥ 1 whose default name no pad uses. One of
+/// 1..=pads.len() + 1 is always free (a template without `%d` gives
+/// pads.len() + 1 when its one name is taken).
 pub fn next_default_number(pads: &[Pad], template: &str) -> u32 {
     let used: HashSet<&str> = pads.iter().map(|p| p.name.as_str()).collect();
-    (1..)
+    let last = pads.len() as u32 + 1;
+    (1..=last)
         .find(|n| !used.contains(default_name(template, *n).as_str()))
-        .unwrap_or(1)
+        .unwrap_or(last)
 }
 
 fn empty_pad(id: String, name: String) -> Pad {
@@ -129,6 +132,13 @@ impl Document {
         }
     }
 
+    /// Whether pads.json of this document stays within 16 MiB. Every change
+    /// that can grow it is checked here and undone when it does not fit, so
+    /// the store never writes a file that `persist::load` refuses.
+    fn fits(&self) -> bool {
+        persist::byte_len(self) <= MAX_DOC_BYTES
+    }
+
     fn index(&self, id: &str) -> Result<usize, PadError> {
         self.pads
             .iter()
@@ -136,14 +146,24 @@ impl Document {
             .ok_or(PadError::UnknownId)
     }
 
-    /// Appends an empty pad with the next default name and selects it.
+    /// Appends an empty pad with the next default name and selects it. An
+    /// empty or already used id is refused (`UnknownId`), as `load` would
+    /// refuse the file.
     pub fn create(&mut self, id: String, template: &str) -> Result<(), PadError> {
         if self.pads.len() >= MAX_PADS {
             return Err(PadError::Full);
         }
+        if id.is_empty() || self.index(&id).is_ok() {
+            return Err(PadError::UnknownId);
+        }
         let name = default_name(template, next_default_number(&self.pads, template));
         self.pads.push(empty_pad(id.clone(), name));
-        self.selected_id = id;
+        let old_selected = std::mem::replace(&mut self.selected_id, id);
+        if !self.fits() {
+            self.pads.pop();
+            self.selected_id = old_selected;
+            return Err(PadError::TooLarge);
+        }
         Ok(())
     }
 
@@ -157,7 +177,11 @@ impl Document {
         if self.pads[i].name == name {
             return Ok(false);
         }
-        self.pads[i].name = name;
+        let old = std::mem::replace(&mut self.pads[i].name, name);
+        if !self.fits() {
+            self.pads[i].name = old;
+            return Err(PadError::TooLarge);
+        }
         Ok(true)
     }
 
@@ -181,7 +205,11 @@ impl Document {
         if self.selected_id == id {
             return Ok(false);
         }
-        self.selected_id = id.to_string();
+        let old = std::mem::replace(&mut self.selected_id, id.to_string());
+        if !self.fits() {
+            self.selected_id = old;
+            return Err(PadError::TooLarge);
+        }
         Ok(true)
     }
 
@@ -194,7 +222,7 @@ impl Document {
         }
         let old_text = std::mem::replace(&mut self.pads[i].text, text.to_string());
         let old_modified = self.pads[i].modified_at.replace(now);
-        if persist::byte_len(self) > MAX_DOC_BYTES {
+        if !self.fits() {
             self.pads[i].text = old_text;
             self.pads[i].modified_at = old_modified;
             return Err(PadError::TooLarge);
@@ -383,6 +411,35 @@ mod tests {
             Err(PadError::TooLarge)
         );
         assert_eq!(d, before);
+    }
+
+    /// "a" selected, `extra` pads after it, pads.json exactly 16 MiB.
+    fn at_the_limit(extra: &[&str]) -> Document {
+        let mut d = Document::fresh("a".into(), T);
+        for id in extra {
+            d.create(id.to_string(), T).unwrap();
+        }
+        d.select("a").unwrap();
+        d.save("a", "x", 1.5).unwrap();
+        let overhead = persist::to_bytes(&d).len() - 1;
+        d.save("a", &"y".repeat(MAX_DOC_BYTES - overhead), 1.5)
+            .unwrap();
+        assert_eq!(persist::to_bytes(&d).len(), MAX_DOC_BYTES);
+        d
+    }
+
+    #[test]
+    fn adding_renaming_or_selecting_past_16_mib_is_refused_and_left_as_is() {
+        let mut d = at_the_limit(&["bb"]);
+        let before = d.clone();
+        assert_eq!(d.create("c".into(), T), Err(PadError::TooLarge));
+        assert_eq!(d, before);
+        assert_eq!(d.rename("a", "A longer name"), Err(PadError::TooLarge));
+        assert_eq!(d, before);
+        assert_eq!(d.select("bb"), Err(PadError::TooLarge));
+        assert_eq!(d, before);
+        assert_eq!(d.rename("a", "S"), Ok(true));
+        assert!(persist::to_bytes(&d).len() <= MAX_DOC_BYTES);
     }
 
     #[test]

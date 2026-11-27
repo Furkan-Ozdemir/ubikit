@@ -160,8 +160,15 @@ pub fn load(dir: &Path) -> Loaded {
 }
 
 /// Atomic private write of `<dir>/pads.json` (0600 file, 0700 folder, both
-/// re-applied), verified by reading it back.
+/// re-applied), verified by reading it back. More than 16 MiB is refused
+/// (`InvalidInput`) before the file is touched: `load` would refuse it.
 pub fn write(dir: &Path, bytes: &[u8]) -> io::Result<()> {
+    if bytes.len() > MAX_DOC_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the notes are larger than 16 MiB",
+        ));
+    }
     let path = dir.join(FILE);
     write_private_atomic(&path, bytes)?;
     match read_private(&path, bytes.len() as u64) {
@@ -434,6 +441,17 @@ mod tests {
             b"{ second"
         );
         assert!(set_aside(&dir, 1701).is_err());
+    }
+
+    #[test]
+    fn a_write_over_16_mib_is_refused_and_the_file_kept() {
+        let dir = temp("oversize");
+        let good = to_bytes(&sample());
+        write(&dir, &good).unwrap();
+        let err = write(&dir, &vec![b' '; MAX_DOC_BYTES + 1]).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), good);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     }
 
     #[test]
