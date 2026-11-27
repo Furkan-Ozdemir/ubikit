@@ -170,6 +170,24 @@ fn quick_toggles_empty_eject_and_hidden_files_over_dbus() {
         let s = state(&p, "quick_toggles");
         s["trash"]["count"] == 3 && s["eject"]["candidates"] == 3
     });
+    // An excluded partition keeps its whole drive (USB and USB2) out.
+    let excluded = |list: serde_json::Value| {
+        let keys = json!({"io.github.furkan.Ubikit.monitor-disk/eject-excluded": list});
+        p.import_settings(
+            &json!({"format": "ubikit-settings", "version": 1, "keys": keys}).to_string(),
+        )
+        .unwrap();
+    };
+    excluded(json!(["usb2"]));
+    wait_until("the exclusion", || {
+        invoke(&p, "quick_toggles", "refresh", json!({}));
+        state(&p, "quick_toggles")["eject"]["names"] == json!(["C"])
+    });
+    excluded(json!([]));
+    wait_until("the exclusion cleared", || {
+        invoke(&p, "quick_toggles", "refresh", json!({}));
+        state(&p, "quick_toggles")["eject"]["candidates"] == 3
+    });
 
     assert_eq!(
         error_name(p.invoke("quick_toggles", "empty_trash", "{}").unwrap_err()),
