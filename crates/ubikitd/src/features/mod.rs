@@ -24,6 +24,7 @@ pub mod nautilus_cut_paste;
 pub mod output_switcher;
 pub mod package_installer;
 pub mod paste_plain;
+pub mod quick_toggles;
 pub mod shelf;
 pub mod state_file;
 #[cfg(test)]
@@ -170,6 +171,11 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             post(package_installer::ID),
         )),
         Box::new(cleaning_mode::CleaningMode::new(desktop.clock.clone())),
+        Box::new(quick_toggles::QuickToggles::new(
+            desktop.clone(),
+            monitor.clone(),
+            post(quick_toggles::ID),
+        )),
     ]);
     Built {
         features,

@@ -8,8 +8,6 @@
 //! which the Testing object drives.
 
 pub mod fake;
-// quick_toggles (Task 10) consumes this port; until then only tests use it.
-#[allow(dead_code)]
 pub mod filechooser;
 pub mod images;
 pub mod keybindings;
@@ -18,8 +16,6 @@ pub mod packagekit;
 pub mod real;
 pub mod screensaver;
 pub mod spool;
-// quick_toggles (Task 10) consumes this port; until then only tests use it.
-#[allow(dead_code)]
 pub mod trash;
 
 use std::path::Path;
@@ -155,22 +151,18 @@ pub trait DesktopLauncher {
     fn launch_desktop_file(&self, path: &Path) -> Result<(), String>;
 }
 
-// quick_toggles (Task 10) consumes the Trash and FileChooserPrefs ports.
-#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrashError {
     Unavailable,
     Failed(String),
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TrashEmptied {
     pub removed: u32,
     pub failed: u32,
 }
 
-#[allow(dead_code)]
 #[async_trait(?Send)]
 pub trait Trash {
     /// `trash::item-count` of trash:/// (every mounted volume's trash).
@@ -180,7 +172,6 @@ pub trait Trash {
     async fn empty(&self) -> Result<TrashEmptied, TrashError>;
 }
 
-#[allow(dead_code)]
 pub trait FileChooserPrefs {
     /// `org.gtk.gtk4.Settings.FileChooser show-hidden`.
     fn show_hidden(&self) -> Result<bool, String>;
@@ -287,9 +278,7 @@ pub struct Desktop {
     pub packagekit: Rc<dyn PackageKit>,
     pub notifier: Rc<dyn ActionNotifier>,
     pub launcher: Rc<dyn DesktopLauncher>,
-    #[allow(dead_code)] // quick_toggles (Task 10)
     pub trash: Rc<dyn Trash>,
-    #[allow(dead_code)] // quick_toggles (Task 10)
     pub file_chooser: Rc<dyn FileChooserPrefs>,
     pub apps: Rc<dyn AppActivator>,
     pub env: Rc<dyn EnvProbe>,
