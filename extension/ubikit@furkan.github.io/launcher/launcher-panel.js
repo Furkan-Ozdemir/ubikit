@@ -31,6 +31,8 @@ const WIDTH = 420;
 const GRID_SPACING = 8;
 /** The fade in (spec §7.3); none when Reduce motion is on. */
 const FADE_MS = 130;
+/** "Add back" chips per row. */
+const CHIP_COLUMNS = 2;
 
 // The same symbolic icons as the features' panel cards and rows.
 const ICONS = {
@@ -238,6 +240,7 @@ export class LauncherPanel {
         this._empty = new St.Label({style_class: 'ubikit-launcher-empty', x_expand: true, visible: false,
             text: _('All tools are hidden. Use the tune button to add them back.')});
         this._empty.clutter_text.line_wrap = true;
+        this._empty.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._gridArea.add_child(this._empty);
         this._hub = new St.Button({label: _('Install tools from the Features hub…'), style_class: 'button',
             can_focus: true, x_align: Clutter.ActorAlign.CENTER, visible: false});
@@ -249,8 +252,9 @@ export class LauncherPanel {
 
         this._chipsTitle = new St.Label({text: _('Add back'), style_class: 'ubikit-launcher-section', visible: false});
         this._gridArea.add_child(this._chipsTitle);
-        this._chips = new St.Widget({x_expand: true, visible: false, layout_manager: new Clutter.FlowLayout({
-            column_spacing: 6 * this._scale, row_spacing: 6 * this._scale})});
+        this._chipsLayout = new Clutter.GridLayout({column_homogeneous: true, column_spacing: 6 * this._scale,
+            row_spacing: 6 * this._scale});
+        this._chips = new St.Widget({x_expand: true, visible: false, layout_manager: this._chipsLayout});
         this._gridArea.add_child(this._chips);
         box.add_child(this._gridArea);
 
@@ -262,6 +266,7 @@ export class LauncherPanel {
         const hint = new St.Label({text: _('Arrows navigate, Enter opens, 1 to 9 open directly'), x_expand: true,
             y_align: Clutter.ActorAlign.CENTER});
         hint.clutter_text.line_wrap = true;
+        hint.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this._footer.add_child(hint);
         this._footer.add_child(new St.Label({text: 'Esc', style_class: 'ubikit-launcher-key',
             y_align: Clutter.ActorAlign.CENTER}));
@@ -323,7 +328,10 @@ export class LauncherPanel {
         if (this._closeButton.child.icon_name !== icon)
             this._closeButton.child.icon_name = icon;
         this._closeButton.accessible_name = hosted ? _('Back') : _('Close');
-        this._editButton.visible = !hosted;
+        // Kept in the layout, so the title stays centered.
+        this._editButton.opacity = hosted ? 0 : 255;
+        this._editButton.reactive = !hosted;
+        this._editButton.can_focus = !hosted;
         if (this._editButton.checked !== model.editing)
             this._editButton.checked = model.editing;
     }
@@ -380,11 +388,12 @@ export class LauncherPanel {
         hint.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         column.add_child(hint);
         overlay.add_child(column);
-        const dot = new St.Widget({style_class: 'ubikit-launcher-dot', visible: false,
+        // BinLayout aligns a child only when it expands.
+        const dot = new St.Widget({style_class: 'ubikit-launcher-dot', visible: false, x_expand: true, y_expand: true,
             x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START});
         overlay.add_child(dot);
-        const badge = new St.Label({style_class: 'ubikit-launcher-badge', visible: false,
-            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END});
+        const badge = new St.Label({style_class: 'ubikit-launcher-badge', visible: false, x_expand: true,
+            y_expand: true, x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END});
         overlay.add_child(badge);
         button.set_child(overlay);
         button.connect('clicked', () => this._controller.activate(id));
@@ -396,7 +405,7 @@ export class LauncherPanel {
     /** Edit mode (spec §7.5): the red "−" badge hides the tile; dragging reorders it. */
     _makeEditable(id, button, overlay) {
         const hide = new St.Button({style_class: 'ubikit-launcher-hide', can_focus: false, accessible_name: _('Hide'),
-            x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.START,
+            x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.START, y_align: Clutter.ActorAlign.START,
             child: new St.Icon({icon_name: 'list-remove-symbolic', icon_size: 12})});
         hide.connect('clicked', () => this._controller.hide(id));
         overlay.add_child(hide);
@@ -603,16 +612,16 @@ export class LauncherPanel {
         this._chips.destroy_all_children();
         if (!shown)
             return;
-        for (const chip of model.chips) {
+        model.chips.forEach((chip, i) => {
             const box = new St.BoxLayout({style_class: 'ubikit-launcher-chip-box'});
             box.add_child(new St.Icon({gicon: iconOf(chip.id, false, this._extensionPath), icon_size: 16,
                 y_align: Clutter.ActorAlign.CENTER}));
             box.add_child(new St.Label({text: chip.name, y_align: Clutter.ActorAlign.CENTER}));
             const button = new St.Button({style_class: 'ubikit-launcher-chip', can_focus: false, child: box,
-                accessible_name: `${_('Add back')}: ${chip.name}`});
+                x_align: Clutter.ActorAlign.START, accessible_name: `${_('Add back')}: ${chip.name}`});
             button.connect('clicked', () => this._controller.restore(chip.id));
-            this._chips.add_child(button);
-        }
+            this._chipsLayout.attach(button, i % CHIP_COLUMNS, Math.floor(i / CHIP_COLUMNS), 1, 1);
+        });
     }
 
     _syncEmpty(model) {
@@ -642,7 +651,37 @@ export class LauncherPanel {
         // Holding the shortcut that opened the panel must not close it again.
         if (isShortcut && key.repeated)
             return true;
-        return this._controller.onKey({...key, isShortcut});
+        return this._controller.onKey({...key, isShortcut}) || this._navigateHosted(key);
+    }
+
+    /**
+     * Tab and the vertical arrows move the focus inside a hosted tool: the
+     * modal grab keeps them from St's focus manager.
+     */
+    _navigateHosted(key) {
+        if (!this._hosted || !this._box || key.ctrl || key.alt || key.super)
+            return false;
+        let direction;
+        switch (key.key) {
+        case 'Tab':
+            direction = key.shift ? St.DirectionType.TAB_BACKWARD : St.DirectionType.TAB_FORWARD;
+            break;
+        case 'ISO_Left_Tab':
+            direction = St.DirectionType.TAB_BACKWARD;
+            break;
+        case 'Up':
+            direction = St.DirectionType.UP;
+            break;
+        case 'Down':
+            direction = St.DirectionType.DOWN;
+            break;
+        default:
+            return false;
+        }
+        const focus = global.stage.get_key_focus();
+        const from = focus && this._box.contains(focus) ? focus : null;
+        const wrap = direction === St.DirectionType.TAB_FORWARD || direction === St.DirectionType.TAB_BACKWARD;
+        return this._box.navigate_focus(from, direction, wrap);
     }
 
     _onSurfaceClosed(reason) {
@@ -673,6 +712,7 @@ export class LauncherPanel {
         this._empty = null;
         this._hub = null;
         this._chips = null;
+        this._chipsLayout = null;
         this._chipsTitle = null;
         this._footer = null;
         this._closeButton = null;
