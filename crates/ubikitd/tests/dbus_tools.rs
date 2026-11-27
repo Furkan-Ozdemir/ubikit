@@ -132,3 +132,102 @@ fn cleaning_mode_requests_and_reports_over_dbus() {
         format!("{ERR}.InvalidArgs")
     );
 }
+
+/// Unit-test system (quick_toggles.rs): a fixed root, a USB drive with two
+/// volumes and a second USB drive whose eject fails.
+const TOGGLES_SYSTEM: &str = r#"{
+    "mountinfo": "33 2 8:18 / / rw - ext4 /dev/sdb2 rw\n90 33 8:33 / /media/u/USB rw - vfat /dev/sdc1 rw\n91 33 8:34 / /media/u/USB2 rw - vfat /dev/sdc2 rw\n92 33 8:49 / /media/u/C rw - vfat /dev/sdd1 rw\n",
+    "statvfs": {
+        "/": {"blocks": 1000, "bfree": 500, "bavail": 500, "frsize": 4096},
+        "/media/u/USB": {"blocks": 1000, "bfree": 500, "bavail": 500, "frsize": 4096},
+        "/media/u/USB2": {"blocks": 1000, "bfree": 500, "bavail": 500, "frsize": 4096},
+        "/media/u/C": {"blocks": 1000, "bfree": 500, "bavail": 500, "frsize": 4096}
+    },
+    "block_devices": [
+        {"name": "sdb", "dev": "8:16", "removable": false, "usb": false},
+        {"name": "sdb2", "dev": "8:18", "parent": "sdb"},
+        {"name": "sdc", "dev": "8:32", "usb": true},
+        {"name": "sdc1", "dev": "8:33", "parent": "sdc", "label": "USB"},
+        {"name": "sdc2", "dev": "8:34", "parent": "sdc", "label": "USB2"},
+        {"name": "sdd", "dev": "8:48", "usb": true},
+        {"name": "sdd1", "dev": "8:49", "parent": "sdd", "label": "C"}
+    ],
+    "udisks": {"available": true, "eject_fail": {"/dev/sdd1": "Device is busy"}}
+}"#;
+
+#[test]
+fn quick_toggles_empty_eject_and_hidden_files_over_dbus() {
+    guard!();
+    let home = FakeHome::new("tools-toggles");
+    let (_daemon, conn) = start_tools(&home, TOGGLES_SYSTEM);
+    let p = proxy(&conn);
+    let t = testing(&conn);
+    assert_eq!(feature(&catalog(&p), "quick_toggles")["implemented"], true);
+    install(&p, "quick_toggles");
+    apply(&t, json!([{"op": "desk_trash", "count": 3}]));
+    invoke(&p, "quick_toggles", "refresh", json!({}));
+    wait_until("the counts", || {
+        let s = state(&p, "quick_toggles");
+        s["trash"]["count"] == 3 && s["eject"]["candidates"] == 3
+    });
+
+    assert_eq!(
+        error_name(p.invoke("quick_toggles", "empty_trash", "{}").unwrap_err()),
+        format!("{ERR}.InvalidArgs")
+    );
+    invoke(
+        &p,
+        "quick_toggles",
+        "empty_trash",
+        json!({"confirmed": true}),
+    );
+    let seen = wait_call(&t, "the Trash emptied", |c| c["call"] == "trash_empty");
+    let empty = seen.iter().find(|c| c["call"] == "trash_empty").unwrap();
+    assert_eq!(empty["removed"], json!(["item-1", "item-2", "item-3"]));
+
+    invoke(&p, "quick_toggles", "eject_all", json!({}));
+    wait_until("the eject result", || {
+        state(&p, "quick_toggles")["eject"]["last"]["outcome"] == "failed"
+    });
+    let mut ejected: Vec<String> = parse(t.calls().unwrap())
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(seen.iter())
+        .filter(|c| c["op"] == "eject")
+        .map(|c| c["detail"]["device"].as_str().unwrap().to_string())
+        .collect();
+    ejected.sort();
+    assert_eq!(ejected, ["/dev/sdc1", "/dev/sdd1"]);
+    assert_eq!(
+        state(&p, "quick_toggles")["eject"]["last"]["message"],
+        "Device is busy"
+    );
+
+    let s = invoke(
+        &p,
+        "quick_toggles",
+        "set_hidden_files",
+        json!({"value": true}),
+    );
+    assert_eq!(s["hidden_files"], true);
+    let writes: Vec<serde_json::Value> = parse(t.calls().unwrap())
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["call"] == "show_hidden_write")
+        .cloned()
+        .collect();
+    assert_eq!(writes.len(), 2);
+
+    for action in ["_count", "_trash", "_eject", "_hidden"] {
+        assert_eq!(
+            error_name(
+                p.invoke("quick_toggles", action, r#"{"gen": 1, "token": 1}"#)
+                    .unwrap_err()
+            ),
+            format!("{ERR}.InvalidArgs"),
+            "{action}"
+        );
+    }
+}
