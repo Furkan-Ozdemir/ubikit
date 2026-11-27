@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::catalog::{self, Group, CATALOG, ROOT_SCHEMA};
 use crate::feature::{Feature, FeatureCtx, InvokeError, SettingWrite};
@@ -433,6 +433,7 @@ mod tests {
     use super::*;
     use crate::settings::{self, MemoryBackend, KEY_ENABLED};
     use futures_executor::block_on;
+    use serde_json::Map;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
