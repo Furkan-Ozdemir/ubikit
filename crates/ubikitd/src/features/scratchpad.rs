@@ -175,6 +175,8 @@ pub struct Scratchpad {
     visible: bool,
     shortcut_error: Option<String>,
     geometry: Option<Geometry>,
+    /// The last flush of `stop` failed: published while stopped.
+    final_save_failed: bool,
 }
 
 impl Scratchpad {
@@ -201,6 +203,7 @@ impl Scratchpad {
             visible: false,
             shortcut_error: None,
             geometry: None,
+            final_save_failed: false,
         }
     }
 
@@ -424,6 +427,7 @@ impl Feature for Scratchpad {
     async fn start(&mut self, ctx: &FeatureCtx<'_>) -> Result<(), String> {
         self.gen += 1;
         self.busy = false;
+        self.final_save_failed = false;
         self.disk.borrow_mut().gen = self.gen;
         self.prefs = Some(ScratchpadPrefs::read(ctx.settings));
         self.shortcut_error = None;
@@ -437,6 +441,8 @@ impl Feature for Scratchpad {
 
     async fn stop(&mut self) {
         self.flush();
+        // Shutdown (stop_all) publishes this as well, before the bus closes.
+        self.final_save_failed = self.save_error;
         self.gen += 1;
         self.busy = false;
         self.doc = None;
@@ -551,6 +557,18 @@ impl Feature for Scratchpad {
     async fn settings_changed(&mut self, ctx: &FeatureCtx<'_>) {
         // A new retention applies at the next start or load (D25).
         self.prefs = Some(ScratchpadPrefs::read(ctx.settings));
+    }
+
+    /// A final write that failed is reported while stopped, so the window
+    /// keeps the text and its band (§10.6). The next start reads the file
+    /// again; memory is never written over it.
+    fn stopped_state(&self) -> Map<String, Value> {
+        let mut m = Map::new();
+        if self.final_save_failed {
+            m.insert("save_error".into(), json!(true));
+            m.insert("message".into(), json!(save_failed_text()));
+        }
+        m
     }
 
     fn state(&self) -> Map<String, Value> {
@@ -1176,6 +1194,40 @@ mod tests {
         assert!(!b.file().exists());
         block_on(b.f.stop());
         assert_eq!(b.file_doc().pads[0].text, "pending text");
+        assert!(b.f.stopped_state().is_empty());
+    }
+
+    #[test]
+    fn a_failed_final_write_is_published_while_stopped() {
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } == 0 {
+            return; // root writes anywhere
+        }
+        let mut b = Bench::new("final-write");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "on disk"}))
+            .unwrap();
+        b.deliver();
+        let before = fs::read(b.file()).unwrap();
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o000)).unwrap();
+        b.call("save", json!({"id": id, "text": "last words"}))
+            .unwrap();
+        block_on(b.f.stop());
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            Value::Object(b.f.stopped_state()),
+            json!({"save_error": true,
+                   "message": "Your notes could not be saved. Copy them elsewhere before quitting."})
+        );
+        assert_eq!(fs::read(b.file()).unwrap(), before);
+        // The next start reads the file again and never writes memory over it.
+        b.start();
+        assert!(b.f.stopped_state().is_empty());
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "on disk");
+        b.deliver();
+        assert_eq!(fs::read(b.file()).unwrap(), before);
+        assert_eq!(b.state()["save_error"], false);
     }
 
     #[test]
