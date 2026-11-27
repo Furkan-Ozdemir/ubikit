@@ -277,15 +277,19 @@ export class CleaningMode {
         }
         this._closing = true;
         try {
-            lock.surface.close(reason);
+            try {
+                lock.surface.close(reason);
+            } finally {
+                this._closing = false;
+            }
+            lock.overlay.destroy();
+            this._report(false, reason);
+            if (reason === 'timeout')
+                env.osd('input-keyboard-symbolic', _('Cleaning mode ended on its own'));
         } finally {
-            this._closing = false;
+            // Even when closing failed: a deferred language change must not wait for the next lock.
+            this._becameIdle();
         }
-        lock.overlay.destroy();
-        this._report(false, reason);
-        if (reason === 'timeout')
-            env.osd('input-keyboard-symbolic', _('Cleaning mode ended on its own'));
-        this._becameIdle();
     }
 
     /** Tells the owner, except while the extension is going away (destroy). */

@@ -121,6 +121,31 @@ test('a missing or unreadable catalog shows English', () => {
     broken.controller.destroy();
 });
 
+test('a failed catalog load is tried again on the next change', () => {
+    const settings = new FakeSettings('tr');
+    let catalog = null;
+    let loads = 0;
+    const controller = new LanguageController({
+        settings,
+        system: SYSTEM,
+        loadCatalog: () => {
+            loads++;
+            return catalog;
+        },
+        rebuild: () => {},
+        isBusy: () => false,
+    });
+    eq(_('Language'), 'Language');
+    settings.change('en');
+    catalog = TURKISH;
+    settings.change('tr');
+    eq(_('Language'), 'Dil');
+    settings.change('en');
+    settings.change('tr');
+    eq(loads, 2, 'a loaded catalog is kept');
+    controller.destroy();
+});
+
 test('a change switches the language and asks for one rebuild', () => {
     const {settings, log, controller} = setup('system');
     settings.change('tr');

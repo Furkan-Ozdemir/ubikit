@@ -9,11 +9,11 @@ import {Catalog, parseMo, pluralRule} from '../../extension/ubikit@furkan.github
 import {done, eq, ok, test} from './harness.js';
 
 /** Compiles tests/vectors/mo-reader.po with msgfmt, to stdout. */
-function compiledFixture() {
+function compiledFixture(...flags) {
     const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
     const po = GLib.build_filenamev([here, '..', 'vectors', 'mo-reader.po']);
     // Gio.Subprocess, not GLib.spawn_sync: that one's stdout stops at the first NUL.
-    const proc = Gio.Subprocess.new(['msgfmt', '-o', '-', po],
+    const proc = Gio.Subprocess.new(['msgfmt', ...flags, '-o', '-', po],
         Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
     const [, stdout, stderr] = proc.communicate(null, null);
     if (!proc.get_successful())
@@ -63,6 +63,27 @@ test('plural rules of other languages', () => {
     eq([1, 2].map(pluralRule('Plural-Forms: nplurals=2; plural=n +;')), [0, 1]);
     // An index past nplurals is clamped.
     eq(pluralRule('Plural-Forms: nplurals=2; plural=n;')(7), 1);
+});
+
+test('a big-endian catalog reads the same', () => {
+    const big = parseMo(compiledFixture('--endianness=big'));
+    eq(big.gettext('Language'), 'Dil');
+    eq(big.ngettext('%d item', '%d items', 3), '%d öğe (birkaç)');
+    eq(big.pgettext('tool', 'Scratchpad'), 'Karalama Defteri');
+});
+
+test('a valid header with cut-off tables is refused', () => {
+    const bytes = compiledFixture();
+    // The last byte is the NUL after the last string: cutting two reaches into it.
+    for (const length of [28, 40, Math.floor(bytes.length / 2), bytes.length - 2]) {
+        let error = null;
+        try {
+            parseMo(bytes.slice(0, length));
+        } catch (e) {
+            error = e;
+        }
+        ok(error !== null, `expected an error at ${length} bytes`);
+    }
 });
 
 test('bytes that are not a catalog are refused', () => {

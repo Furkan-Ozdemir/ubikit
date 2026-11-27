@@ -87,10 +87,12 @@ export class LanguageController {
             } catch (e) {
                 this._warn(`Ubikit: cannot read the ${language} translations: ${e.message}`);
             }
-            this._catalogs.set(language, catalog);
+            // A failed load is tried again on the next change (an install may fix it).
+            if (catalog)
+                this._catalogs.set(language, catalog);
+            return catalog ?? ENGLISH;
         }
-        // No catalog: the msgids, as gettext does for a missing one.
-        return this._catalogs.get(language) ?? ENGLISH;
+        return this._catalogs.get(language);
     }
 
     _onChanged() {
