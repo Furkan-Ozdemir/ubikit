@@ -3,10 +3,17 @@
 // (spec §16.3–16.6). No GNOME imports.
 import {formatAccelerator} from './model.js';
 
-/** Card order is fixed (Vorssaint's tools panel order). */
-export const TOOL_CARDS = ['clipboard', 'url', 'shelf'];
+/** Card order is fixed: the Phase 5 cards, then the Phase 6 ones (D26). */
+export const TOOL_CARDS = ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher'];
 
-const FEATURE_OF = {clipboard: 'clipboard_history', url: 'url_cleaner', shelf: 'shelf'};
+const FEATURE_OF = {
+    clipboard: 'clipboard_history',
+    url: 'url_cleaner',
+    shelf: 'shelf',
+    scratchpad: 'scratchpad',
+    cleaning: 'cleaning_mode',
+    launcher: 'quick_launcher',
+};
 
 /** @param {Map<string, object>} states @param {Set<string>} installed */
 export function visibleToolCards(states, installed) {
