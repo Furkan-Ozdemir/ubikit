@@ -989,6 +989,44 @@ pub const ENTRIES: &[SearchEntry] = &[
         ),
         keywords: n_("clean, keyboard, lock, wipe"),
     },
+    // Quick Toggles
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-enabled",
+        title: n_("Enabled"),
+        subtitle: n_(
+            "One-click actions that GNOME's quick settings don't have, in the Controls tab and the quick panel.",
+        ),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-show-empty-trash",
+        title: n_("Empty the Trash"),
+        subtitle: n_("Always asks first. This can't be undone."),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-show-eject",
+        title: n_("Eject all disks"),
+        subtitle: "",
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-show-hidden-files",
+        title: n_("Show or hide hidden files"),
+        subtitle: n_("Files and file dialogs follow it right away."),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-eject-excluded",
+        title: n_("Excluded Drives"),
+        subtitle: n_("Drives on this list are never ejected by Eject All."),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1360,6 +1398,7 @@ mod tests {
             "package_installer" => include_str!("package_installer.rs").to_string(),
             "shelf" => include_str!("shelf.rs").to_string(),
             "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
+            "quick_toggles" => include_str!("quick_toggles.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),
