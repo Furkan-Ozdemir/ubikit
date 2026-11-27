@@ -982,6 +982,10 @@ msgstr "Disk bulunamadı"
 msgid "Not allowed to eject this disk"
 msgstr "Bu diski çıkarma izni yok"
 
+#: crates/ubikitd/src/features/monitor_disk.rs
+msgid "This drive also holds an excluded volume"
+msgstr "Bu sürücüde hariç tutulan bir birim de var"
+
 #: crates/ubikitd/src/features/monitor_disk.rs:190
 msgid "Low disk space"
 msgstr "Düşük disk alanı"

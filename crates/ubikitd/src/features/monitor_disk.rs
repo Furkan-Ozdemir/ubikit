@@ -17,6 +17,7 @@ use ubikit_core::monitor::format;
 use ubikit_core::monitor::prefs::{clean_excluded, AlertPrefs};
 use ubikit_core::monitor::{int, num1, Family, Kind, Mono, Need};
 use ubikit_core::settings::{get_str_list, DISK_EJECT_EXCLUDED};
+use ubikit_core::toggles::{eject_candidates, eject_plan};
 
 use super::args::{invalid, str_arg};
 use super::monitor_access::{self as access, Messages};
@@ -275,14 +276,25 @@ impl Feature for MonitorDisk {
             }
             "eject" => {
                 let id = str_arg(&args, "id")?.to_string();
-                let ejectable = hub
-                    .readings()
-                    .disk
-                    .volumes
-                    .iter()
-                    .any(|v| v.id == id && v.ejectable);
+                let (ejectable, candidate) = {
+                    let r = hub.readings();
+                    let volumes = &r.disk.volumes;
+                    (
+                        volumes.iter().any(|v| v.id == id && v.ejectable),
+                        eject_candidates(volumes, &self.excluded)
+                            .iter()
+                            .any(|v| v.id == id),
+                    )
+                };
                 if !ejectable {
                     return Err(invalid("id"));
+                }
+                // Ejecting detaches every file system of the drive: a drive
+                // with an excluded volume is left alone (the §8.2 rule).
+                if !candidate {
+                    return Err(InvokeError::Failed(gettext(
+                        "This drive also holds an excluded volume",
+                    )));
                 }
                 self.udisks_down()?;
                 if !self.busy {
@@ -290,14 +302,15 @@ impl Feature for MonitorDisk {
                 }
             }
             "eject_all" => {
-                let ids: Vec<String> = hub
-                    .readings()
-                    .disk
-                    .volumes
-                    .iter()
-                    .filter(|v| v.ejectable && !is_excluded(v, &self.excluded))
-                    .map(|v| v.id.clone())
-                    .collect();
+                // One eject per drive, skipping every drive that holds an
+                // excluded volume (`toggles::eject_candidates`, spec §8.2).
+                let ids: Vec<String> = {
+                    let r = hub.readings();
+                    eject_plan(&eject_candidates(&r.disk.volumes, &self.excluded))
+                        .into_iter()
+                        .map(|t| t.device)
+                        .collect()
+                };
                 if !ids.is_empty() {
                     self.udisks_down()?;
                 }
@@ -501,6 +514,89 @@ mod tests {
         let s = block_on(f.invoke(&h.ctx(), "eject_all", json!({}))).unwrap();
         assert_eq!(s["eject"]["busy"], false);
         assert!(h.calls("eject").is_empty());
+    }
+
+    /// A root disk and a USB stick with two mounted partitions.
+    fn two_partition_harness() -> MonitorHarness {
+        MonitorHarness::new(json!({
+            "mountinfo": "33 2 8:18 / / rw - ext4 /dev/sdb2 rw\n\
+                90 33 8:33 / /media/u/STICK rw - vfat /dev/sdc1 rw\n\
+                91 33 8:34 / /media/u/USB2 rw - vfat /dev/sdc2 rw\n",
+            "statvfs": {
+                "/": {"blocks": 60984407, "bfree": 21923288, "bavail": 1000000, "frsize": 4096},
+                "/media/u/STICK": {"blocks": 1000, "bfree": 500, "bavail": 500, "frsize": 4096},
+                "/media/u/USB2": {"blocks": 1000, "bfree": 500, "bavail": 500, "frsize": 4096}
+            },
+            "block_devices": [
+                {"name": "sdb", "dev": "8:16"}, {"name": "sdb2", "dev": "8:18", "parent": "sdb"},
+                {"name": "sdc", "dev": "8:32", "removable": true, "usb": true},
+                {"name": "sdc1", "dev": "8:33", "parent": "sdc", "label": "STICK"},
+                {"name": "sdc2", "dev": "8:34", "parent": "sdc", "label": "USB2"}
+            ],
+            "diskstats": "8 16 sdb 0 0 0 0 0 0 0 0 0 0 0\n8 32 sdc 0 0 0 0 0 0 0 0 0 0 0\n",
+            "udisks": {"available": true}
+        }))
+    }
+
+    fn watch(h: &MonitorHarness, f: &mut MonitorDisk) {
+        block_on(f.start(&h.ctx())).unwrap();
+        block_on(f.invoke(
+            &h.ctx(),
+            "watch",
+            json!({"client": "panel", "needs": ["usage"]}),
+        ))
+        .unwrap();
+    }
+
+    #[test]
+    fn an_excluded_partition_protects_its_whole_drive() {
+        // Final review R2: UDisks2 unmounts every file system of the drive,
+        // so neither Eject All nor a single eject may touch a drive that
+        // holds an excluded volume (the quick_toggles rule, spec §8.2).
+        let mut h = two_partition_harness();
+        h.set(
+            ID,
+            DISK_EJECT_EXCLUDED,
+            SettingValue::StrList(vec!["usb2".into()]),
+        );
+        let mut f = MonitorDisk::new(h.hub.clone());
+        watch(&h, &mut f);
+        let s = f.state();
+        assert_eq!(s["volumes"][1]["excluded"], false);
+        assert_eq!(s["volumes"][2]["excluded"], true);
+        let s = block_on(f.invoke(&h.ctx(), "eject_all", json!({}))).unwrap();
+        assert_eq!(s["eject"]["busy"], false);
+        h.spawner.run();
+        assert!(h.calls("eject").is_empty());
+        let refused = Err(InvokeError::Failed(
+            "This drive also holds an excluded volume".into(),
+        ));
+        assert_eq!(
+            block_on(f.invoke(&h.ctx(), "eject", json!({"id": "/dev/sdc1"}))),
+            refused
+        );
+        assert_eq!(
+            block_on(f.invoke(&h.ctx(), "eject", json!({"id": "/dev/sdc2"}))),
+            refused
+        );
+        h.spawner.run();
+        assert!(h.calls("eject").is_empty());
+        assert_eq!(f.state()["eject"]["busy"], false);
+    }
+
+    #[test]
+    fn eject_all_ejects_each_drive_once() {
+        let h = two_partition_harness();
+        let mut f = MonitorDisk::new(h.hub.clone());
+        watch(&h, &mut f);
+        let s = block_on(f.invoke(&h.ctx(), "eject_all", json!({}))).unwrap();
+        assert_eq!(s["eject"]["busy"], true);
+        deliver(&h, &mut f);
+        assert_eq!(h.calls("eject").len(), 1, "one eject for the drive");
+        assert_eq!(
+            f.state()["eject"],
+            json!({"busy": false, "last": {"id": "/dev/sdc1", "outcome": "ejected", "message": null}})
+        );
     }
 
     #[test]

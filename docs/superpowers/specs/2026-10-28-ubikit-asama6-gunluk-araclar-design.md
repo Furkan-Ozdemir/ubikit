@@ -661,6 +661,10 @@ GNOME Hızlı Ayarlar menüsüne ekleme yapılmaz (D4).
   sayılmaz (R§3.1). Meşgul birimde UDisks metni korunur ("Device is busy" → Aşama 2 `eject_message` çevirisi).
 - `monitor_disk` kurulu olmasa da çalışır; kuruluysa onun durumu UDisks/mountinfo değişiminden sonra kendi yolu ile
   tazelenir (Aşama 2).
+- Aşama 2'nin `monitor_disk` çıkarması da aynı kuralı kullanır (son inceleme R2, 2026-11-27): `eject_all` adayları
+  `toggles::eject_candidates` + `eject_plan` ile sürücü başına bir kez çıkarır; tekil `eject`, sürücüsünde dışlanan
+  bir birim bulunan birimi `Failed("Bu sürücüde hariç tutulan bir birim de var")` ile reddeder. Dışlanan bir birim
+  hiçbir yoldan ayrılmaz.
 
 **Gizli dosyaları göster/gizle:**
 
