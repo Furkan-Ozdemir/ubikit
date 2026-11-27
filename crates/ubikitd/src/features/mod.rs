@@ -24,6 +24,7 @@ pub mod nautilus_cut_paste;
 pub mod output_switcher;
 pub mod package_installer;
 pub mod paste_plain;
+pub mod quick_launcher;
 pub mod quick_toggles;
 pub mod scratchpad;
 pub mod shelf;
@@ -171,6 +172,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             desktop.clone(),
             post(package_installer::ID),
         )),
+        Box::new(quick_launcher::QuickLauncher::new()),
         Box::new(cleaning_mode::CleaningMode::new(desktop.clock.clone())),
         Box::new(quick_toggles::QuickToggles::new(
             desktop.clone(),
