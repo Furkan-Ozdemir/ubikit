@@ -17,37 +17,6 @@ function subscribe(obj, signals, fn) {
     };
 }
 
-/**
- * fn() once the window's actor has drawn its first frame. The actor exists
- * at window-created in Mutter 14; if not, it is looked up again from an idle.
- */
-function onFirstFrame(win, fn) {
-    let off = null;
-    let idle = 0;
-    const connect = () => {
-        const actor = win.get_compositor_private();
-        if (!actor)
-            return false;
-        const id = actor.connect('first-frame', () => fn());
-        off = () => actor.disconnect(id);
-        return true;
-    };
-    if (!connect()) {
-        idle = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
-            idle = 0;
-            connect();
-            return GLib.SOURCE_REMOVE;
-        });
-    }
-    return () => {
-        if (idle)
-            GLib.source_remove(idle);
-        idle = 0;
-        off?.();
-        off = null;
-    };
-}
-
 function plainRect(r) {
     return {x: r.x, y: r.y, width: r.width, height: r.height};
 }
@@ -61,7 +30,12 @@ export function shellScratchpadEnv() {
         listWindows: () => global.display.list_all_windows(),
         appIdOf: win => win.get_gtk_application_id?.() ?? null,
         wmClassOf: win => win.get_wm_class() ?? null,
-        onFirstFrame,
+        // MetaWindow `shown`: the window is mapped and has its app id by then.
+        // MetaWindowActor `first-frame` never fires for a Wayland client in
+        // Mutter 14 (measured in an isolated headless shell); ScratchpadShell
+        // only takes the first emission (a hidden scratchpad is unmanaged and
+        // comes back as a new MetaWindow).
+        onFirstFrame: (win, fn) => subscribe(win, ['shown'], fn),
         makeAbove: win => win.make_above(),
         stick: win => win.stick(),
         // Focus as for any activated window (D41); also leaves the overview.
