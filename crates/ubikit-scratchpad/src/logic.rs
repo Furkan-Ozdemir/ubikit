@@ -368,6 +368,16 @@ pub fn quit_step(window_only: bool, unwritten: bool, holds_text: bool, queued: b
     }
 }
 
+/// The `save` arguments; `sync` (only on the quit path) asks the daemon to
+/// write before it answers, so a failed write refuses the quit (§27/§28).
+pub fn save_args(id: &str, text: &str, sync: bool) -> serde_json::Value {
+    let mut args = serde_json::json!({"id": id, "text": text});
+    if sync {
+        args["sync"] = serde_json::Value::Bool(true);
+    }
+    args
+}
+
 pub fn after_quit_saves(all_ok: bool, unsaved: bool, unwritten: bool) -> QuitStep {
     if all_ok && !unsaved && !unwritten {
         QuitStep::Leave
@@ -1067,6 +1077,18 @@ mod tests {
         assert_eq!(m.new_pads[0].name, copy("N"));
         u.merged();
         assert!(!u.active());
+    }
+
+    #[test]
+    fn only_the_quit_path_asks_for_a_synchronous_write() {
+        assert_eq!(
+            save_args("a", "t", false),
+            serde_json::json!({"id": "a", "text": "t"})
+        );
+        assert_eq!(
+            save_args("a", "t", true),
+            serde_json::json!({"id": "a", "text": "t", "sync": true})
+        );
     }
 
     #[test]

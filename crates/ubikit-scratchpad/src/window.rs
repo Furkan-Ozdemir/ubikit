@@ -24,8 +24,8 @@ use crate::format_bar;
 use crate::i18n::fill;
 use crate::logic::{
     after_flush, after_quit_saves, band, discard_confirmed, hide_request, merge, opacity_alpha,
-    quit_step, tab_title, Band, BandAction, FocusHold, HideStep, PadAction, QuitStep, SaveQueue,
-    Settle, Unwritten, WindowPad, COPIED_MS,
+    quit_step, save_args, tab_title, Band, BandAction, FocusHold, HideStep, PadAction, QuitStep,
+    SaveQueue, Settle, Unwritten, WindowPad, COPIED_MS,
 };
 use crate::preview::Preview;
 
@@ -661,7 +661,7 @@ impl ScratchpadUi {
 
     fn send_saves(&self, items: Vec<(String, String)>) {
         for (id, text) in items {
-            glib::spawn_future_local(save_one(self.me.clone(), self.client(), id, text));
+            glib::spawn_future_local(save_one(self.me.clone(), self.client(), id, text, false));
         }
     }
 
@@ -725,7 +725,7 @@ impl ScratchpadUi {
         glib::spawn_future_local(async move {
             let saves = items
                 .into_iter()
-                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text));
+                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text, false));
             let all_ok = join_all(saves).await.into_iter().all(|ok| ok);
             let Some(ui) = weak.upgrade() else { return };
             ui.hiding.set(false);
@@ -842,7 +842,7 @@ impl ScratchpadUi {
         glib::spawn_future_local(async move {
             let saves = items
                 .into_iter()
-                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text));
+                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text, true));
             let all_ok = join_all(saves).await.into_iter().all(|ok| ok);
             let Some(ui) = weak.upgrade() else { return };
             let unsaved = ui.queue.borrow().has_unsaved();
@@ -885,7 +885,7 @@ impl ScratchpadUi {
         glib::spawn_future_local(async move {
             let saves = items
                 .into_iter()
-                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text));
+                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text, false));
             join_all(saves).await;
             app.quit();
         });
@@ -1860,16 +1860,19 @@ async fn merge_document(weak: Weak<ScratchpadUi>, client: Client, doc: Value) {
     ui.update_tabs();
 }
 
-/// One `save`, answered into the queue; true if the daemon took it.
+/// One `save`, answered into the queue; true if the daemon took it. `sync`
+/// (the quit path) makes the daemon write before it answers, so "took it"
+/// means "disk has it".
 async fn save_one(
     weak: Weak<ScratchpadUi>,
     client: Option<Client>,
     id: String,
     text: String,
+    sync: bool,
 ) -> bool {
     let result = match client {
         Some(client) => client
-            .call(FEATURE, "save", json!({"id": id, "text": text}))
+            .call(FEATURE, "save", save_args(&id, &text, sync))
             .await
             .map(|_| ()),
         None => Err(CallError::Other(String::new())),

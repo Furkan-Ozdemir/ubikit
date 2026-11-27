@@ -264,24 +264,27 @@ impl Scratchpad {
     }
 
     /// After every document change: a new rev and, if the bytes differ from
-    /// pads.json, the pending write.
+    /// pads.json, the pending write, which the write job takes.
     fn changed(&mut self) {
+        self.note_change();
+        self.kick();
+    }
+
+    /// The new rev and the pending bytes of a change, without a write job.
+    fn note_change(&mut self) {
         self.rev += 1;
         let Some(doc) = &self.doc else {
             return;
         };
         let bytes = persist::to_bytes(doc);
-        {
-            let mut disk = self.disk.borrow_mut();
-            disk.pending = if disk.written.as_ref() == Some(&bytes) {
-                // Back in step with the file: nothing is left unsaved.
-                self.save_error = false;
-                None
-            } else {
-                Some(bytes)
-            };
-        }
-        self.kick();
+        let mut disk = self.disk.borrow_mut();
+        disk.pending = if disk.written.as_ref() == Some(&bytes) {
+            // Back in step with the file: nothing is left unsaved.
+            self.save_error = false;
+            None
+        } else {
+            Some(bytes)
+        };
     }
 
     /// Starts the write job unless one is queued or nothing is pending.
@@ -484,9 +487,22 @@ impl Feature for Scratchpad {
             }
             "save" => {
                 let now = self.desktop.clock.now();
+                // `sync: true` (the window's Quit/Restart path, §27/§28): the
+                // text is on disk before the reply, or the call fails and the
+                // window stays. A sync save flushes earlier pending bytes too.
+                let sync = args.get("sync").and_then(Value::as_bool) == Some(true);
                 let doc = self.doc_mut()?;
                 let (id, text) = (str_arg(&args, "id")?, str_arg(&args, "text")?);
-                if doc.save(id, text, now).map_err(refused)? {
+                let changed = doc.save(id, text, now).map_err(refused)?;
+                if sync {
+                    if changed {
+                        self.note_change();
+                    }
+                    self.flush();
+                    if self.save_error {
+                        return Err(InvokeError::Failed(save_failed_text()));
+                    }
+                } else if changed {
                     self.changed();
                 }
             }
@@ -1052,6 +1068,62 @@ mod tests {
         assert_eq!(s["save_error"], false);
         assert_eq!(s["message"], Value::Null);
         assert_eq!(b.file_doc().pads[0].text, "second");
+    }
+
+    #[test]
+    fn a_sync_save_writes_before_replying_or_fails() {
+        // Final review R1: the quit path asks for `sync: true`, so the text
+        // is on disk (or refused) before the window may leave.
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } == 0 {
+            return; // root writes anywhere
+        }
+        let mut b = Bench::new("sync-save");
+        b.start();
+        let id = b.first_id();
+        let s = b
+            .call("save", json!({"id": id, "text": "landed", "sync": true}))
+            .unwrap();
+        assert_eq!(s["save_error"], false);
+        // Written inside the call: no job had to run.
+        assert_eq!(b.file_doc().pads[0].text, "landed");
+        b.deliver();
+        assert_eq!(b.state()["save_error"], false);
+        // A plain save left pending: the next sync save flushes it even
+        // though its own text changes nothing.
+        b.call("save", json!({"id": id, "text": "queued"})).unwrap();
+        b.call("save", json!({"id": id, "text": "queued", "sync": true}))
+            .unwrap();
+        assert_eq!(b.file_doc().pads[0].text, "queued");
+        b.deliver();
+        let before = fs::read(b.file()).unwrap();
+        // The disk fails: the call itself says so, and the text stays in memory.
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o000)).unwrap();
+        let refused = b.call(
+            "save",
+            json!({"id": id, "text": "last words", "sync": true}),
+        );
+        let s = b.state();
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            refused,
+            Err(InvokeError::Failed(
+                "Your notes could not be saved. Copy them elsewhere before quitting.".into()
+            ))
+        );
+        assert_eq!(s["save_error"], true);
+        assert_eq!(fs::read(b.file()).unwrap(), before);
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "last words");
+        b.deliver();
+        // Writable again: the retry lands.
+        let s = b
+            .call(
+                "save",
+                json!({"id": id, "text": "last words", "sync": true}),
+            )
+            .unwrap();
+        assert_eq!(s["save_error"], false);
+        assert_eq!(b.file_doc().pads[0].text, "last words");
     }
 
     #[test]
