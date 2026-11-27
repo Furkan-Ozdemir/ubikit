@@ -3,6 +3,7 @@
 
 mod app_picker;
 mod audio_priority;
+mod cleaning_mode;
 mod client;
 mod clipboard_history;
 mod device_list;

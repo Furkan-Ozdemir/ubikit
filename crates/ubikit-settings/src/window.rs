@@ -13,8 +13,9 @@ use gettextrs::gettext;
 use crate::client::{self, Catalog, UbikitProxy};
 use crate::search::{self, Item, Move};
 use crate::{
-    audio_priority, clipboard_history, general, hub, keep_awake, landing, mic_mute, mixer, monitor,
-    nautilus_cut_paste, output_switcher, package_installer, paste_plain, shelf, url_cleaner,
+    audio_priority, cleaning_mode, clipboard_history, general, hub, keep_awake, landing, mic_mute,
+    mixer, monitor, nautilus_cut_paste, output_switcher, package_installer, paste_plain, shelf,
+    url_cleaner,
 };
 
 thread_local! {
@@ -393,7 +394,8 @@ impl Ui {
             | "paste_plain"
             | "nautilus_cut_paste"
             | "package_installer"
-            | "shelf" => {
+            | "shelf"
+            | "cleaning_mode" => {
                 let mut pages = self.pages.borrow_mut();
                 pages
                     .entry(page.to_string())
@@ -407,6 +409,7 @@ impl Ui {
                         "nautilus_cut_paste" => nautilus_cut_paste::build(proxy),
                         "package_installer" => package_installer::build(proxy),
                         "shelf" => shelf::build(proxy),
+                        "cleaning_mode" => cleaning_mode::build(proxy),
                         _ => mixer::build(proxy),
                     })
                     .clone()

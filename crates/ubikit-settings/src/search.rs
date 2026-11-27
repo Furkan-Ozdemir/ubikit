@@ -929,6 +929,66 @@ pub const ENTRIES: &[SearchEntry] = &[
         ),
         keywords: n_("drag, drop, files"),
     },
+    // Cleaning Mode
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-lock-now",
+        title: n_("Lock keyboard now"),
+        subtitle: n_(
+            "Press Escape 5 times or click Unlock to unlock.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-keep-visible",
+        title: n_("Keep screen visible"),
+        subtitle: n_(
+            "Shows a discreet indicator in the corner of the screen instead of blacking out content. Clicks stay blocked.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-visible-note",
+        title: n_("Keep screen visible"),
+        subtitle: n_(
+            "On GNOME 46 clicks can't be blocked safely while the screen stays visible, so the screen goes dark while you clean.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-auto-unlock",
+        title: n_("Unlock automatically after"),
+        subtitle: n_(
+            "A safety net in case the keyboard and mouse both stop responding.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-limits",
+        title: n_("What can't be blocked"),
+        subtitle: n_(
+            "Ctrl+Alt+F1–F12 (console switching) and the power button can't be blocked. Switching to a console ends cleaning mode.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1299,6 +1359,7 @@ mod tests {
             "nautilus_cut_paste" => include_str!("nautilus_cut_paste.rs").to_string(),
             "package_installer" => include_str!("package_installer.rs").to_string(),
             "shelf" => include_str!("shelf.rs").to_string(),
+            "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),
