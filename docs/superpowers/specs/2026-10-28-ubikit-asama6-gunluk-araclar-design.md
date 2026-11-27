@@ -1762,8 +1762,8 @@ Türkçe çeviri eksiksiz ve kurulu olsa da kabul makinesinin sistem yerel ayar�
 İngilizce görünüyordu. Kullanıcı sistemin geri kalanı İngilizce kalırken Ubikit'i Türkçe görmek istedi ("Ubikit'e dil
 seçeneği ekle"); tasarım onaylandı.
 
-- **Anahtar:** kök şemada `language` (`s`, `system` | `tr` | `en`, varsayılan `system`, §11.6). Bir tercihtir:
-  dışa aktarmaya girer, içe aktarmada seçenek dışı değer `OutOfRange` ile reddedilir. Anahtar sayısı 147 → 148.
+- **Anahtar:** kök şemada `language` (`s`, `system` | `tr` | `en`, varsayılan `system`, §11.6). Bir tercihtir: dışa
+  aktarmaya girer, içe aktarmada seçenek dışı değer `OutOfRange` ile reddedilir. Anahtar sayısı 147 → 148.
 - **`system`:** bugünkü davranış — süreç yerel ayarı izlenir.
 - **Rust süreçleri** (`ubikitd`, `ubikit-settings`, `ubikit-scratchpad`, `ubikit-shelf`): `i18n::init` her şeyden önce
   (gettext bağlanmadan ve çevrilen ilk metinden önce) anahtarı okur ve ortak yardımcıyı çağırır:
@@ -1777,21 +1777,23 @@ seçeneği ekle"); tasarım onaylandı.
 - **Ayarlar uygulaması:** Genel sayfasının başında "Dil" birleşik satırı (`language`; "Sistem dili" / "Türkçe" /
   "English" — iki dil adı kendi dilinde yazılır, çevrilmez) ve anahtar bu sürecin ya da `ubikitd`'nin çalıştığı dilden
   farklıyken görünen "Uygulamak için Ubikit'i yeniden başlatın" satırı (`language-restart`) + "Şimdi uygula" düğmesi.
-  Daemon'un dili `GetCatalog` JSON'unun üst düzey `language` alanındadır (`language::started()`; API v1 eki). Arama dizininde
-  ikisi de var (`language` anahtar sözcükleri "language, dil, türkçe, english").
+  Daemon'un dili `GetCatalog` JSON'unun üst düzey `language` alanındadır (`language::started()`; API v1 eki). Arama
+  dizininde ikisi de var (`language` anahtar sözcükleri "language, dil, türkçe, english").
 - **"Şimdi uygula":** ayarlar uygulaması yeni D-Bus yöntemi `Restart()`'ı çağırır (API sürümü 1 kalır; yalnızca ek).
-  Daemon hemen yanıt verir, döngüsü hizmete devam ederken önce `ubikit-scratchpad` ve `ubikit-shelf`'e
-  `AppActivator::quit` uygular: ad sahipliyse (`NameHasOwner`; çalışmayan uygulama asla D-Bus ile başlatılmaz, çağrı
-  `NO_AUTO_START` taşır) GApplication `quit` eylemi, sonra ad bırakılana kadar 100 ms aralıkla en çok 5 s bekleme.
-  Karalama defterinin `quit`'i SIGTERM yoludur (`terminate(3000)`: gönderilmemiş metin daemon'a kaydedilir, sonra
-  çıkar); raf gizlenip çıkar (öğeleri daemon'dadır). Ardından daemon `Msg::Shutdown` yoluyla (`stop_all`,
-  `gio::Settings::sync`) 0 koduyla çıkar; `ubikitd.service`'in `Restart=always` + `RestartSec=1`'i onu yeni dille geri
-  getirir. Ayarlar uygulaması `io.github.furkan.Ubikit1`'in yeni sahibini (en çok 15 s) bekler, `LANGUAGE`'ı
-  oturumunkine döndürür ve kendini `--page=general` ile yeniden çalıştırır (`exec`). Not kaybı yoktur: karalama
-  defteri diskte olmayan not tutuyorsa çıkmayı reddeder ve `Restart` vazgeçilir (§28), "Şimdi uygula" nedeni gösterir.
+  Daemon, döngüsü hizmete devam ederken önce `ubikit-scratchpad` ve `ubikit-shelf`'e `AppActivator::quit` uygular: ad
+  sahipliyse (`NameHasOwner`; çalışmayan uygulama asla D-Bus ile başlatılmaz, çağrı `NO_AUTO_START` taşır)
+  GApplication `quit` eylemi, sonra ad bırakılana kadar 100 ms aralıkla en çok 5 s bekleme; `Restart()` ikisi
+  çıktıktan sonra yanıt verir (bir uygulama çıkmazsa çevrilmiş nedenle `Failed`, §28). Karalama defterinin `quit`'i
+  `quit_saved`'dir: kuyruktakini kaydeder ve yalnızca diskte olmayan hiçbir şey kalmadığında çıkar, yoksa reddeder
+  (§28); düz SIGTERM `terminate(3000)` en-iyi-çaba yolunu korur. Raf gizlenip çıkar (öğeleri daemon'dadır). Ardından
+  daemon `Msg::Shutdown` yoluyla (`stop_all`, `gio::Settings::sync`) 0 koduyla çıkar; `ubikitd.service`'in
+  `Restart=always` + `RestartSec=1`'i onu yeni dille geri getirir. Ayarlar uygulaması `io.github.furkan.Ubikit1`'in
+  yeni sahibini (en çok 15 s) bekler, `LANGUAGE`'ı oturumunkine döndürür ve kendini `--page=general` ile yeniden
+  çalıştırır (`exec`). Not kaybı yoktur: karalama defteri diskte olmayan not tutuyorsa çıkmayı reddeder ve `Restart`
+  vazgeçilir (§28), "Şimdi uygula" nedeni gösterir.
 - **GNOME Shell eklentisi:** gnome-shell'in yerel ayarı süreç genelidir, eklenti başına değiştirilemez. Bu yüzden
-  `i18n/mo.js` saf bir `.mo` okuyucusudur (iki bayt sırası, bağlam `\x04`, çoğul biçimleri `Plural-Forms`
-  başlığından genel bir C ifade ayrıştırıcısıyla; okunamayan başlıkta İngilizce kural; dizin `nplurals`'a kırpılır).
+  `i18n/mo.js` saf bir `.mo` okuyucusudur (iki bayt sırası, bağlam `\x04`, çoğul biçimleri `Plural-Forms` başlığından
+  genel bir C ifade ayrıştırıcısıyla; okunamayan başlıkta İngilizce kural; dizin `nplurals`'a kırpılır).
   `i18n/gettext.js` eklentinin tek `_()`/`ngettext()`/`pgettext()` kaynağıdır (her çağrı yeri onu içe aktarır; bir
   test `extension.js` dışında Shell gettext içe aktarımını yasaklar). `i18n/language.js` `LanguageController`:
   `system` → Shell'in gettext'i (`initTranslations`), `tr` → eklentinin bağladığı dizindeki (`<eklenti>/locale`, yoksa
@@ -1805,8 +1807,8 @@ seçeneği ekle"); tasarım onaylandı.
   yeniden başlatılamadı" ve arama anahtar sözcükleri; `make check-po` geçer.
 - **Bilinen sınır:** rafın "Birlikte aç" seçimi uygulama seçicisini yalnızca GTK'nın başlatıcısı gösterebildiği için
   `gtk::FileLauncher` (`always_ask`) ile kalır; "Klasörde göster" Dosyalar'ın D-Bus arayüzünden gider (etkilenmez).
-  Dosyalar'ın Ubikit menü öğeleri (`ubikit-nautilus.py`, Nautilus sürecinde) bu seçeneğe uymaz, oturum dilinde
-  kalır. Bir dakikada beşten çok "Şimdi uygula" `StartLimitBurst=5`'e takılır.
+  Dosyalar'ın Ubikit menü öğeleri (`ubikit-nautilus.py`, Nautilus sürecinde) bu seçeneğe uymaz, oturum dilinde kalır.
+  Bir dakikada beşten çok "Şimdi uygula" `StartLimitBurst=5`'e takılır.
 
 ## 28. Ubikit'i kapat (2026-11-27 kullanıcı isteği)
 
@@ -1821,25 +1823,31 @@ simgesinde"); koordinatör kararları:
 - **Kapat:** eklenti D-Bus'ta yeni `Quit()` yöntemini çağırır (API sürümü 1 kalır; yalnızca ek). §27'nin yolu yeniden
   kullanılır: `ubikit-scratchpad` ve `ubikit-shelf` `AppActivator::quit` ile kaydederek çıkar (çalışmayan uygulama
   başlatılmaz); `Quit` (ve `Restart`) ikisi çıktıktan sonra yanıt verir. Karalama defterinin `quit` eylemi yalnızca
-  diskte olmayan hiçbir şey kalmadığında çıkar (`logic::quit_step`/`after_quit_saves`: yalnızca pencerede olan
-  sekme, yazılamayan metin, kenar şeridi ya da başarısız kayıt → reddeder, pencereyi şeridiyle ve gerekirse
-  "Kaydedilmemiş notlar kaybolacak." sorusuyla gösterir ve veri yolunda kalır); düz SIGTERM (oturum kapanışı) bugünkü
-  en-iyi-çaba kaydını korur. Bir uygulama reddederse, 5 s içinde çıkmazsa ya da çağrı başarısız olursa `Quit`/`Restart`
-  **vazgeçilir**: hizmet çalışmaya devam eder, yöntem çevrilmiş nedenle `Failed` döner ("The scratchpad has unsaved
-  notes" → "Karalama Defteri'nde kaydedilmemiş notlar var", "The shelf did not close" → "Raf kapanmadı"); eklenti
-  bunu bildirim olarak gösterir ve `stoppedByUser`'ı geri alır, ayarlar uygulamasının "Şimdi uygula"sı bildirim
-  şeridinde gösterir. Uygulamalar çıktıysa `ServiceUnit::stop_own_unit`: systemd kullanıcı yöneticisine
-  (`org.freedesktop.systemd1`, `NO_AUTO_START`) `GetUnitByPID(kendi pid)` sorulur; birimin `Id`'si `ubikitd.service`
-  ise `StopUnit("ubikitd.service", "replace")` çağrılır. systemd SIGTERM gönderir → olağan `Msg::Shutdown`
-  (`stop_all`: her özellik durur, Super+V GNOME'a geri verilir; `gio::Settings::sync`). Açıkça durdurulan birimde
-  `Restart=always` uygulanmaz, hizmet durmuş kalır. Süreç bu birim değilse (elle başlatılmış, systemd yok — testler)
-  hizmet kendisi kapanır (çıkış 0). İkinci bir `Quit`/`Restart` bir şey değiştirmez.
+  diskte olmayan hiçbir şey kalmadığında çıkar (`logic::quit_step`/`after_quit_saves`: yalnızca pencerede olan sekme,
+  yazılamayan metin, kenar şeridi ya da başarısız kayıt → reddeder, pencereyi şeridiyle ve gerekirse "Kaydedilmemiş
+  notlar kaybolacak." sorusuyla gösterir ve veri yolunda kalır); düz SIGTERM (oturum kapanışı) bugünkü en-iyi-çaba
+  kaydını korur. "Kapat yine de" (`Close anyway`) kullanıcının o anda ekranda olan metni bırakma onayıdır
+  (`Unwritten::discard`): yeni bir düzenleme, ad değiştirme, yeni ya da kapatılan sekme veya birleştirme olmadıkça
+  aynı daemon'un süren `save_error`'ı işareti yeniden kurmaz, sonraki `Quit`/`Restart` geçer (kalıcı salt okunur ya da
+  dolu disk); gizliyken reddedilen `Quit` pencereyi açar ve sekmeler yüklenince "Kaydedilmemiş notlar kaybolacak."
+  sorusunu da sorar. Süren bir `Quit`/`Restart` sırasında gelen ikincisi aynı sonucu bekler. Bir uygulama reddederse,
+  5 s içinde çıkmazsa ya da çağrı başarısız olursa `Quit`/`Restart` **vazgeçilir**: hizmet çalışmaya devam eder,
+  yöntem çevrilmiş nedenle `Failed` döner ("The scratchpad has unsaved notes" → "Karalama Defteri'nde kaydedilmemiş
+  notlar var", "The shelf did not close" → "Raf kapanmadı"); eklenti bunu bildirim olarak gösterir ve
+  `stoppedByUser`'ı geri alır, ayarlar uygulamasının "Şimdi uygula"sı bildirim şeridinde gösterir. Uygulamalar
+  çıktıysa `ServiceUnit::stop_own_unit`: systemd kullanıcı yöneticisine (`org.freedesktop.systemd1`, `NO_AUTO_START`)
+  `GetUnitByPID(kendi pid)` sorulur; birimin `Id`'si `ubikitd.service` ise `StopUnit("ubikitd.service", "replace")`
+  çağrılır. systemd SIGTERM gönderir → olağan `Msg::Shutdown` (`stop_all`: her özellik durur, Super+V GNOME'a geri
+  verilir; `gio::Settings::sync`). Açıkça durdurulan birimde `Restart=always` uygulanmaz, hizmet durmuş kalır. Süreç
+  bu birim değilse (elle başlatılmış, systemd yok — testler) hizmet kendisi kapanır (çıkış 0). İkinci bir
+  `Quit`/`Restart` bir şey değiştirmez.
 - **Kapalıyken:** eklentinin istemcisi (`dbus/client.js`) `stoppedByUser` durumuna geçer: `refresh`, `invoke`,
   `getState` hiçbir çağrı yapmaz (her çağrı hizmeti D-Bus ile yeniden başlatırdı), giden hizmetin son durumlarından
   yalnızca `stopped` olanlar iletilir, sağlık `{serviceDown: true, stopped: true}`. Hiçbir pasif çağrı hizmeti
   başlatmaz: ayarlar uygulamasının Sistem İzleyicisi kirası zamanlayıcıdan gönderildiği için `NoAutoStart` ile gider
-  (`live::invoke_if_running`); hizmeti yalnızca açık bir kullanıcı eylemi başlatır. Durum modül düzeyindedir: eklentinin kapatılıp açılması (ekran kilidi, §27 dil değişikliği) onu
-  korur; yeni oturum onsuz başlar. Ayarlar uygulaması açıksa bilinen "hizmet çalışmıyor" durumunu gösterir.
+  (`live::invoke_if_running`); hizmeti yalnızca açık bir kullanıcı eylemi başlatır. Durum modül düzeyindedir:
+  eklentinin kapatılıp açılması (ekran kilidi, §27 dil değişikliği) onu korur; yeni oturum onsuz başlar. Ayarlar
+  uygulaması açıksa bilinen "hizmet çalışmıyor" durumunu gösterir.
 - **Başlat:** menüdeki "Ubikit'i başlat", paneldeki "Hizmeti yeniden başlat" (kapalıyken) ya da "Ubikit Ayarları"
   `startService()` çağırır: durum kalkar, `GetCatalog` hizmeti D-Bus ile etkinleştirir (`SystemdService=
   ubikitd.service` → systemd başlatır; eklentiden kabuk komutu yok); gösterge bir yeniden başlatmadan sonraki gibi
@@ -1849,8 +1857,8 @@ simgesinde"); koordinatör kararları:
   `Quit` daemon'a `quitting` işaretini koyar ve `cleaning_mode`'un durmuş durumu `{"status": "stopped", "quit": true}`
   olur; özellik kapatılır ya da kaldırılırsa `{"status": "stopped", "disabled": true}`. Başka her hizmet durması
   (yeniden başlatma, SIGTERM, çökme, kaybolan hizmet) işaretsizdir ve §18'deki gibi yerel kilit sürer.
-- **Yarış (bilinen):** eski hizmet hâlâ kaydedip dururken basılan "Ubikit'i başlat" eski sahibe ulaşabilir; birim hemen
-  ardından durursa gösterge "çalışmıyor" gösterir, panelin bir sonraki açılışı hizmeti yeniden başlatır.
+- **Yarış (bilinen):** eski hizmet hâlâ kaydedip dururken basılan "Ubikit'i başlat" eski sahibe ulaşabilir; birim
+  hemen ardından durursa gösterge "çalışmıyor" gösterir, panelin bir sonraki açılışı hizmeti yeniden başlatır.
 - `Quit` eklentiyi kapatmaz, hiçbir ayarı değiştirmez; sonraki oturum açılışında Ubikit her zamanki gibi başlar.
 - **Çeviri:** "Quit Ubikit" → "Ubikit'i kapat", "Start Ubikit" → "Ubikit'i başlat"; `panel/service-menu.js`
   `po/POTFILES`'ta.
