@@ -311,7 +311,14 @@ impl Scratchpad {
                     }
                     Err(e) => {
                         tracing::warn!("cannot write the scratchpad: {:?}", e.kind());
-                        json!({"gen": gen, "ok": false,
+                        // Keep the bytes for the next try (flush on stop or
+                        // reload) unless newer ones came or a stop passed.
+                        let mut disk = disk.borrow_mut();
+                        let restored = disk.gen == gen && disk.pending.is_none();
+                        if restored {
+                            disk.pending = Some(bytes);
+                        }
+                        json!({"gen": gen, "ok": false, "restored": restored,
                                "error_kind": format!("{:?}", e.kind())})
                     }
                 },
@@ -325,7 +332,11 @@ impl Scratchpad {
         if args.get("skipped").and_then(Value::as_bool) != Some(true) {
             self.save_error = args.get("ok").and_then(Value::as_bool) != Some(true);
         }
-        self.kick();
+        // Restored bytes wait for the next change, stop or reload (no
+        // retry loop on a read-only disk); newer ones go out now.
+        if args.get("restored").and_then(Value::as_bool) != Some(true) {
+            self.kick();
+        }
     }
 
     /// Writes what is pending now (stop, shutdown, reload). After a failed
@@ -1195,6 +1206,31 @@ mod tests {
         block_on(b.f.stop());
         assert_eq!(b.file_doc().pads[0].text, "pending text");
         assert!(b.f.stopped_state().is_empty());
+    }
+
+    #[test]
+    fn a_stop_before_the_failed_write_result_still_reports_it() {
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } == 0 {
+            return; // root writes anywhere
+        }
+        let mut b = Bench::new("stop-before-saved");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "on disk"}))
+            .unwrap();
+        b.deliver();
+        let before = fs::read(b.file()).unwrap();
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o000)).unwrap();
+        b.call("save", json!({"id": id, "text": "last words"}))
+            .unwrap();
+        // The job fails; its `_saved` is still queued when the stop comes.
+        b.spawner.run();
+        assert_eq!(b.post.take().len(), 1);
+        block_on(b.f.stop());
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(b.f.stopped_state()["save_error"], true);
+        assert_eq!(fs::read(b.file()).unwrap(), before);
     }
 
     #[test]

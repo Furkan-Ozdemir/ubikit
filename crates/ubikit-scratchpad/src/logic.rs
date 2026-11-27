@@ -366,9 +366,10 @@ impl Unwritten {
     /// `save_error: false` state of its *running* feature: then its memory,
     /// which holds the text, is on disk. The sender is forgotten (and the
     /// mark then outlives every state, until a merge or "Close anyway") when
-    /// - the feature stops ("stopped" or "error" carry no save error): the
-    ///   memory copy is dropped, and a later start reads the older file and
-    ///   reports `save_error: false` from the very same process;
+    /// - the feature stops (a "stopped" or "error" state carries a save error
+    ///   only when its final write failed): the memory copy is dropped, and a
+    ///   later start reads the older file and reports `save_error: false`
+    ///   from the very same process;
     /// - a second process (or an unknown sender) fails too: its later good
     ///   write says nothing about the first process's text.
     pub fn on_state_of(&mut self, save_error: bool, running: bool, sender: Option<&str>) -> bool {
