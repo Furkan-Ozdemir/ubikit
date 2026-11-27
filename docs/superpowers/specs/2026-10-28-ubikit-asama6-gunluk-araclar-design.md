@@ -1797,3 +1797,5 @@ seçeneği ekle"); tasarım onaylandı.
 - **Bilinen sınır:** ayarlar uygulaması, raf ve karalama defteri dosya/bağlantı açarken (`gtk::FileLauncher`/
   `UriLauncher`) GTK'nın kendi başlatma bağlamını kullanır; D-Bus ile etkinleşmeyen bir varsayılan uygulama
   Ubikit'in `LANGUAGE`'ını devralabilir (Dosyalar D-Bus ile etkinleşir, etkilenmez).
+  Dosyalar'ın Ubikit menü öğeleri (`ubikit-nautilus.py`, Nautilus sürecinde) bu seçeneğe uymaz, oturum dilinde
+  kalır. Bir dakikada beşten çok "Şimdi uygula" `StartLimitBurst=5`'e takılır.
