@@ -107,8 +107,13 @@ export class UbikitClient {
         try {
             await proxy.QuitAsync();
         } catch (e) {
-            if (!this._destroyed)
-                this._report(messageOf(e));
+            if (this._destroyed)
+                return;
+            // Given up (the scratchpad keeps unsaved notes, an older service
+            // without Quit): it runs on, so the client talks to it again.
+            this._report(messageOf(e));
+            this._leaveStopped();
+            this.refresh();
         }
     }
 
@@ -186,6 +191,10 @@ export class UbikitClient {
                 console.warn(`Ubikit: bad state for ${feature}: ${e.message}`);
                 return;
             }
+            // After Quit the leaving service's last states: only the stopped
+            // ones matter (cleaning mode's `quit` marker, §28).
+            if (stoppedByUser && parsed?.status !== 'stopped')
+                return;
             this._callbacks.onState(feature, parsed);
             this._states.set(feature, parsed);
             this._publishStates();
@@ -196,7 +205,7 @@ export class UbikitClient {
             this.openSettings(page);
         }
         this._ownerId = proxy.connect('notify::g-name-owner', () => {
-            if (stoppedByUser)
+            if (proxy.g_name_owner && stoppedByUser)
                 return;
             if (proxy.g_name_owner)
                 this.refresh();

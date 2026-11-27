@@ -200,6 +200,54 @@ await atest('opening the settings starts the service again', async () => {
     later.client.destroy();
 });
 
+await atest('a Quit the service gives up leaves the client talking to it', async () => {
+    const {client, log, health, proxies, watch} = setup();
+    await flush();
+    proxies[0].QuitAsync = () => {
+        log.push('Quit');
+        return Promise.reject(new Error('The scratchpad has unsaved notes'));
+    };
+    log.length = 0;
+    await client.quitService();
+    await flush();
+    ok(!client.stopped);
+    eq(watch.unwatched, 1);
+    eq(log, ['Quit', 'error The scratchpad has unsaved notes', 'GetCatalog']);
+    eq(health.at(-1).serviceDown, false);
+    client.destroy();
+});
+
+await atest('while stopped only stopped states are passed on', async () => {
+    const states = [];
+    const log = [];
+    let stateSignal = null;
+    const client = new UbikitClient({
+        onCatalog: () => {},
+        onState: (id, state) => states.push([id, state]),
+        onHealth: () => {},
+        onError: () => {},
+    }, {
+        createProxy: callback => {
+            const proxy = new FakeProxy(log);
+            proxy.connectSignal = (name, fn) => {
+                if (name === 'FeatureStateChanged')
+                    stateSignal = fn;
+                return 1;
+            };
+            Promise.resolve().then(() => callback(proxy, null));
+        },
+        watchName: () => 42,
+        unwatchName: () => {},
+    });
+    await flush();
+    await client.quitService();
+    const send = (id, state) => stateSignal(null, ':1.1', [id, JSON.stringify(state)]);
+    send('scratchpad', {status: 'running', visible: false});
+    send('cleaning_mode', {status: 'stopped', quit: true});
+    eq(states, [['cleaning_mode', {status: 'stopped', quit: true}]]);
+    client.destroy();
+});
+
 await atest('destroy stops watching', async () => {
     const {client, watch} = setup();
     await flush();
