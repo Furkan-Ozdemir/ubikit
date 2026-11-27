@@ -20,6 +20,8 @@
 # A background "g6-input.py keepalive" keeps one virtual keyboard and pointer
 # on the seat for the whole run (see g6-input.py: without it Wayland clients
 # never get pointer events and drop the first key of every command).
+# Its command line does not contain WORKDIR: check for leftovers with
+# grep -l "UBK_PROTO_WORK=$WORK" /proc/*/environ, not only pgrep -f "$WORK".
 set -eu
 TOOLS=$(cd "$(dirname "$0")" && pwd)
 [ $# -ge 2 ] || { echo "usage: $0 WORKDIR EXT_DIR... [-- SYSTEM_UUID...]" >&2; exit 64; }
