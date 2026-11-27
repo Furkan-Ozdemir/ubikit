@@ -217,6 +217,32 @@ await atest('a Quit the service gives up leaves the client talking to it', async
     client.destroy();
 });
 
+await atest('a Quit refused after the client was destroyed leaves nothing stopped', async () => {
+    // Disabled during the wait (a screen lock), then the service gives up.
+    const {client, log, proxies, watch} = setup();
+    await flush();
+    let refuse = null;
+    proxies[0].QuitAsync = () => {
+        log.push('Quit');
+        return new Promise((_, reject) => (refuse = reject));
+    };
+    log.length = 0;
+    const quit = client.quitService();
+    ok(client.stopped);
+    client.destroy();
+    eq(watch.unwatched, 1);
+    refuse(new Error('The scratchpad has unsaved notes'));
+    await quit;
+    eq(log, ['Quit'], 'no report or refresh through a destroyed client');
+    eq(watch.unwatched, 1);
+    // The next enable talks to the service, which runs on.
+    const next = setup();
+    await flush();
+    ok(!next.client.stopped);
+    eq(next.log, ['createProxy', 'GetCatalog']);
+    next.client.destroy();
+});
+
 await atest('while stopped only stopped states are passed on', async () => {
     const states = [];
     const log = [];

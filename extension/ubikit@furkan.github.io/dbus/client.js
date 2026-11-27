@@ -107,12 +107,13 @@ export class UbikitClient {
         try {
             await proxy.QuitAsync();
         } catch (e) {
+            // Given up (the scratchpad keeps unsaved notes, an older service
+            // without Quit): it runs on, so this client, or the next one after
+            // a disable during the wait, talks to it again.
+            this._leaveStopped();
             if (this._destroyed)
                 return;
-            // Given up (the scratchpad keeps unsaved notes, an older service
-            // without Quit): it runs on, so the client talks to it again.
             this._report(messageOf(e));
-            this._leaveStopped();
             this.refresh();
         }
     }
