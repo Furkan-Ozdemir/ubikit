@@ -627,3 +627,67 @@ fn phase_six_states_internal_actions_and_exports() {
         assert_eq!(p.export_settings().unwrap(), exported, "{key}");
     }
 }
+
+/// The scratchpad signals of `signals` until it has been quiet for 1 s.
+fn scratchpad_states(
+    signals: &std::sync::mpsc::Receiver<(String, String)>,
+) -> Vec<serde_json::Value> {
+    let mut seen = Vec::new();
+    while let Ok((feature, state)) = signals.recv_timeout(std::time::Duration::from_secs(1)) {
+        if feature == "scratchpad" {
+            seen.push(parse(state));
+        }
+    }
+    seen
+}
+
+/// Makes XDG_DATA_HOME unsearchable (`on`) so no write can land, or not.
+fn block_data(home: &FakeHome, on: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if on { 0o000 } else { 0o700 };
+    std::fs::set_permissions(home.path("data"), std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+// Follow-up: a failed final write is signalled when the feature stops.
+#[test]
+fn a_failed_final_write_reaches_the_stopped_state() {
+    guard!();
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        return; // root writes anywhere
+    }
+    let home = FakeHome::new("tools-scratchpad-final");
+    let (mut daemon, conn) = start_tools(&home, "{}");
+    let p = proxy(&conn);
+    let saved = "Your notes could not be saved. Copy them elsewhere before quitting.";
+    let file = home.path("data/ubikit/scratchpad/pads.json");
+    let accept_unwritable_save = |p: &UbikitProxyBlocking, text: &str| {
+        install(p, "scratchpad");
+        let id = pad_ids(p).remove(0);
+        block_data(&home, true);
+        invoke(p, "scratchpad", "save", json!({"id": id, "text": text}));
+    };
+
+    // The feature is turned off.
+    let signals = signal_channel(&p);
+    accept_unwritable_save(&p, "last words");
+    p.set_installed("scratchpad", false).unwrap();
+    let states = scratchpad_states(&signals);
+    block_data(&home, false);
+    let last = states.last().expect("scratchpad signals");
+    assert_eq!(last["status"], "stopped");
+    assert_eq!(last["save_error"], true);
+    assert_eq!(last["message"], saved);
+    assert!(!file.exists());
+
+    // The service shuts down: the state goes out before the bus closes.
+    let signals = signal_channel(&p);
+    accept_unwritable_save(&p, "more last words");
+    daemon.terminate();
+    let states = scratchpad_states(&signals);
+    block_data(&home, false);
+    let last = states.last().expect("scratchpad signals");
+    assert_eq!(last["status"], "stopped");
+    assert_eq!(last["save_error"], true);
+    assert!(!file.exists());
+}
