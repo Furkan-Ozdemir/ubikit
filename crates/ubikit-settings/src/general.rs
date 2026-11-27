@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! General page: export and import settings.
+//! General page: Ubikit's language (spec §27), export and import settings.
+
+use std::cell::RefCell;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gettextrs::gettext;
+use ubikit_core::catalog::ROOT_SCHEMA;
+use ubikit_core::settings::{KEY_LANGUAGE, LANGUAGES};
 
 use crate::client::{self, ImportReport, UbikitProxy};
 use crate::plain;
+
+/// How long "Apply now" waits for the restarted service before reopening.
+const RESTART_WAIT_MS: u64 = 15_000;
+const RESTART_POLL_MS: u64 = 200;
 
 pub fn build(
     proxy: UbikitProxy<'static>,
@@ -13,6 +22,9 @@ pub fn build(
     toast: &adw::ToastOverlay,
 ) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
+    if let Some(language) = language_group(proxy.clone(), toast) {
+        page.add(&language);
+    }
     let group = adw::PreferencesGroup::builder()
         .name("general-backup")
         .title(gettext("Back Up Settings"))
@@ -53,6 +65,138 @@ pub fn build(
 
     page.add(&group);
     page
+}
+
+/// The combo labels, in `LANGUAGES` order.
+fn language_labels() -> [String; 3] {
+    [
+        gettext("System language"),
+        // Each language in its own language: never translated.
+        "Türkçe".to_string(),
+        "English".to_string(),
+    ]
+}
+
+fn language_index(value: &str) -> u32 {
+    let value = ubikit_core::language::choice(Some(value));
+    LANGUAGES.iter().position(|l| *l == value).unwrap_or(0) as u32
+}
+
+fn language_value(index: u32) -> Option<&'static str> {
+    LANGUAGES.get(index as usize).copied()
+}
+
+/// Whether the key now asks for another language than this process uses.
+fn needs_restart(started: &str, current: &str) -> bool {
+    ubikit_core::language::choice(Some(started)) != ubikit_core::language::choice(Some(current))
+}
+
+/// The "Language" row and, once it changes, "Restart Ubikit to apply".
+/// `None` when the installed schema has no `language` key.
+fn language_group(
+    proxy: UbikitProxy<'static>,
+    toast: &adw::ToastOverlay,
+) -> Option<adw::PreferencesGroup> {
+    let settings = crate::schemas::open(ROOT_SCHEMA)?;
+    if !settings.settings_schema()?.has_key(KEY_LANGUAGE) {
+        return None;
+    }
+    let group = adw::PreferencesGroup::new();
+    let labels = language_labels();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let row = adw::ComboRow::builder()
+        .name("language")
+        .title(gettext("Language"))
+        .model(&gtk::StringList::new(&labels))
+        .build();
+    settings
+        .bind(KEY_LANGUAGE, &row, "selected")
+        .mapping(|v, _| {
+            let s: String = v.get()?;
+            Some(language_index(&s).to_value())
+        })
+        .set_mapping(|v, _| {
+            let i: u32 = v.get().ok()?;
+            language_value(i).map(|s| s.to_variant())
+        })
+        .build();
+    group.add(&row);
+
+    let restart = adw::ActionRow::builder()
+        .name("language-restart")
+        .title(gettext("Restart Ubikit to apply"))
+        .build();
+    let apply = gtk::Button::builder()
+        .label(gettext("Apply now"))
+        .valign(gtk::Align::Center)
+        .css_classes(["suggested-action"])
+        .build();
+    restart.add_suffix(&apply);
+    let started = ubikit_core::language::started();
+    let pending = |settings: &gio::Settings| needs_restart(started, &settings.string(KEY_LANGUAGE));
+    restart.set_visible(pending(&settings));
+    group.add(&restart);
+    let weak = restart.downgrade();
+    let changed = settings.connect_changed(Some(KEY_LANGUAGE), move |settings, _| {
+        if let Some(restart) = weak.upgrade() {
+            restart.set_visible(pending(settings));
+        }
+    });
+    let (watched, changed) = (settings.clone(), RefCell::new(Some(changed)));
+    group.connect_destroy(move |_| {
+        if let Some(id) = changed.borrow_mut().take() {
+            watched.disconnect(id);
+        }
+    });
+    let toast = toast.clone();
+    apply.connect_clicked(move |button| {
+        button.set_sensitive(false);
+        let (button, proxy, toast) = (button.downgrade(), proxy.clone(), toast.clone());
+        glib::spawn_future_local(async move {
+            if let Err(e) = restart_and_reopen(proxy).await {
+                let text = format!("{}: {e}", gettext("Could not restart Ubikit"));
+                toast.add_toast(adw::Toast::new(&glib::markup_escape_text(&text)));
+                if let Some(button) = button.upgrade() {
+                    button.set_sensitive(true);
+                }
+            }
+        });
+    });
+    Some(group)
+}
+
+/// Asks ubikitd to restart (it first quits the scratchpad and the shelf with
+/// their saves), waits for the new service, then runs this app again on the
+/// General page so it starts in the new language. Returns only on failure.
+async fn restart_and_reopen(proxy: UbikitProxy<'static>) -> Result<(), String> {
+    let bus = zbus::fdo::DBusProxy::new(proxy.inner().connection())
+        .await
+        .map_err(|e| e.to_string())?;
+    let name = proxy.inner().destination().to_owned();
+    let before = bus.get_name_owner(name.clone()).await.ok();
+    proxy.restart().await.map_err(|e| client::error_text(&e))?;
+    for _ in 0..RESTART_WAIT_MS / RESTART_POLL_MS {
+        glib::timeout_future(Duration::from_millis(RESTART_POLL_MS)).await;
+        match bus.get_name_owner(name.clone()).await {
+            Ok(owner) if Some(&owner) != before.as_ref() => break,
+            _ => {}
+        }
+    }
+    Err(reopen().to_string())
+}
+
+/// Replaces this process with a new ubikit-settings; returns only on failure.
+fn reopen() -> std::io::Error {
+    use std::os::unix::process::CommandExt;
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => return e,
+    };
+    let mut command = std::process::Command::new(exe);
+    command.arg("--page=general");
+    // The new process reads the key itself, from the session's LANGUAGE.
+    ubikit_core::language::restore_for_child(&mut command);
+    command.exec()
 }
 
 fn button_row(
@@ -156,6 +300,22 @@ pub fn import_summary(report_json: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_rows_follow_the_key() {
+        assert_eq!(language_labels(), ["System language", "Türkçe", "English"]);
+        assert_eq!(language_index("system"), 0);
+        assert_eq!(language_index("tr"), 1);
+        assert_eq!(language_index("en"), 2);
+        assert_eq!(language_index("de"), 0);
+        assert_eq!(language_value(1), Some("tr"));
+        assert_eq!(language_value(3), None);
+        assert!(needs_restart("system", "tr"));
+        assert!(needs_restart("tr", "en"));
+        assert!(!needs_restart("tr", "tr"));
+        // An unknown value counts as "system".
+        assert!(!needs_restart("system", "de"));
+    }
 
     #[test]
     fn import_summary_lists_skipped_keys() {

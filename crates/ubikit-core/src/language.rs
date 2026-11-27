@@ -11,6 +11,18 @@ pub const LANGUAGE_VAR: &str = "LANGUAGE";
 
 /// `LANGUAGE` before `apply` changed it; unset while `apply` left it alone.
 static ORIGINAL: OnceLock<Option<OsString>> = OnceLock::new();
+/// The choice `apply` started this process with.
+static STARTED: OnceLock<&'static str> = OnceLock::new();
+
+/// The key's value as one of `system`, `tr` or `en`; anything else is `system`.
+pub fn choice(value: Option<&str>) -> &'static str {
+    language_env(value).unwrap_or("system")
+}
+
+/// The choice this process started with (`system` before `apply`).
+pub fn started() -> &'static str {
+    STARTED.get().copied().unwrap_or("system")
+}
 
 /// The `LANGUAGE` value the `language` key asks for, or `None` to follow
 /// the process locale (`system`, an unknown value or no key at all).
@@ -26,6 +38,7 @@ pub fn language_env(value: Option<&str>) -> Option<&'static str> {
 /// before gettext is set up and before any translated string; the value it
 /// replaced is kept for the processes Ubikit starts (`child_language`).
 pub fn apply(value: Option<&str>) {
+    let _ = STARTED.set(choice(value));
     let Some(lang) = language_env(value) else {
         return;
     };
@@ -83,6 +96,15 @@ mod tests {
         assert_eq!(language_env(Some("de")), None);
         assert_eq!(language_env(Some("TR")), None);
         assert_eq!(language_env(None), None);
+    }
+
+    #[test]
+    fn values_normalize_to_a_choice() {
+        assert_eq!(choice(Some("tr")), "tr");
+        assert_eq!(choice(Some("en")), "en");
+        assert_eq!(choice(Some("system")), "system");
+        assert_eq!(choice(Some("de")), "system");
+        assert_eq!(choice(None), "system");
     }
 
     #[test]

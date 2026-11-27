@@ -20,6 +20,7 @@ pub trait Ubikit {
     fn import_settings(&self, json: &str) -> zbus::Result<String>;
     fn invoke(&self, feature: &str, action: &str, args_json: &str) -> zbus::Result<String>;
     fn get_state(&self, feature: &str) -> zbus::Result<String>;
+    fn restart(&self) -> zbus::Result<()>;
     #[zbus(signal)]
     fn catalog_changed(&self) -> zbus::Result<()>;
     #[zbus(signal)]

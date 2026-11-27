@@ -43,6 +43,20 @@ pub const ENTRIES: &[SearchEntry] = &[
     // General
     SearchEntry {
         page: "general",
+        row: "language",
+        title: n_("Language"),
+        subtitle: "",
+        keywords: n_("language, dil, türkçe, english"),
+    },
+    SearchEntry {
+        page: "general",
+        row: "language-restart",
+        title: n_("Restart Ubikit to apply"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "general",
         row: "general-backup",
         title: n_("Back Up Settings"),
         subtitle: n_("Move your Ubikit setup to another computer or restore it later."),
