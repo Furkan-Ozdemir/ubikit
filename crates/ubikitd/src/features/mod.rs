@@ -25,6 +25,7 @@ pub mod output_switcher;
 pub mod package_installer;
 pub mod paste_plain;
 pub mod quick_toggles;
+pub mod scratchpad;
 pub mod shelf;
 pub mod state_file;
 #[cfg(test)]
@@ -175,6 +176,15 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             desktop.clone(),
             monitor.clone(),
             post(quick_toggles::ID),
+        )),
+        Box::new(scratchpad::Scratchpad::new(
+            desktop.clone(),
+            post(scratchpad::ID),
+            data.join("scratchpad"),
+            ubikit_core::paths::state_dir(
+                std::env::var_os("XDG_STATE_HOME"),
+                Some(&glib::home_dir()),
+            ),
         )),
     ]);
     Built {

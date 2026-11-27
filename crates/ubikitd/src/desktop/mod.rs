@@ -29,7 +29,6 @@ use crate::metrics::{GlibTicker, Ticker};
 use fake::FakeDesktop;
 
 pub const SHELF_APP_ID: &str = "io.github.furkan.Ubikit.Shelf";
-#[allow(dead_code)] // scratchpad (Task 16)
 pub const SCRATCHPAD_APP_ID: &str = "io.github.furkan.Ubikit.Scratchpad";
 
 /// UNIX time in seconds (fractional). Auto-clear uses it so a delay that
