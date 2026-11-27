@@ -1027,6 +1027,85 @@ pub const ENTRIES: &[SearchEntry] = &[
         subtitle: n_("Drives on this list are never ejected by Eject All."),
         keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
     },
+    // Scratchpad
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-open",
+        title: n_("Open scratchpad"),
+        subtitle: n_(
+            "Floating pads for short-lived notes.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-shortcut-enabled",
+        title: n_("Scratchpad shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-retention",
+        title: n_("Clear on its own"),
+        subtitle: n_(
+            "Empties a pad's text, not the pad, when it opens.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-close-outside",
+        title: n_("Close when I click outside"),
+        subtitle: n_(
+            "The pin button changes this until the scratchpad closes.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-opacity",
+        title: n_("Background"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-text-size",
+        title: n_("Text size"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-storage",
+        title: n_("Storage location"),
+        subtitle: n_(
+            "Not encrypted; only your account can read it. Not included in settings export.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1399,6 +1478,7 @@ mod tests {
             "shelf" => include_str!("shelf.rs").to_string(),
             "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
             "quick_toggles" => include_str!("quick_toggles.rs").to_string(),
+            "scratchpad" => include_str!("scratchpad.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),

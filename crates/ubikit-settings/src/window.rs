@@ -15,7 +15,7 @@ use crate::search::{self, Item, Move};
 use crate::{
     audio_priority, cleaning_mode, clipboard_history, general, hub, keep_awake, landing, mic_mute,
     mixer, monitor, nautilus_cut_paste, output_switcher, package_installer, paste_plain,
-    quick_toggles, shelf, url_cleaner,
+    quick_toggles, scratchpad, shelf, url_cleaner,
 };
 
 thread_local! {
@@ -396,7 +396,8 @@ impl Ui {
             | "package_installer"
             | "shelf"
             | "cleaning_mode"
-            | "quick_toggles" => {
+            | "quick_toggles"
+            | "scratchpad" => {
                 let mut pages = self.pages.borrow_mut();
                 pages
                     .entry(page.to_string())
@@ -412,6 +413,7 @@ impl Ui {
                         "shelf" => shelf::build(proxy),
                         "cleaning_mode" => cleaning_mode::build(proxy),
                         "quick_toggles" => quick_toggles::build(proxy),
+                        "scratchpad" => scratchpad::build(proxy),
                         _ => mixer::build(proxy),
                     })
                     .clone()

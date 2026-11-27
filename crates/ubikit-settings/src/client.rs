@@ -179,6 +179,7 @@ pub fn has_page(id: &str) -> bool {
             | "shelf"
             | "cleaning_mode"
             | "quick_toggles"
+            | "scratchpad"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -328,6 +329,7 @@ mod tests {
             "shelf",
             "cleaning_mode",
             "quick_toggles",
+            "scratchpad",
         ] {
             assert!(has_page(id), "{id}");
         }
