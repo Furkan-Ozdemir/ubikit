@@ -29,6 +29,17 @@ export function shellScratchpadEnv() {
             return () => global.display.disconnect(id);
         },
         listWindows: () => global.display.list_all_windows(),
+        // `fn(window, began)` for every move/resize grab the compositor starts or ends.
+        onGrabOp: fn => {
+            const ids = [
+                global.display.connect('grab-op-begin', (_display, win) => fn(win, true)),
+                global.display.connect('grab-op-end', (_display, win) => fn(win, false)),
+            ];
+            return () => {
+                for (const id of ids.splice(0))
+                    global.display.disconnect(id);
+            };
+        },
         appIdOf: win => win.get_gtk_application_id?.() ?? null,
         wmClassOf: win => win.get_wm_class() ?? null,
         // A NORMAL toplevel with no parent; the app's dialogs are not.

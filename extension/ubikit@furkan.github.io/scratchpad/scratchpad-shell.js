@@ -15,6 +15,9 @@ export class ScratchpadShell {
         this._getStates = getStates;
         this._env = env;
         this._offCreated = null;
+        this._offGrab = null;
+        // The tracked window the compositor is moving or resizing, if any.
+        this._grabbed = null;
         // window → disconnect function, until it is first shown.
         this._waiting = new Map();
         // window → {offs: [], timer, frame}
@@ -23,6 +26,7 @@ export class ScratchpadShell {
 
     enable() {
         this._offCreated = this._env.onWindowCreated(win => this._onCreated(win));
+        this._offGrab = this._env.onGrabOp((win, began) => this._onGrabOp(win, began));
         // A window that is already open (the extension came back after an
         // unlock) keeps its place; only above and stick are applied again.
         for (const win of this._env.listWindows()) {
@@ -45,6 +49,13 @@ export class ScratchpadShell {
     disable() {
         this._offCreated?.();
         this._offCreated = null;
+        this._offGrab?.();
+        this._offGrab = null;
+        // A hold the daemon still has would keep the window from ever hiding.
+        if (this._grabbed) {
+            this._grabbed = null;
+            this._sendGrab(false);
+        }
         for (const off of [...this._waiting.values()])
             off();
         this._waiting.clear();
@@ -96,13 +107,36 @@ export class ScratchpadShell {
         this._env.stick(win);
         this._env.activate(win);
         const geometry = this._getStates()?.get('scratchpad')?.geometry ?? null;
+        // Tracked first: the placement is a frame change, and it is sent too
+        // (Mutter emits the change from inside move_resize_frame).
+        this._track(win);
         this._env.moveResize(win, windowFrame({
             geometry,
             workAreas: this._env.workAreas(),
             pointerMonitor: this._env.pointerMonitor(),
             scale: this._env.scale(),
         }));
-        this._track(win);
+    }
+
+    // A move or resize grab takes the keyboard focus from the window on
+    // Wayland, as a click outside would; the daemon state carries the grab
+    // so the window holds its hide while it lasts (§10.2).
+    _onGrabOp(win, began) {
+        if (began) {
+            if (!this._tracked.has(win))
+                return;
+            this._grabbed = win;
+            this._sendGrab(true);
+        } else if (this._grabbed === win) {
+            // Also after the window went away mid-grab: Mutter ends the grab
+            // after `unmanaged`, and the daemon drops the hold with the window.
+            this._grabbed = null;
+            this._sendGrab(false);
+        }
+    }
+
+    _sendGrab(active) {
+        this._client?.invoke('scratchpad', 'set_grab', {active}, {quiet: true});
     }
 
     _track(win) {

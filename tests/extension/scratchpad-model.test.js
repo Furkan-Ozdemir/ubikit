@@ -77,6 +77,7 @@ class FakeScratchpadEnv extends FakeTimers {
         this.pointer = 0;
         this.scaleFactor = 1;
         this._created = new Set();
+        this._grabs = new Set();
         this._shown = new Map();
         this._frame = new Map();
         this._unmanaged = new Map();
@@ -133,9 +134,17 @@ class FakeScratchpadEnv extends FakeTimers {
         this.calls.push(['activate', win]);
     }
 
+    // Mutter emits position-changed/size-changed from inside move_resize_frame.
     moveResize(win, frame) {
         this.calls.push(['moveResize', win, frame]);
         win.frame = frame;
+        this._fire(this._frame, win);
+    }
+
+    onGrabOp(fn) {
+        const entry = {fn};
+        this._grabs.add(entry);
+        return () => this._grabs.delete(entry);
     }
 
     frameOf(win) {
@@ -183,9 +192,14 @@ class FakeScratchpadEnv extends FakeTimers {
         this.windows = this.windows.filter(w => w !== win);
     }
 
+    grab(win, began) {
+        for (const {fn} of [...this._grabs])
+            fn(win, began);
+    }
+
     /** Signal subscriptions still connected. */
     get subscriptions() {
-        let n = this._created.size;
+        let n = this._created.size + this._grabs.size;
         for (const map of [this._shown, this._frame, this._unmanaged]) {
             for (const set of map.values())
                 n += set.size;
@@ -278,6 +292,59 @@ test('the frame is sent 500 ms after the last change', () => {
     shell.disable();
 });
 
+test('the first placement is sent 500 ms later', () => {
+    const {env, client, shell} = shellWith();
+    shell.enable();
+    const pad = new FakeWindow({appId: APP_ID});
+    env.create(pad);
+    env.show(pad);
+    env.advance(499);
+    eq(client.calls, []);
+    env.advance(1);
+    eq(client.calls, [['scratchpad', 'set_geometry', {x: 770, y: 304, width: 380, height: 300, monitor: 0},
+        {quiet: true}]]);
+    shell.disable();
+});
+
+test('a move or resize grab on the window is reported while it lasts', () => {
+    const {env, client, shell} = shellWith();
+    shell.enable();
+    const pad = new FakeWindow({appId: APP_ID});
+    const other = new FakeWindow({appId: 'org.gnome.Nautilus'});
+    env.create(pad);
+    env.show(pad);
+    env.advance(1000);
+    client.calls.length = 0;
+    env.grab(other, true);
+    env.grab(other, false);
+    eq(client.calls, []);
+    env.grab(pad, true);
+    eq(client.calls, [['scratchpad', 'set_grab', {active: true}, {quiet: true}]]);
+    env.changeFrame(pad, {x: 100, y: 100, width: 380, height: 300, monitor: 0});
+    env.grab(pad, false);
+    eq(client.calls.at(-1), ['scratchpad', 'set_grab', {active: false}, {quiet: true}]);
+    env.advance(500);
+    eq(client.calls.at(-1), ['scratchpad', 'set_geometry', {x: 100, y: 100, width: 380, height: 300, monitor: 0},
+        {quiet: true}]);
+    eq(client.calls.length, 3);
+    shell.disable();
+    eq(client.calls.length, 3);
+});
+
+test('disable releases a grab it reported', () => {
+    const {env, client, shell} = shellWith();
+    shell.enable();
+    const pad = new FakeWindow({appId: APP_ID});
+    env.create(pad);
+    env.show(pad);
+    env.advance(1000);
+    env.grab(pad, true);
+    client.calls.length = 0;
+    shell.disable();
+    eq(client.calls, [['scratchpad', 'set_grab', {active: false}, {quiet: true}]]);
+    eq(env.subscriptions, 0);
+});
+
 test('the last frame is sent when the window goes', () => {
     const {env, client, shell} = shellWith();
     shell.enable();
@@ -291,7 +358,8 @@ test('the last frame is sent when the window goes', () => {
     eq(env.pending(), 0);
     env.advance(1000);
     eq(client.calls.length, 1);
-    eq(env.subscriptions, 1);
+    // Only window-created and the grab signals are left.
+    eq(env.subscriptions, 2);
     shell.disable();
 });
 
