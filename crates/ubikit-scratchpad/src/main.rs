@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! ubikit-scratchpad: B1 build check (spec §4.3); replaced by the scratchpad app in Task 17.
 
+// The window that uses these rules lands in the next commit.
+#[allow(dead_code)]
+mod logic;
+
 use adw::prelude::*;
 #[cfg(feature = "sourceview")]
 use sourceview5::prelude::*;
