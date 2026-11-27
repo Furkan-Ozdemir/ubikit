@@ -267,6 +267,8 @@ impl Scratchpad {
         {
             let mut disk = self.disk.borrow_mut();
             disk.pending = if disk.written.as_ref() == Some(&bytes) {
+                // Back in step with the file: nothing is left unsaved.
+                self.save_error = false;
                 None
             } else {
                 Some(bytes)
@@ -500,6 +502,10 @@ impl Feature for Scratchpad {
             "reload" => {
                 if self.doc.is_some() {
                     self.flush();
+                    // Never trade unsaved notes for the older file (§10.6).
+                    if self.save_error {
+                        return Err(InvokeError::Failed(save_failed_text()));
+                    }
                 }
                 self.read_file();
             }
@@ -913,6 +919,67 @@ mod tests {
         let s = b.call("reload", json!({})).unwrap();
         assert_eq!(s["writable"], true);
         assert_eq!(b.load()["document"]["pads"][0]["text"], "back");
+    }
+
+    #[test]
+    fn reload_after_a_failed_write_keeps_the_notes_and_the_band() {
+        // SAFETY: geteuid has no preconditions.
+        if unsafe { libc::geteuid() } == 0 {
+            return; // root writes anywhere
+        }
+        let mut b = Bench::new("reload-failed-write");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "on disk"}))
+            .unwrap();
+        b.deliver();
+        let before = fs::read(b.file()).unwrap();
+        // The data root cannot be made private: every write fails.
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o000)).unwrap();
+        b.call("save", json!({"id": id, "text": "newest"})).unwrap();
+        b.deliver();
+        let reloaded = b.call("reload", json!({}));
+        let s = b.state();
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            reloaded,
+            Err(InvokeError::Failed(
+                "Your notes could not be saved. Copy them elsewhere before quitting.".into()
+            ))
+        );
+        assert_eq!(s["save_error"], true);
+        assert_eq!(s["writable"], true);
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "newest");
+        assert_eq!(fs::read(b.file()).unwrap(), before);
+        // Writable again: reload writes the newest notes before reading.
+        let s = b.call("reload", json!({})).unwrap();
+        assert_eq!(s["save_error"], false);
+        assert_eq!(b.file_doc().pads[0].text, "newest");
+    }
+
+    #[test]
+    fn an_undo_back_to_the_file_clears_the_save_error() {
+        if unsafe { libc::geteuid() } == 0 {
+            return;
+        }
+        let mut b = Bench::new("undo-clears");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "on disk"}))
+            .unwrap();
+        b.deliver();
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o000)).unwrap();
+        b.call("save", json!({"id": id, "text": "typo"})).unwrap();
+        b.deliver();
+        let failed = b.state()["save_error"].clone();
+        let s = b
+            .call("save", json!({"id": id, "text": "on disk"}))
+            .unwrap();
+        b.deliver();
+        fs::set_permissions(&b.root.0, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(failed, true);
+        assert_eq!(s["save_error"], false);
+        assert_eq!(s["message"], Value::Null);
     }
 
     #[test]
