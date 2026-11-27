@@ -7,7 +7,8 @@
 #
 # The acceptance run logs out and back in, and without lingering
 # $XDG_RUNTIME_DIR is wiped at logout, so the snapshots live in a persistent
-# private directory instead. Set UBK_SNAP before sourcing to use another one.
+# private directory instead. Set UBK_SNAP before sourcing to use another one
+# (on the home file system: ubk_trash_seed makes its files there).
 _ubk_snap_choice="${UBK_SNAP:-}"
 # Left over from sourcing the Phase 5 helpers alone: not a choice.
 [[ "$_ubk_snap_choice" == "${XDG_RUNTIME_DIR:-/tmp}" ]] && _ubk_snap_choice=""
@@ -94,21 +95,46 @@ ubk_trash_seed() {
     echo "$n files moved to the Trash"
 }
 
-# The scratchpad window flushes on SIGTERM; ubikitd's reload writes what is
-# pending and then reads the file again. Nothing is asked if ubikitd is not
-# running (the call would start it) or the feature is not installed.
-_ubk_notes_settle() {
-    pkill -x ubikit-scratchpad 2>/dev/null && sleep 1
-    if pgrep -x ubikitd >/dev/null; then
-        ubk_invoke scratchpad reload >/dev/null 2>&1 || true
+# A running scratchpad window saves its last text on SIGTERM and may take up
+# to 3 s for it (TERM_GRACE_MS). Wait until it is gone; never touch the notes
+# while it runs.
+_ubk_scratchpad_close() {
+    local i
+    pgrep -x ubikit-scratchpad >/dev/null || return 0
+    echo "closing the scratchpad window so it saves its notes"
+    pkill -x ubikit-scratchpad
+    for i in $(seq 50); do
+        pgrep -x ubikit-scratchpad >/dev/null || return 0
+        sleep 0.2
+    done
+    echo "ubikit-scratchpad is still running after 10 s; the notes were not touched" >&2
+    return 1
+}
+
+# ubikitd's reload writes what is pending and reads the file again. It is
+# asked only when the scratchpad feature runs (a call would start ubikitd,
+# and a stopped feature holds no notes).
+_ubk_notes_reload() {
+    pgrep -x ubikitd >/dev/null || return 0
+    [[ "$(ubk_state scratchpad 2>/dev/null | jq -r '.status // empty' 2>/dev/null)" == running ]] || return 0
+    if ! ubk_invoke scratchpad reload >/dev/null; then
+        echo "ubikitd could not reload the scratchpad notes; restart it: systemctl --user restart ubikitd.service" >&2
+        return 1
     fi
 }
 
-# ubk_notes_backup → copies the scratchpad notes (with their permissions) to
-# $UBK_SNAP. With no notes it records that, so the restore removes them.
+# ubk_notes_backup [--force] → copies the scratchpad notes (with their
+# permissions) to $UBK_SNAP. With no notes it records that, so the restore
+# removes them. An existing backup is kept unless --force is given, so a
+# second run cannot replace the user's notes with acceptance data.
 ubk_notes_backup() {
+    if [[ "${1:-}" != --force && ( -e "$UBK_NOTES_BACKUP" || -e "$UBK_NOTES_NONE" ) ]]; then
+        echo "a notes backup already exists in $UBK_SNAP; restore it first or pass --force" >&2
+        return 1
+    fi
     mkdir -p "$UBK_SNAP" && chmod 0700 "$UBK_SNAP" || return 1
-    _ubk_notes_settle
+    _ubk_scratchpad_close || return 1
+    _ubk_notes_reload || return 1
     rm -rf "$UBK_NOTES_BACKUP" "$UBK_NOTES_NONE"
     if [[ -e "$UBK_NOTES" ]]; then
         cp -a "$UBK_NOTES" "$UBK_NOTES_BACKUP" || return 1
@@ -126,13 +152,12 @@ ubk_notes_restore() {
         echo "no notes backup; run ubk_notes_backup first" >&2
         return 1
     fi
-    _ubk_notes_settle
+    _ubk_scratchpad_close || return 1
+    _ubk_notes_reload || return 1
     rm -rf "$UBK_NOTES" || return 1
     if [[ -e "$UBK_NOTES_BACKUP" ]]; then
         cp -a "$UBK_NOTES_BACKUP" "$UBK_NOTES" || return 1
     fi
-    if pgrep -x ubikitd >/dev/null; then
-        ubk_invoke scratchpad reload >/dev/null 2>&1 || true
-    fi
     echo "scratchpad notes restored"
+    _ubk_notes_reload
 }
