@@ -15,10 +15,18 @@ APP_ID="io.github.furkan.Ubikit"
 
 render() { sed "s|@BINDIR@|$BINDIR|g" "$1" > "$2"; }
 
-# The scratchpad's default build links GtkSourceView 5 (spec §4.3).
-if grep -Eq '^default *= *\[.*"sourceview"' "$ROOT/crates/ubikit-scratchpad/Cargo.toml" \
-    && ! pkg-config --exists gtksourceview-5; then
-    echo "For the scratchpad: sudo apt install libgtksourceview-5-dev" >&2
+# The scratchpad's default build links GtkSourceView 5 (spec §4.3). What
+# counts is the binary that was built: one built with --no-default-features
+# installs without it.
+scratchpad="$ROOT/target/release/ubikit-scratchpad"
+if [[ ! -x "$scratchpad" ]]; then
+    if grep -Eq '^default *= *\[.*"sourceview"' "$ROOT/crates/ubikit-scratchpad/Cargo.toml" \
+        && ! pkg-config --exists gtksourceview-5; then
+        echo "For the scratchpad: sudo apt install libgtksourceview-5-dev" >&2
+        exit 1
+    fi
+elif ldd "$scratchpad" 2>/dev/null | grep -q 'libgtksourceview-5.* => not found'; then
+    echo "For the scratchpad: sudo apt install libgtksourceview-5-0" >&2
     exit 1
 fi
 
