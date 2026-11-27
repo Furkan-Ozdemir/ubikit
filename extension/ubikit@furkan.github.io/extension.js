@@ -6,6 +6,8 @@ import {CleaningMode} from './cleaning/cleaning-mode.js';
 import {shellCleaningEnv} from './cleaning/shell-env.js';
 import {ClipboardCore} from './clipboard/core.js';
 import {UbikitIndicator} from './panel/indicator.js';
+import {ScratchpadShell} from './scratchpad/scratchpad-shell.js';
+import {shellScratchpadEnv} from './scratchpad/shell-env.js';
 import {ShelfShell} from './shelf/shelf-shell.js';
 
 export default class UbikitExtension extends Extension {
@@ -32,6 +34,17 @@ export default class UbikitExtension extends Extension {
             env: shellCleaningEnv({closeMenu: () => this._indicator?.menu.close()}),
         });
         this._cleaningListener = client.addStatesListener(states => this._cleaning?.onStates(states));
+        // Places the scratchpad window from the frame the daemon keeps (D36).
+        this._scratchpadStates = new Map();
+        this._scratchpadListener = client.addStatesListener(states => {
+            this._scratchpadStates = states;
+        });
+        this._scratchpad = new ScratchpadShell({
+            client,
+            getStates: () => this._scratchpadStates,
+            env: shellScratchpadEnv(),
+        });
+        this._scratchpad.enable();
     }
 
     disable() {
@@ -40,6 +53,12 @@ export default class UbikitExtension extends Extension {
         this._cleaning = null;
         this._indicator?.client?.removeStatesListener(this._cleaningListener);
         this._cleaningListener = 0;
+        // Leaves an open scratchpad window above and sticky where it is (§10.2).
+        this._scratchpad?.disable();
+        this._scratchpad = null;
+        this._indicator?.client?.removeStatesListener(this._scratchpadListener);
+        this._scratchpadListener = 0;
+        this._scratchpadStates = null;
         this._shelfShell?.disable();
         this._shelfShell = null;
         this._indicator?.client?.removeStatesListener(this._shelfListener);

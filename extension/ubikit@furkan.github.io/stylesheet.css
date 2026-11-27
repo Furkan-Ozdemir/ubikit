@@ -211,6 +211,9 @@
     padding-left: 2px;
 }
 
+/* Scratchpad card (Phase 6, spec §14.3) */
+.ubikit-scratchpad-card-message { color: #e66100; font-size: 0.9em; }
+
 /* Cleaning mode (Phase 6, spec §9.3) */
 .ubikit-cleaning-root {
     background-color: #000000;
