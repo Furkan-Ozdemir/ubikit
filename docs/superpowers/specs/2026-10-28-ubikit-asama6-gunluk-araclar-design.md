@@ -1765,11 +1765,14 @@ seçeneği ekle"); tasarım onaylandı.
   `ubikit_core::language::apply` — `tr` → `LANGUAGE=tr`, `en` → `LANGUAGE=en` (süreç ortamı); `system`, bilinmeyen
   değer, eksik şema ya da anahtar → dokunulmaz. glibc `LANGUAGE`'ı yalnızca ileti kataloğu için okur (sayı/tarih
   biçimleri sistemde kalır) ve `tr_TR` yerel ayarı kurulu olmasa da çalışır (`LC_MESSAGES` `C` olmadıkça). Ubikit'in
-  başlattığı uygulamalar oturumun dilini alır: `launcher::spawn_scoped` ve ayarlar uygulamasının "Aç" düğmesi
-  (`i18n::launch_context`) `LANGUAGE`'ı `apply` öncesi değerine döndürür (`language::restore_for_child`).
+  başlattığı uygulamalar oturumun dilini alır: `launcher::spawn_scoped` `LANGUAGE`'ı `apply` öncesi değerine döndürür
+  (`language::restore_for_child`); GTK pencereleri dosya ve bağlantıları `gtk::FileLauncher`/`UriLauncher` yerine
+  `language::launch::open_uri` ile açar (ekranın başlatma bağlamı + oturumun `LANGUAGE`'ı; `ubikit-core`'un `gio`
+  özelliği), ayarlar uygulamasının "Aç" düğmesi `language::launch::context()` kullanır.
 - **Ayarlar uygulaması:** Genel sayfasının başında "Dil" birleşik satırı (`language`; "Sistem dili" / "Türkçe" /
-  "English" — iki dil adı kendi dilinde yazılır, çevrilmez) ve değer bu sürecin başladığı dilden farklıyken görünen
-  "Uygulamak için Ubikit'i yeniden başlatın" satırı (`language-restart`) + "Şimdi uygula" düğmesi. Arama dizininde
+  "English" — iki dil adı kendi dilinde yazılır, çevrilmez) ve anahtar bu sürecin ya da `ubikitd`'nin çalıştığı dilden
+  farklıyken görünen "Uygulamak için Ubikit'i yeniden başlatın" satırı (`language-restart`) + "Şimdi uygula" düğmesi.
+  Daemon'un dili `GetCatalog` JSON'unun üst düzey `language` alanındadır (`language::started()`; API v1 eki). Arama dizininde
   ikisi de var (`language` anahtar sözcükleri "language, dil, türkçe, english").
 - **"Şimdi uygula":** ayarlar uygulaması yeni D-Bus yöntemi `Restart()`'ı çağırır (API sürümü 1 kalır; yalnızca ek).
   Daemon hemen yanıt verir, döngüsü hizmete devam ederken önce `ubikit-scratchpad` ve `ubikit-shelf`'e
@@ -1794,8 +1797,7 @@ seçeneği ekle"); tasarım onaylandı.
 - **Çeviri:** yeni msgid'ler "Language" → "Dil", "System language" → "Sistem dili", "Restart Ubikit to apply" →
   "Uygulamak için Ubikit'i yeniden başlatın", "Apply now" → "Şimdi uygula", "Could not restart Ubikit" → "Ubikit
   yeniden başlatılamadı" ve arama anahtar sözcükleri; `make check-po` geçer.
-- **Bilinen sınır:** ayarlar uygulaması, raf ve karalama defteri dosya/bağlantı açarken (`gtk::FileLauncher`/
-  `UriLauncher`) GTK'nın kendi başlatma bağlamını kullanır; D-Bus ile etkinleşmeyen bir varsayılan uygulama
-  Ubikit'in `LANGUAGE`'ını devralabilir (Dosyalar D-Bus ile etkinleşir, etkilenmez).
+- **Bilinen sınır:** rafın "Birlikte aç" seçimi uygulama seçicisini yalnızca GTK'nın başlatıcısı gösterebildiği için
+  `gtk::FileLauncher` (`always_ask`) ile kalır; "Klasörde göster" Dosyalar'ın D-Bus arayüzünden gider (etkilenmez).
   Dosyalar'ın Ubikit menü öğeleri (`ubikit-nautilus.py`, Nautilus sürecinde) bu seçeneğe uymaz, oturum dilinde
   kalır. Bir dakikada beşten çok "Şimdi uygula" `StartLimitBurst=5`'e takılır.
