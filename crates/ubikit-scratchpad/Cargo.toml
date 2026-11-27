@@ -21,5 +21,5 @@ glib-unix.workspace = true
 gtk.workspace = true
 serde_json.workspace = true
 sourceview5 = { workspace = true, optional = true }
-ubikit-core.workspace = true
+ubikit-core = { workspace = true, features = ["gio"] }
 zbus.workspace = true

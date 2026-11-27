@@ -36,20 +36,6 @@ fn language_key() -> Option<String> {
     Some(gio::prelude::SettingsExt::string(&settings, KEY_LANGUAGE).to_string())
 }
 
-/// A launch context that gives an app the session's `LANGUAGE`, not
-/// Ubikit's own choice (spec §27).
-pub fn launch_context() -> gio::AppLaunchContext {
-    use gio::prelude::AppLaunchContextExt;
-    use ubikit_core::language::{for_child, ChildLanguage, LANGUAGE_VAR};
-    let context = gio::AppLaunchContext::new();
-    match for_child() {
-        ChildLanguage::Inherit => {}
-        ChildLanguage::Set(value) => context.setenv(LANGUAGE_VAR, value),
-        ChildLanguage::Remove => context.unsetenv(LANGUAGE_VAR),
-    }
-    context
-}
-
 /// Replaces each `{}` in a translated template with the next argument. One
 /// pass over the template, so an argument that contains `{}` is left alone.
 pub fn fill(template: &str, args: &[&str]) -> String {

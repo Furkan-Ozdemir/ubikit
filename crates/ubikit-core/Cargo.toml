@@ -12,6 +12,12 @@ thiserror.workspace = true
 async-trait.workspace = true
 libc.workspace = true
 tracing.workspace = true
+# Opening files and links with the session's LANGUAGE (language::launch, §27);
+# the GTK apps turn it on.
+gio = { workspace = true, optional = true }
+
+[features]
+gio = ["dep:gio"]
 
 [dev-dependencies]
 futures-executor.workspace = true

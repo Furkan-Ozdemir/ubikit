@@ -83,6 +83,49 @@ pub fn restore_for_child(command: &mut std::process::Command) {
     }
 }
 
+/// Opening files and links from Ubikit's GTK windows in the session's
+/// language (spec §27): GTK's own launchers pass this process's
+/// environment, `LANGUAGE` included, to apps that are not D-Bus-activated.
+#[cfg(feature = "gio")]
+pub mod launch {
+    use gio::prelude::*;
+
+    use super::{for_child, ChildLanguage, LANGUAGE_VAR};
+
+    /// Gives apps that `context` starts the `LANGUAGE` in `child`.
+    pub fn restore_in(context: &impl IsA<gio::AppLaunchContext>, child: &ChildLanguage) {
+        match child {
+            ChildLanguage::Inherit => {}
+            ChildLanguage::Set(value) => context.setenv(LANGUAGE_VAR, value),
+            ChildLanguage::Remove => context.unsetenv(LANGUAGE_VAR),
+        }
+    }
+
+    /// A plain launch context with the session's `LANGUAGE`.
+    pub fn context() -> gio::AppLaunchContext {
+        let context = gio::AppLaunchContext::new();
+        restore_in(&context, &for_child());
+        context
+    }
+
+    /// Opens `uri` in its default app. `context` is the display's launch
+    /// context (focus and startup notification); it gets the session's
+    /// `LANGUAGE` first.
+    pub fn open_uri(
+        uri: &str,
+        context: &impl IsA<gio::AppLaunchContext>,
+        done: impl FnOnce(Result<(), gio::glib::Error>) + 'static,
+    ) {
+        restore_in(context, &for_child());
+        gio::AppInfo::launch_default_for_uri_async(
+            uri,
+            Some(context),
+            gio::Cancellable::NONE,
+            done,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,5 +159,41 @@ mod tests {
             ChildLanguage::Set("de:en".into())
         );
         assert_eq!(child_language(Some(&None)), ChildLanguage::Remove);
+    }
+}
+
+#[cfg(all(test, feature = "gio"))]
+mod launch_tests {
+    use super::launch::restore_in;
+    use super::ChildLanguage;
+    use gio::prelude::*;
+
+    fn language_entries(context: &gio::AppLaunchContext) -> Vec<String> {
+        context
+            .environment()
+            .iter()
+            .filter_map(|e| e.to_str())
+            .filter(|e| e.starts_with("LANGUAGE="))
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn a_launch_context_gets_the_session_language() {
+        let context = gio::AppLaunchContext::new();
+        context.setenv("LANGUAGE", "tr");
+        restore_in(&context, &ChildLanguage::Set("de:en".into()));
+        assert_eq!(language_entries(&context), ["LANGUAGE=de:en"]);
+
+        let context = gio::AppLaunchContext::new();
+        context.setenv("LANGUAGE", "tr");
+        restore_in(&context, &ChildLanguage::Remove);
+        assert!(language_entries(&context).is_empty());
+
+        // Nothing was overridden: the context is left as it is.
+        let context = gio::AppLaunchContext::new();
+        context.setenv("LANGUAGE", "fr");
+        restore_in(&context, &ChildLanguage::Inherit);
+        assert_eq!(language_entries(&context), ["LANGUAGE=fr"]);
     }
 }

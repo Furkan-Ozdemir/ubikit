@@ -479,11 +479,11 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .build();
     let open_toast = shell.root.downgrade();
     open.connect_clicked(move |button| {
-        let window = button.root().and_downcast::<gtk::Window>();
         let toast = open_toast.clone();
-        gtk::FileLauncher::new(Some(&gio::File::for_path(storage_dir()))).launch(
-            window.as_ref(),
-            gio::Cancellable::NONE,
+        // Not gtk::FileLauncher: the folder opens in the session's language (§27).
+        ubikit_core::language::launch::open_uri(
+            &gio::File::for_path(storage_dir()).uri(),
+            &button.display().app_launch_context(),
             move |result| {
                 if let (Err(e), Some(overlay)) = (result, toast.upgrade()) {
                     live::toast(&overlay, &e.to_string());

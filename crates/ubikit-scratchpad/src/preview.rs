@@ -89,8 +89,9 @@ impl Preview {
             let Some(url) = link_at(&view, &at_click.borrow(), x, y) else {
                 return;
             };
-            let window = view.root().and_downcast::<gtk::Window>();
-            gtk::UriLauncher::new(&url).launch(window.as_ref(), gio::Cancellable::NONE, |result| {
+            // Not gtk::UriLauncher: the browser opens in the session's language (§27).
+            let context = view.display().app_launch_context();
+            ubikit_core::language::launch::open_uri(&url, &context, |result| {
                 if let Err(e) = result {
                     eprintln!(
                         "ubikit-scratchpad: cannot open a link: {:?}",

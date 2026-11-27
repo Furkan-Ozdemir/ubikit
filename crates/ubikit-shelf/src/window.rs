@@ -1092,14 +1092,25 @@ impl ShelfUi {
                 eprintln!("ubikit-shelf: open failed ({})", e.domain().as_str());
             }
         };
+        // Not gtk::UriLauncher/FileLauncher: the app opens in the session's
+        // language, not Ubikit's own (§27).
+        let open = |uri: &str| {
+            let display = gtk::prelude::WidgetExt::display(&window);
+            ubikit_core::language::launch::open_uri(uri, &display.app_launch_context(), report)
+        };
         if node["kind"] == "link" {
             if let Some(url) = node["url"].as_str() {
-                gtk::UriLauncher::new(url).launch(Some(&window), None::<&gio::Cancellable>, report);
+                open(url);
             }
         } else if let Some(path) = tiles::path_buf(node) {
-            let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
-            launcher.set_always_ask(ask);
-            launcher.launch(Some(&window), None::<&gio::Cancellable>, report);
+            if ask {
+                // Only GTK's launcher can ask which app to use.
+                let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
+                launcher.set_always_ask(true);
+                launcher.launch(Some(&window), None::<&gio::Cancellable>, report);
+            } else {
+                open(&gio::File::for_path(path).uri());
+            }
         }
     }
 

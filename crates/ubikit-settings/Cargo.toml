@@ -7,7 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-ubikit-core.workspace = true
+ubikit-core = { workspace = true, features = ["gio"] }
 adw.workspace = true
 futures-util.workspace = true
 gettext-rs.workspace = true
