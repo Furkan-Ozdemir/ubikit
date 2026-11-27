@@ -388,6 +388,11 @@ pub fn discard_confirmed(response: &str) -> bool {
 pub struct Unwritten {
     /// Set: the process that reported it (`None`: unknown).
     by: Option<Option<String>>,
+    /// "Close anyway" gave up the text that process could not write: until
+    /// a new edit (or a merge resending window text), its continuing
+    /// `save_error` no longer marks the window, so Quit and Restart pass
+    /// (spec §28). `Some(None)`: the process was unknown.
+    consent: Option<Option<String>>,
 }
 
 impl Unwritten {
@@ -405,6 +410,13 @@ impl Unwritten {
     /// - a second process (or an unknown sender) fails too: its later good
     ///   write says nothing about the first process's text.
     pub fn on_state_of(&mut self, save_error: bool, running: bool, sender: Option<&str>) -> bool {
+        if self.by.is_none() && self.consented(sender) {
+            if !save_error || !running {
+                // Written after all, or the memory copy is gone: nothing is left to give up.
+                self.consent = None;
+            }
+            return false;
+        }
         let same = matches!(&self.by, Some(Some(by)) if Some(by.as_str()) == sender);
         let newly = save_error && self.by.is_none();
         if save_error {
@@ -427,8 +439,30 @@ impl Unwritten {
     }
 
     /// A merge has kept the window's text (as copies where the file differs).
+    /// It sends that text again, so a later failure counts again.
     pub fn merged(&mut self) {
         self.by = None;
+        self.consent = None;
+    }
+
+    /// "Close anyway" (the user gives up what disk lacks now).
+    pub fn discard(&mut self) {
+        if let Some(by) = self.by.take() {
+            self.consent = Some(by);
+        }
+    }
+
+    /// The user changed the pads: new text deserves the mark again.
+    pub fn edited(&mut self) {
+        self.consent = None;
+    }
+
+    fn consented(&self, sender: Option<&str>) -> bool {
+        match &self.consent {
+            Some(None) => true,
+            Some(Some(by)) => Some(by.as_str()) == sender,
+            None => false,
+        }
     }
 
     /// The window took the daemon's document whole while it showed no text of
@@ -437,6 +471,12 @@ impl Unwritten {
     /// `save_error`: its good write will clear it; its absence means the
     /// text the mark protected is already gone.
     pub fn populated(&mut self, save_error: bool, sender: Option<&str>) {
+        if save_error && self.consented(sender) {
+            // That memory is the text "Close anyway" gave up.
+            self.by = None;
+            return;
+        }
+        self.consent = None;
         self.by = save_error.then(|| sender.map(str::to_string));
     }
 }
@@ -553,6 +593,57 @@ mod quit_tests {
         assert_eq!(quit_step(true, false, false, false), QuitStep::Refuse);
         assert_eq!(quit_step(false, true, false, true), QuitStep::Refuse);
         assert_eq!(quit_step(false, false, true, false), QuitStep::Refuse);
+    }
+
+    fn quit_of(u: &Unwritten) -> QuitStep {
+        quit_step(false, u.active(), false, false)
+    }
+
+    #[test]
+    fn close_anyway_lets_the_next_quit_through_while_writes_keep_failing() {
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        assert_eq!(quit_of(&u), QuitStep::Refuse);
+        u.discard();
+        // The same daemon still reports its error (hide, report_visible).
+        assert!(!u.on_state_of(true, true, Some(":1.5")));
+        assert_eq!(quit_of(&u), QuitStep::Leave);
+        // Shown again: it shows that daemon's memory, the text given up.
+        u.populated(true, Some(":1.5"));
+        assert_eq!(quit_of(&u), QuitStep::Leave);
+    }
+
+    #[test]
+    fn a_new_edit_after_close_anyway_is_protected_again() {
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.discard();
+        u.edited();
+        assert!(u.on_state_of(true, true, Some(":1.5")));
+        assert_eq!(quit_of(&u), QuitStep::Refuse);
+
+        // A merge resends window text: a failure after it counts again.
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.discard();
+        u.merged();
+        u.on_state_of(true, true, Some(":1.5"));
+        assert_eq!(quit_of(&u), QuitStep::Refuse);
+
+        // Another daemon process failing is not what the user gave up.
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.discard();
+        u.on_state_of(true, true, Some(":1.9"));
+        assert_eq!(quit_of(&u), QuitStep::Refuse);
+    }
+
+    #[test]
+    fn close_anyway_without_a_write_failure_records_nothing() {
+        let mut u = Unwritten::default();
+        u.discard();
+        assert!(u.on_state_of(true, true, Some(":1.5")));
+        assert!(u.active());
     }
 
     #[test]

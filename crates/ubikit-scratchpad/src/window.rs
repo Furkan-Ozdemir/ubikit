@@ -151,6 +151,9 @@ pub struct ScratchpadUi {
     busy: Cell<bool>,
     /// The "Unsaved notes will be lost." dialog is up.
     discard_open: Cell<bool>,
+    /// A refused Quit (§28) showed the window from hidden: "Unsaved notes
+    /// will be lost." follows once the pads are loaded.
+    quit_prompt: Cell<bool>,
     window_only_seq: Cell<u64>,
     /// Text ubikitd accepted but may not have written (`save_error`).
     unwritten: RefCell<Unwritten>,
@@ -190,6 +193,7 @@ impl ScratchpadUi {
             creating: Cell::new(false),
             busy: Cell::new(false),
             discard_open: Cell::new(false),
+            quit_prompt: Cell::new(false),
             window_only_seq: Cell::new(0),
             unwritten: RefCell::new(Unwritten::default()),
             reload_after: Cell::new(false),
@@ -370,6 +374,10 @@ impl ScratchpadUi {
 
     /// Fire-and-forget `Invoke`; a failure goes to the band (never the text).
     fn send(&self, action: &'static str, args: Value) {
+        if matches!(action, "create" | "rename" | "delete" | "close" | "reorder") {
+            // The pads change: what "Close anyway" gave up is not all there is.
+            self.unwritten.borrow_mut().edited();
+        }
         let Some(client) = self.client() else { return };
         let weak = self.me.clone();
         glib::spawn_future_local(async move {
@@ -507,6 +515,9 @@ impl ScratchpadUi {
     fn done_loading(&self) {
         self.busy.set(false);
         self.update_band();
+        if self.quit_prompt.take() && self.holds_text() {
+            self.ask_discard();
+        }
         if self.mode.get() != Mode::Ready {
             self.reload_after.set(false);
         } else if self.reload_after.take() {
@@ -607,6 +618,7 @@ impl ScratchpadUi {
             return;
         }
         let Some(pad) = self.pad_of(page) else { return };
+        self.unwritten.borrow_mut().edited();
         // A window-only pad has no id in the document yet: nothing to send.
         if !is_window_only(&pad.id) {
             self.queue
@@ -759,7 +771,9 @@ impl ScratchpadUi {
             ui.discard_open.set(false);
             if discard_confirmed(&response) {
                 ui.queue.borrow_mut().discard();
-                *ui.unwritten.borrow_mut() = Unwritten::default();
+                // Recorded, so the daemon's continuing save error does not
+                // stop the next Quit or Restart (§28) until a new edit.
+                ui.unwritten.borrow_mut().discard();
                 ui.hide_now();
             } else if response == "copy" {
                 ui.copy_every_pad();
@@ -842,9 +856,15 @@ impl ScratchpadUi {
 
     fn refuse_quit(&self) {
         eprintln!("ubikit-scratchpad: quit refused, the window holds unsaved notes");
+        let shown = self.is_visible() && self.mode.get() == Mode::Ready;
         self.show();
-        if self.holds_text() {
-            self.ask_discard();
+        if shown {
+            if self.holds_text() {
+                self.ask_discard();
+            }
+        } else {
+            // Shown from hidden: the pads arrive with the load; ask then.
+            self.quit_prompt.set(true);
         }
     }
 
@@ -979,6 +999,7 @@ impl ScratchpadUi {
             return;
         }
         let Some(client) = self.client() else { return };
+        self.unwritten.borrow_mut().edited();
         self.creating.set(true);
         let weak = self.me.clone();
         glib::spawn_future_local(async move {
@@ -1063,6 +1084,7 @@ impl ScratchpadUi {
                 return;
             }
             let Some(client) = ui.client() else { return };
+            ui.unwritten.borrow_mut().edited();
             let result = client
                 .call(FEATURE, "rename", json!({"id": pad.id, "name": raw}))
                 .await;
@@ -1164,6 +1186,7 @@ impl ScratchpadUi {
         }
         let client = self.client();
         let weak = self.me.clone();
+        self.unwritten.borrow_mut().edited();
         glib::spawn_future_local(async move {
             let result = match client {
                 Some(c) => c.call(FEATURE, "close", json!({"id": id})).await,
