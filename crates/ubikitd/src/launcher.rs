@@ -91,11 +91,16 @@ pub fn spawn_scoped(program: &Path, args: &[String], app_id: Option<&str>) -> io
     };
     let name = program.display().to_string();
     let (runner, scoped_args) = scoped_command(program, args, &unit);
-    let mut child = match Command::new(&runner).args(&scoped_args).spawn() {
+    // Apps keep the session's language, not Ubikit's own choice (§27).
+    let mut scoped = Command::new(&runner);
+    ubikit_core::language::restore_for_child(&mut scoped);
+    let mut child = match scoped.args(&scoped_args).spawn() {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             tracing::warn!("{runner} not found; starting {name} in the service's cgroup");
-            Command::new(program).args(args).spawn()?
+            let mut plain = Command::new(program);
+            ubikit_core::language::restore_for_child(&mut plain);
+            plain.args(args).spawn()?
         }
         Err(e) => return Err(e),
     };

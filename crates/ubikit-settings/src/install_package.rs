@@ -477,7 +477,7 @@ impl Ui {
             };
             match app_for_desktop_file(&file) {
                 Some(info) => {
-                    if let Err(e) = info.launch(&[], None::<&gio::AppLaunchContext>) {
+                    if let Err(e) = info.launch(&[], Some(&crate::i18n::launch_context())) {
                         ui.show_reason(&e.to_string());
                     }
                 }

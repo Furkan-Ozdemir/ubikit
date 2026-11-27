@@ -5,6 +5,8 @@ use gettextrs::{bind_textdomain_codeset, bindtextdomain, setlocale, textdomain, 
 pub const DOMAIN: &str = "ubikit";
 
 pub fn init() {
+    // First, before gettext is bound and before any string is translated.
+    ubikit_core::language::apply(language_key().as_deref());
     let exe = std::env::current_exe().ok();
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let dir = ubikit_core::paths::locale_dir(
@@ -19,6 +21,19 @@ pub fn init() {
     }
     let _ = bind_textdomain_codeset(DOMAIN, "UTF-8");
     let _ = textdomain(DOMAIN);
+}
+
+/// The root `language` key (spec §27); `None` without the schema or the key,
+/// which `language::apply` treats as `system`. GSettings may start dconf's
+/// worker thread here; it does not read the environment `apply` then sets.
+fn language_key() -> Option<String> {
+    use ubikit_core::{catalog::ROOT_SCHEMA, settings::KEY_LANGUAGE};
+    let schema = gio::SettingsSchemaSource::default()?.lookup(ROOT_SCHEMA, true)?;
+    if !schema.has_key(KEY_LANGUAGE) {
+        return None;
+    }
+    let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
+    Some(gio::prelude::SettingsExt::string(&settings, KEY_LANGUAGE).to_string())
 }
 
 /// Replaces each `{}` in a translated template with the next argument. One
