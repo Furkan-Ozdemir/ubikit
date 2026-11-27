@@ -23,8 +23,8 @@ use crate::export;
 use crate::format_bar;
 use crate::i18n::fill;
 use crate::logic::{
-    after_flush, band, discard_confirmed, hide_request, opacity_alpha, should_hide, tab_title,
-    Band, HideStep, SaveQueue, COPIED_MS,
+    after_flush, band, discard_confirmed, hide_request, merge, opacity_alpha, should_hide,
+    tab_title, Band, BandAction, HideStep, PadAction, SaveQueue, WindowPad, COPIED_MS,
 };
 use crate::preview::Preview;
 
@@ -58,6 +58,26 @@ fn stranded_text() -> String {
     )
 }
 
+/// Some text has no pad to go to: the document already has 12.
+fn no_room_text() -> String {
+    gettext(
+        "There is no room for another scratchpad, so some of your notes can't be saved. What you wrote is still in this window.",
+    )
+}
+
+/// The name of the pad that takes a window's unsent text when the file
+/// changed under it (§18 merge rule).
+fn copy_name(name: &str) -> String {
+    fill(&gettext("{} (unsaved copy)"), &[name])
+}
+
+/// Ids of pads the document does not have (yet): ubikitd's ids are UUIDs.
+const WINDOW_ONLY: &str = "window-only:";
+
+fn is_window_only(id: &str) -> bool {
+    id.starts_with(WINDOW_ONLY)
+}
+
 fn not_opened_text() -> String {
     gettext("Your notes could not be opened. They were left unchanged.")
 }
@@ -73,6 +93,8 @@ fn now_ms() -> u64 {
 struct PadView {
     id: String,
     name: String,
+    /// The pad's text as this window last knew it on disk (merge base).
+    base: Option<String>,
     page: adw::TabPage,
     editor: Rc<Editor>,
     preview: Rc<Preview>,
@@ -89,6 +111,7 @@ struct Widgets {
     band: gtk::Revealer,
     band_label: gtk::Label,
     band_actions: gtk::FlowBox,
+    band_buttons: Vec<(BandAction, gtk::Button)>,
     body: gtk::Stack,
     status: adw::StatusPage,
     status_retry: gtk::Button,
@@ -121,6 +144,11 @@ pub struct ScratchpadUi {
     populating: Cell<bool>,
     hiding: Cell<bool>,
     creating: Cell<bool>,
+    /// A load (and its merge) or a recovery action is running.
+    busy: Cell<bool>,
+    /// The "Unsaved notes will be lost." dialog is up.
+    discard_open: Cell<bool>,
+    window_only_seq: Cell<u64>,
     /// The last failure the band shows (a save, a tab action, an export).
     notice: RefCell<Option<String>>,
     /// The last failed save's message; cleared once every save landed.
@@ -150,6 +178,9 @@ impl ScratchpadUi {
             populating: Cell::new(false),
             hiding: Cell::new(false),
             creating: Cell::new(false),
+            busy: Cell::new(false),
+            discard_open: Cell::new(false),
+            window_only_seq: Cell::new(0),
             notice: RefCell::new(None),
             save_notice: RefCell::new(None),
             menu_page: RefCell::new(None),
@@ -196,9 +227,8 @@ impl ScratchpadUi {
             client.on_restart(move || {
                 if let Some(ui) = restarted.upgrade().filter(|ui| ui.is_visible()) {
                     ui.send("report_visible", json!({"visible": true}));
-                    if ui.mode.get() == Mode::Ready {
-                        ui.retry_saves();
-                    } else {
+                    // The new process may read another file: merge, then resend.
+                    if !ui.busy.get() {
                         ui.load();
                     }
                 }
@@ -222,11 +252,17 @@ impl ScratchpadUi {
         self.apply_prefs(&state);
         let running = state["status"] == "running";
         let writable = state["writable"] != false;
+        let was_writable = self.state.borrow()["writable"] != false;
         *self.state.borrow_mut() = state;
         if !self.is_visible() {
             return;
         }
         let unsaved = self.queue.borrow().has_unsaved();
+        if self.busy.get() {
+            // The running load or recovery merges what it finds.
+            self.update_band();
+            return;
+        }
         match self.mode.get() {
             // Open pads stay on screen whatever the service says (it also
             // reports "stopped" while it shuts down): their text may exist
@@ -236,6 +272,8 @@ impl ScratchpadUi {
             // A reload failed elsewhere: show only the band, unless the
             // window holds text the daemon never got (it stays visible).
             Mode::Ready if running && !writable && !unsaved => self.load(),
+            // Readable again by any route: merge before anything is sent.
+            Mode::Ready if running && writable && !was_writable => self.load(),
             _ => {}
         }
         self.update_band();
@@ -306,9 +344,18 @@ impl ScratchpadUi {
         self.update_band();
     }
 
-    /// The pads hold text the daemon cannot take: the file is unreadable (§18).
-    fn stranded(&self) -> bool {
-        self.band_kind() == Band::Stranded
+    /// The pads hold text the daemon cannot take (§18).
+    fn holds_text(&self) -> bool {
+        self.band_kind().holds_text()
+    }
+
+    fn has_window_only(&self) -> bool {
+        self.pads.borrow().iter().any(|p| is_window_only(&p.id))
+    }
+
+    fn next_window_only_id(&self) -> String {
+        self.window_only_seq.set(self.window_only_seq.get() + 1);
+        format!("{WINDOW_ONLY}{}", self.window_only_seq.get())
     }
 
     fn band_kind(&self) -> Band {
@@ -319,35 +366,56 @@ impl ScratchpadUi {
             self.mode.get() == Mode::Ready,
             self.state.borrow()["writable"] != false,
             self.queue.borrow().has_unsaved(),
+            self.has_window_only(),
             message,
         )
     }
 
     // ---- loading -----------------------------------------------------------
 
+    /// Asks for the document. A window that already shows pads merges it
+    /// (§18 rule) instead of replacing them.
     fn load(&self) {
         let Some(client) = self.client() else { return };
         if self.mode.get() != Mode::Ready {
             self.set_mode(Mode::Loading);
         }
+        self.busy.set(true);
+        self.update_band();
         let weak = self.me.clone();
         glib::spawn_future_local(async move {
             let result = client.call(FEATURE, "load", json!({})).await;
             let Some(ui) = weak.upgrade().filter(|ui| ui.is_visible()) else {
+                if let Some(ui) = weak.upgrade() {
+                    ui.busy.set(false);
+                }
                 return;
             };
+            let shown = ui.mode.get() == Mode::Ready && ui.pad_count() > 0;
+            let owes = ui.queue.borrow().has_unsaved() || ui.has_window_only();
             match result {
                 Ok(out) => {
                     ui.apply_prefs(&out);
-                    let keep = ui.mode.get() == Mode::Ready && ui.queue.borrow().has_unsaved();
-                    if out["document"].is_null() && keep {
-                        // Typed while this load ran: the text stays (§18).
-                        ui.update_band();
+                    if out["document"].is_null() && shown && owes {
+                        // The text stays, with the stranded band (§18).
+                        ui.done_loading();
                     } else if out["document"].is_null() {
                         ui.set_mode(Mode::Unreadable);
+                        ui.done_loading();
+                    } else if shown {
+                        let doc = out["document"].clone();
+                        drop(ui);
+                        merge_document(weak, client, doc).await;
                     } else {
                         ui.populate(&out["document"]);
+                        ui.done_loading();
                     }
+                }
+                Err(e) if shown && owes => {
+                    // Never drop pads that hold unsent text.
+                    eprintln!("ubikit-scratchpad: cannot load the notes: {}", e.message());
+                    ui.fail(&e);
+                    ui.done_loading();
                 }
                 Err(e) => {
                     let running = client
@@ -360,9 +428,18 @@ impl ScratchpadUi {
                     } else {
                         ui.set_mode(Mode::NotInstalled);
                     }
+                    ui.done_loading();
                 }
             }
         });
+    }
+
+    fn done_loading(&self) {
+        self.busy.set(false);
+        self.update_band();
+        if self.mode.get() == Mode::Ready {
+            self.retry_saves();
+        }
     }
 
     /// Replaces every page with the daemon's document (all pads, even more
@@ -378,7 +455,7 @@ impl ScratchpadUi {
                 continue;
             };
             let name = pad["name"].as_str().unwrap_or_default();
-            self.add_page(&w, id, name, text);
+            self.add_page(&w, id, name, text, Some(text));
         }
         let page = self
             .pads
@@ -403,7 +480,14 @@ impl ScratchpadUi {
         self.populating.set(false);
     }
 
-    fn add_page(&self, w: &Widgets, id: &str, name: &str, text: &str) -> adw::TabPage {
+    fn add_page(
+        &self,
+        w: &Widgets,
+        id: &str,
+        name: &str,
+        text: &str,
+        base: Option<&str>,
+    ) -> adw::TabPage {
         let editor = Rc::new(Editor::new());
         editor.set_initial_text(text);
         let preview = Rc::new(Preview::new());
@@ -426,6 +510,7 @@ impl ScratchpadUi {
         self.pads.borrow_mut().push(PadView {
             id: id.to_string(),
             name: name.to_string(),
+            base: base.map(str::to_string),
             page: page.clone(),
             editor,
             preview,
@@ -441,9 +526,12 @@ impl ScratchpadUi {
             return;
         }
         let Some(pad) = self.pad_of(page) else { return };
-        self.queue
-            .borrow_mut()
-            .edit(&pad.id, &pad.editor.text(), now_ms());
+        // A window-only pad has no id in the document yet: nothing to send.
+        if !is_window_only(&pad.id) {
+            self.queue
+                .borrow_mut()
+                .edit(&pad.id, &pad.editor.text(), now_ms());
+        }
         // The user moved on from a refused action.
         if self.notice.borrow().is_some() {
             self.set_notice(None);
@@ -467,6 +555,10 @@ impl ScratchpadUi {
         let id = glib::timeout_add_local_once(Duration::from_millis(wait), move || {
             let Some(ui) = weak.upgrade() else { return };
             ui.save_timer.borrow_mut().take();
+            if ui.busy.get() {
+                // A merge decides first; `done_loading` sends the rest.
+                return;
+            }
             let due = ui.queue.borrow_mut().due(now_ms());
             ui.send_saves(due);
             ui.schedule_save();
@@ -517,7 +609,11 @@ impl ScratchpadUi {
         if self.hiding.get() || !self.is_visible() {
             return;
         }
-        match hide_request(self.stranded(), explicit) {
+        if self.busy.get() {
+            // A load or a recovery is moving text around: not now.
+            return;
+        }
+        match hide_request(self.holds_text(), explicit) {
             HideStep::AskDiscard => return self.ask_discard(),
             HideStep::Flush => {}
             _ => return,
@@ -556,6 +652,9 @@ impl ScratchpadUi {
     /// A stranded window (§18) closes only after "Unsaved notes will be lost."
     fn ask_discard(&self) {
         let Some(w) = self.widgets() else { return };
+        if self.discard_open.replace(true) {
+            return;
+        }
         let dialog = adw::AlertDialog::builder()
             .body(gettext("Unsaved notes will be lost."))
             .heading_use_markup(false)
@@ -576,6 +675,7 @@ impl ScratchpadUi {
             let response = dialog.clone().choose_future(Some(&window)).await;
             let Some(ui) = weak.upgrade() else { return };
             ui.dialog_closed();
+            ui.discard_open.set(false);
             if discard_confirmed(&response) {
                 ui.queue.borrow_mut().discard();
                 ui.hide_now();
@@ -745,7 +845,7 @@ impl ScratchpadUi {
                     // The daemon's rule on the names this window shows
                     // (no `load`: it would apply retention and send every text).
                     let name = ui.next_name();
-                    let page = ui.add_page(&w, &id, &name, "");
+                    let page = ui.add_page(&w, &id, &name, "", Some(""));
                     w.tab_view.set_selected_page(&page);
                     ui.update_tabs();
                 }
@@ -801,9 +901,17 @@ impl ScratchpadUi {
                 return;
             }
             let name = clean_name(&raw);
-            let Some(client) = ui.client().filter(|_| !name.is_empty()) else {
+            if name.is_empty() {
                 return;
-            };
+            }
+            if is_window_only(&pad.id) {
+                if let Some(p) = ui.pads.borrow_mut().iter_mut().find(|p| p.id == pad.id) {
+                    p.name = name;
+                }
+                ui.update_tabs();
+                return;
+            }
+            let Some(client) = ui.client() else { return };
             let result = client
                 .call(FEATURE, "rename", json!({"id": pad.id, "name": raw}))
                 .await;
@@ -893,6 +1001,16 @@ impl ScratchpadUi {
     }
 
     fn close_confirmed(&self, page: adw::TabPage, id: String) {
+        if is_window_only(&id) {
+            // Not in the document: only the window has it.
+            self.pads.borrow_mut().retain(|p| p.id != id);
+            if let Some(w) = self.widgets() {
+                w.tab_view.close_page_finish(&page, true);
+            }
+            self.update_tabs();
+            self.update_band();
+            return;
+        }
         let client = self.client();
         let weak = self.me.clone();
         glib::spawn_future_local(async move {
@@ -923,7 +1041,7 @@ impl ScratchpadUi {
         }
         let Some(w) = self.widgets() else { return };
         let Some(pad) = self.current() else { return };
-        if self.mode.get() == Mode::Ready {
+        if self.mode.get() == Mode::Ready && !is_window_only(&pad.id) && !self.busy.get() {
             self.send("select", json!({"id": pad.id}));
         }
         let needle = w.search_entry.text();
@@ -938,7 +1056,8 @@ impl ScratchpadUi {
     }
 
     fn reordered(&self) {
-        if self.populating.get() || self.mode.get() != Mode::Ready {
+        // Only a permutation of the document's ids may be sent.
+        if self.populating.get() || self.mode.get() != Mode::Ready || self.has_window_only() {
             return;
         }
         let Some(w) = self.widgets() else { return };
@@ -1070,6 +1189,7 @@ impl ScratchpadUi {
         let text = match kind {
             Band::Hidden => None,
             Band::Stranded => Some(stranded_text()),
+            Band::NoRoom => Some(no_room_text()),
             Band::Message => self
                 .notice
                 .borrow()
@@ -1081,7 +1201,13 @@ impl ScratchpadUi {
             w.band_label.set_text(text);
             w.band_label.set_tooltip_text(Some(text));
         }
-        w.band_actions.set_visible(kind.has_actions());
+        let actions = kind.actions();
+        for (action, button) in &w.band_buttons {
+            button.set_visible(actions.contains(action));
+        }
+        // One recovery at a time: no second click while one runs.
+        w.band_actions.set_sensitive(!self.busy.get());
+        w.band_actions.set_visible(!actions.is_empty());
         w.band.set_reveal_child(text.is_some());
     }
 
@@ -1232,19 +1358,27 @@ impl ScratchpadUi {
     /// hands them to the readable document (§18).
     fn try_again(&self) {
         let Some(client) = self.client() else { return };
+        if self.busy.replace(true) {
+            return;
+        }
+        self.update_band();
         let keep = self.mode.get() == Mode::Ready;
         let weak = self.me.clone();
         glib::spawn_future_local(async move {
             let result = client.call(FEATURE, "reload", json!({})).await;
             let Some(ui) = weak.upgrade() else { return };
             match result {
-                Err(e) => ui.fail(&e),
+                Err(e) => {
+                    ui.fail(&e);
+                    ui.done_loading();
+                }
                 Ok(state) if keep && state["writable"] == false => {
                     if let Some(w) = ui.widgets() {
                         w.window.error_bell();
                     }
+                    ui.done_loading();
                 }
-                Ok(_) if keep => adopt(weak, client, false).await,
+                // Merges into the pads on screen when there are any.
                 Ok(_) => ui.load(),
             }
         });
@@ -1266,7 +1400,7 @@ impl ScratchpadUi {
 
     fn set_aside(&self) {
         let Some(w) = self.widgets() else { return };
-        let keep = self.mode.get() == Mode::Ready;
+        let keep = self.mode.get() == Mode::Ready && self.pad_count() > 0;
         let body = if keep {
             gettext(
                 "The unreadable file is kept as pads.json.bad-<time> and the scratchpads in this window are saved to a new file.",
@@ -1287,6 +1421,9 @@ impl ScratchpadUi {
             ("set_aside", &gettext("Set aside and start over")),
         ]);
         dialog.set_response_appearance("set_aside", adw::ResponseAppearance::Destructive);
+        if self.busy.get() {
+            return;
+        }
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         let weak = self.me.clone();
@@ -1296,21 +1433,27 @@ impl ScratchpadUi {
             let response = dialog.choose_future(Some(&window)).await;
             let Some(ui) = weak.upgrade() else { return };
             ui.dialog_closed();
-            if response != "set_aside" {
+            if response != "set_aside" || ui.busy.replace(true) {
                 return;
             }
-            let Some(client) = ui.client() else { return };
+            ui.update_band();
+            let Some(client) = ui.client() else {
+                ui.done_loading();
+                return;
+            };
             let result = client.call(FEATURE, "set_aside", json!({})).await;
             let Some(ui) = weak.upgrade() else { return };
             match result {
                 Err(e) => {
                     ui.fail(&e);
-                    if !keep {
+                    if keep {
+                        ui.done_loading();
+                    } else {
                         ui.load();
                     }
                 }
-                // The pads on screen go into the new file, not an empty start.
-                Ok(_) if keep => adopt(weak, client, true).await,
+                // The pads on screen merge into the fresh file (every one is
+                // window-only there), not an empty start.
                 Ok(_) => ui.load(),
             }
         });
@@ -1343,98 +1486,176 @@ impl Current {
     }
 }
 
-/// Hands the window's pads to the daemon's (readable again) document after
-/// "Try again" or "Set aside" in a stranded window (§18). A pad whose id the
-/// document lacks takes an empty pad the window does not show, else a new one,
-/// gets its name back and is saved whole; `save_all` saves every pad. The
-/// queue then sends it all.
-async fn adopt(weak: Weak<ScratchpadUi>, client: Client, save_all: bool) {
-    // (id, empty) of every pad in the document.
-    let doc: Vec<(String, bool)> = match client.invoke(FEATURE, "load", json!({})).await {
-        Ok(out) => out["document"]["pads"]
-            .as_array()
-            .map(|pads| {
-                pads.iter()
-                    .filter_map(|p| {
-                        let id = p["id"].as_str()?.to_string();
-                        Some((id, p["text"].as_str().is_none_or(str::is_empty)))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        Err(_) => Vec::new(),
-    };
-    let doc_ids: Vec<String> = doc.iter().map(|(id, _)| id.clone()).collect();
+/// The §18 merge rule applied to a document that arrived while the window
+/// shows pads (Try again, Set aside, a restarted ubikitd, any load): the
+/// file's text is shown wherever the window owes nothing; unsent text over a
+/// changed file moves to a copy pad; pads the document lacks are recreated;
+/// text without room stays in the window only. Then everything owed is sent.
+async fn merge_document(weak: Weak<ScratchpadUi>, client: Client, doc: Value) {
     let Some(ui) = weak.upgrade() else { return };
-    let local: Vec<(String, String, String)> = ui
+    let Some(w) = ui.widgets() else {
+        ui.busy.set(false);
+        return;
+    };
+    let file: Vec<(String, String, String)> = doc["pads"]
+        .as_array()
+        .map(|pads| {
+            pads.iter()
+                .filter_map(|p| {
+                    Some((
+                        p["id"].as_str()?.to_string(),
+                        p["name"].as_str().unwrap_or_default().to_string(),
+                        p["text"].as_str()?.to_string(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let shown: Vec<(String, String, String, Option<String>, adw::TabPage)> = ui
         .pads
         .borrow()
         .iter()
-        .map(|p| (p.id.clone(), p.name.clone(), p.editor.text()))
+        .map(|p| {
+            (
+                p.id.clone(),
+                p.page.title().to_string(),
+                p.editor.text(),
+                p.base.clone(),
+                p.page.clone(),
+            )
+        })
         .collect();
+    let plan = {
+        let queue = ui.queue.borrow();
+        let window: Vec<WindowPad> = shown
+            .iter()
+            .map(|(id, title, text, base, _)| WindowPad {
+                id,
+                title,
+                text,
+                base: base.as_deref(),
+                unsent: is_window_only(id) || queue.owes(id),
+            })
+            .collect();
+        let file_refs: Vec<(&str, &str)> = file
+            .iter()
+            .map(|(id, _, text)| (id.as_str(), text.as_str()))
+            .collect();
+        merge(&file_refs, &window, MAX_PADS, &copy_name)
+    };
+
+    // The window changes at once, before any further call.
+    ui.populating.set(true);
+    let mut targets: Vec<Option<adw::TabPage>> = vec![None; shown.len()];
+    for (i, action) in plan.actions.iter().enumerate() {
+        let (id, _, _, _, page) = &shown[i];
+        ui.queue.borrow_mut().forget(id);
+        match action {
+            PadAction::FileWins | PadAction::KeepWindow => {
+                let Some((_, name, text)) = file.iter().find(|(fid, _, _)| fid == id) else {
+                    continue;
+                };
+                let mut pads = ui.pads.borrow_mut();
+                if let Some(p) = pads.iter_mut().find(|p| p.page == *page) {
+                    p.name = name.clone();
+                    if *action == PadAction::FileWins {
+                        if p.editor.text() != *text {
+                            p.editor.set_initial_text(text);
+                        }
+                        p.base = Some(text.clone());
+                    } else {
+                        // The unsent text continues the file: send it again.
+                        ui.queue.borrow_mut().edit(id, &p.editor.text(), 0);
+                    }
+                }
+            }
+            PadAction::Recreate => {
+                let fresh = ui.next_window_only_id();
+                if let Some(p) = ui.pads.borrow_mut().iter_mut().find(|p| p.page == *page) {
+                    p.id = fresh;
+                    p.base = None;
+                }
+                targets[i] = Some(page.clone());
+            }
+            PadAction::Drop => {
+                ui.pads.borrow_mut().retain(|p| p.page != *page);
+                w.tab_view.close_page(page);
+            }
+        }
+    }
+    // Conflict copies (with or without room) get a page of their own.
+    let mut fills: Vec<(crate::logic::NewPad, adw::TabPage)> = Vec::new();
+    for (pad, room) in plan
+        .new_pads
+        .into_iter()
+        .map(|p| (p, true))
+        .chain(plan.no_room.into_iter().map(|p| (p, false)))
+    {
+        let page = match &targets[pad.from] {
+            Some(page) => page.clone(),
+            None => {
+                let id = ui.next_window_only_id();
+                ui.add_page(&w, &id, &pad.name, &pad.text, None)
+            }
+        };
+        if room {
+            fills.push((pad, page));
+        }
+    }
+    // Document pads the window did not show, except the empty ones reused.
+    let reused: Vec<String> = fills.iter().filter_map(|(p, _)| p.reuse.clone()).collect();
+    for (id, name, text) in &file {
+        let known = ui.pads.borrow().iter().any(|p| p.id == *id);
+        if !known && !reused.contains(id) {
+            ui.add_page(&w, id, name, text, Some(text));
+        }
+    }
+    ui.populating.set(false);
     drop(ui);
-    let foreign: Vec<&(String, bool)> = doc
-        .iter()
-        .filter(|(id, _)| !local.iter().any(|(own, _, _)| own == id))
-        .collect();
-    // Only an empty foreign pad (the fresh one after set_aside) is reused;
-    // one with text was written by someone and stays as it is.
-    let all_ours = foreign.iter().all(|(_, empty)| *empty);
-    let mut unused: Vec<String> = foreign
-        .iter()
-        .filter(|(_, empty)| *empty)
-        .map(|(id, _)| id.clone())
-        .rev()
-        .collect();
-    for (old, name, text) in local {
-        let (target, moved) = if doc_ids.contains(&old) {
-            (old.clone(), false)
-        } else if let Some(id) = unused.pop() {
-            (id, true)
-        } else {
-            match client.call(FEATURE, "create", json!({})).await {
-                Ok(v) => match v["id"].as_str() {
-                    Some(id) => (id.to_string(), true),
-                    None => continue,
-                },
+
+    // Then each new pad gets its id in the document.
+    for (pad, page) in fills {
+        let target = match pad.reuse.clone() {
+            Some(id) => Some(id),
+            None => match client.call(FEATURE, "create", json!({})).await {
+                Ok(v) => v["id"].as_str().map(str::to_string),
                 Err(e) => {
                     if let Some(ui) = weak.upgrade() {
                         ui.fail(&e);
                     }
-                    continue;
+                    None
                 }
-            }
+            },
         };
-        if moved && !name.is_empty() {
+        let Some(target) = target else { continue };
+        if !pad.name.is_empty() {
+            // A refused name leaves the default one; the text still lands.
             let _ = client
-                .call(FEATURE, "rename", json!({"id": target, "name": name}))
+                .invoke(FEATURE, "rename", json!({"id": target, "name": pad.name}))
                 .await;
         }
         let Some(ui) = weak.upgrade() else { return };
-        if moved {
-            if let Some(p) = ui.pads.borrow_mut().iter_mut().find(|p| p.id == old) {
-                p.id = target.clone();
-            }
-            ui.queue.borrow_mut().forget(&old);
-        }
-        if moved || save_all {
-            ui.queue.borrow_mut().edit(&target, &text, 0);
+        let mut pads = ui.pads.borrow_mut();
+        if let Some(p) = pads.iter_mut().find(|p| p.page == page) {
+            p.id = target.clone();
+            p.name = clean_name(&pad.name);
+            p.base = Some(String::new());
+            // What the editor shows now, keystrokes typed meanwhile included.
+            ui.queue.borrow_mut().edit(&target, &p.editor.text(), 0);
         }
     }
     let Some(ui) = weak.upgrade() else { return };
     ui.set_notice(None);
     ui.set_save_notice(None);
-    ui.retry_saves();
+    ui.done_loading();
     if let Some(pad) = ui.current() {
-        ui.send("select", json!({"id": pad.id}));
+        if !is_window_only(&pad.id) {
+            ui.send("select", json!({"id": pad.id}));
+        }
     }
-    if unused.is_empty() && all_ours {
-        // Every document pad is one of ours: keep the window's order.
-        ui.reordered();
-    } else {
-        ui.update_tabs();
-    }
-    ui.update_band();
+    // Keep the window's order once every pad is in the document.
+    ui.reordered();
+    ui.update_tabs();
 }
 
 /// One `save`, answered into the queue; true if the daemon took it.
@@ -1458,6 +1679,10 @@ async fn save_one(
     ui.queue.borrow_mut().sent(&id, ok);
     match result {
         Ok(()) => {
+            // This text is what the file holds now: the next merge's base.
+            if let Some(p) = ui.pads.borrow_mut().iter_mut().find(|p| p.id == id) {
+                p.base = Some(text.clone());
+            }
             let clear = !ui.queue.borrow().has_failed();
             if clear {
                 ui.set_save_notice(None);
@@ -1618,6 +1843,7 @@ impl ScratchpadUi {
         let band_folder = gtk::Button::with_label(&gettext("Open folder"));
         let band_aside = gtk::Button::with_label(&gettext("Set aside and start over"));
         band_aside.add_css_class("destructive-action");
+        let band_copy = gtk::Button::with_label(&gettext("Copy all"));
         let band_actions = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .column_spacing(6)
@@ -1627,7 +1853,7 @@ impl ScratchpadUi {
             .margin_end(6)
             .margin_bottom(4)
             .build();
-        for b in [&band_try, &band_folder, &band_aside] {
+        for b in [&band_try, &band_folder, &band_aside, &band_copy] {
             band_actions.insert(b, -1);
         }
         let band_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1775,6 +2001,12 @@ impl ScratchpadUi {
             band,
             band_label,
             band_actions,
+            band_buttons: vec![
+                (BandAction::TryAgain, band_try.clone()),
+                (BandAction::OpenFolder, band_folder.clone()),
+                (BandAction::SetAside, band_aside.clone()),
+                (BandAction::CopyAll, band_copy.clone()),
+            ],
             body,
             status,
             status_retry: status_retry.clone(),
@@ -1799,6 +2031,7 @@ impl ScratchpadUi {
         self.on_click(&band_try, |ui| ui.try_again());
         self.on_click(&band_folder, |ui| ui.open_folder());
         self.on_click(&band_aside, |ui| ui.set_aside());
+        self.on_click(&band_copy, |ui| ui.copy_every_pad());
         self.on_click(&copy, |ui| ui.copy_all());
         self.on_click(&save, |ui| ui.save_file());
         self.on_click(&clear, |ui| ui.clear_text());

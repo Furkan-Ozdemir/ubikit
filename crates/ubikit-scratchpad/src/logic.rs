@@ -102,6 +102,13 @@ impl SaveQueue {
         }
     }
 
+    /// The queue owes the daemon text for this pad.
+    pub fn owes(&self, pad_id: &str) -> bool {
+        self.pending.contains_key(pad_id)
+            || self.in_flight.contains_key(pad_id)
+            || self.failed.contains_key(pad_id)
+    }
+
     /// Drops everything owed for a pad that no longer exists (closed).
     pub fn forget(&mut self, pad_id: &str) {
         self.pending.remove(pad_id);
@@ -141,26 +148,163 @@ pub enum Band {
     /// One message (a failed save, a refused action, `save_error`).
     Message,
     /// The notes file became unreadable while this window holds unsent text
-    /// (§18): the text stays, with Try again, Open folder and Set aside.
+    /// (§18): the text stays, with the recovery actions.
     Stranded,
+    /// The file is fine but some text has no pad to go to (12 are full).
+    NoRoom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BandAction {
+    TryAgain,
+    OpenFolder,
+    SetAside,
+    CopyAll,
 }
 
 impl Band {
-    pub fn has_actions(self) -> bool {
-        self == Band::Stranded
+    pub fn actions(self) -> &'static [BandAction] {
+        use BandAction::*;
+        match self {
+            Band::Stranded => &[TryAgain, OpenFolder, SetAside, CopyAll],
+            Band::NoRoom => &[TryAgain, CopyAll],
+            Band::Hidden | Band::Message => &[],
+        }
+    }
+
+    /// The window holds text the daemon cannot take: closing asks first.
+    pub fn holds_text(self) -> bool {
+        matches!(self, Band::Stranded | Band::NoRoom)
     }
 }
 
 /// `ready`: pads are shown; `writable`: the daemon can store them;
-/// `unsaved`: the queue owes it text; `message`: a notice or `save_error`.
-pub fn band(ready: bool, writable: bool, unsaved: bool, message: bool) -> Band {
-    if ready && !writable && unsaved {
+/// `unsaved`: the queue owes it text; `window_only`: a pad the document lacks
+/// holds text; `message`: a notice or `save_error`.
+pub fn band(ready: bool, writable: bool, unsaved: bool, window_only: bool, message: bool) -> Band {
+    if !ready {
+        Band::Hidden
+    } else if !writable && (unsaved || window_only) {
         Band::Stranded
-    } else if ready && message {
+    } else if window_only {
+        Band::NoRoom
+    } else if message {
         Band::Message
     } else {
         Band::Hidden
     }
+}
+
+/// One pad of the window when a document arrives (§18 merge rule).
+#[derive(Clone, Debug)]
+pub struct WindowPad<'a> {
+    pub id: &'a str,
+    /// The tab title (the name, or its fallback).
+    pub title: &'a str,
+    /// What the editor shows now.
+    pub text: &'a str,
+    /// The pad's text as this window last knew it on disk (`None`: never).
+    pub base: Option<&'a str>,
+    /// The save queue owes the daemon text for this pad.
+    pub unsent: bool,
+}
+
+/// What becomes of one window pad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PadAction {
+    /// The editor shows the file's text (a conflicting unsent text goes to a copy pad).
+    FileWins,
+    /// The file is what this window last saw: the unsent text continues it.
+    KeepWindow,
+    /// The document lacks it: it goes into a new (or reused empty) pad.
+    Recreate,
+    /// The document lacks it and it holds nothing: it goes.
+    Drop,
+}
+
+/// Text that needs a pad of its own in the document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewPad {
+    /// Index of the window pad it comes from.
+    pub from: usize,
+    pub name: String,
+    pub text: String,
+    /// An empty document pad the window does not show, used instead of `create`.
+    pub reuse: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Merge {
+    /// One per window pad, in order.
+    pub actions: Vec<PadAction>,
+    /// Pads to fill, in window order.
+    pub new_pads: Vec<NewPad>,
+    /// Text without room (12 pads): it stays in the window only.
+    pub no_room: Vec<NewPad>,
+}
+
+/// The coordinator's merge rule (spec §18, 2026-11-27): file text is never
+/// overwritten except by the user's own edit after the merge. `file` is the
+/// document's (id, text) in order; `copy_name` names a conflict copy.
+pub fn merge(
+    file: &[(&str, &str)],
+    window: &[WindowPad],
+    max_pads: usize,
+    copy_name: &dyn Fn(&str) -> String,
+) -> Merge {
+    let mut reusable: Vec<String> = file
+        .iter()
+        .filter(|(id, text)| text.is_empty() && !window.iter().any(|w| w.id == *id))
+        .map(|(id, _)| id.to_string())
+        .rev()
+        .collect();
+    let mut room = max_pads.saturating_sub(file.len());
+    let mut m = Merge {
+        actions: Vec::new(),
+        new_pads: Vec::new(),
+        no_room: Vec::new(),
+    };
+    for (i, w) in window.iter().enumerate() {
+        let wanted = match file.iter().find(|(id, _)| *id == w.id) {
+            Some((_, file_text)) => {
+                if !w.unsent || w.text == *file_text {
+                    m.actions.push(PadAction::FileWins);
+                    None
+                } else if w.base == Some(*file_text) {
+                    m.actions.push(PadAction::KeepWindow);
+                    None
+                } else {
+                    m.actions.push(PadAction::FileWins);
+                    Some(copy_name(w.title))
+                }
+            }
+            None if w.text.is_empty() && !w.unsent => {
+                m.actions.push(PadAction::Drop);
+                None
+            }
+            None => {
+                m.actions.push(PadAction::Recreate);
+                Some(w.title.to_string())
+            }
+        };
+        let Some(name) = wanted else { continue };
+        let mut pad = NewPad {
+            from: i,
+            name,
+            text: w.text.to_string(),
+            reuse: reusable.pop(),
+        };
+        if pad.reuse.is_some() {
+            m.new_pads.push(pad);
+        } else if room > 0 {
+            room -= 1;
+            m.new_pads.push(pad);
+        } else {
+            pad.reuse = None;
+            m.no_room.push(pad);
+        }
+    }
+    m
 }
 
 /// One step of hiding the window.
@@ -178,9 +322,10 @@ pub enum HideStep {
 }
 
 /// A hide was asked for; `explicit` is the user's or the daemon's request,
-/// not a focus change. A stranded window never hides without confirmation.
-pub fn hide_request(stranded: bool, explicit: bool) -> HideStep {
-    match (stranded, explicit) {
+/// not a focus change. A window holding text it cannot store never hides
+/// without confirmation.
+pub fn hide_request(holds_text: bool, explicit: bool) -> HideStep {
+    match (holds_text, explicit) {
         (true, true) => HideStep::AskDiscard,
         (true, false) => HideStep::Stay,
         (false, _) => HideStep::Flush,
@@ -369,15 +514,144 @@ mod tests {
 
     #[test]
     fn a_broken_file_with_unsent_text_strands_the_window_with_actions() {
-        // ready, writable, unsaved, message
-        assert_eq!(band(true, false, true, true), Band::Stranded);
-        assert_eq!(band(true, false, true, false), Band::Stranded);
-        assert_eq!(band(true, false, false, true), Band::Message);
-        assert_eq!(band(true, true, true, true), Band::Message);
-        assert_eq!(band(true, true, true, false), Band::Hidden);
-        assert_eq!(band(false, false, true, false), Band::Hidden);
-        assert!(Band::Stranded.has_actions());
-        assert!(!Band::Message.has_actions() && !Band::Hidden.has_actions());
+        // ready, writable, unsaved, window-only text, message
+        assert_eq!(band(true, false, true, false, true), Band::Stranded);
+        assert_eq!(band(true, false, false, true, false), Band::Stranded);
+        assert_eq!(band(true, false, false, false, true), Band::Message);
+        assert_eq!(band(true, true, true, false, true), Band::Message);
+        assert_eq!(band(true, true, true, false, false), Band::Hidden);
+        assert_eq!(band(false, false, true, true, false), Band::Hidden);
+        assert_eq!(band(true, true, false, true, true), Band::NoRoom);
+        use BandAction::*;
+        assert_eq!(
+            Band::Stranded.actions(),
+            &[TryAgain, OpenFolder, SetAside, CopyAll]
+        );
+        assert_eq!(Band::NoRoom.actions(), &[TryAgain, CopyAll]);
+        assert!(Band::Message.actions().is_empty() && Band::Hidden.actions().is_empty());
+        assert!(Band::Stranded.holds_text() && Band::NoRoom.holds_text());
+        assert!(!Band::Message.holds_text() && !Band::Hidden.holds_text());
+    }
+
+    fn wp<'a>(id: &'a str, text: &'a str, base: Option<&'a str>, unsent: bool) -> WindowPad<'a> {
+        WindowPad {
+            id,
+            title: "N",
+            text,
+            base,
+            unsent,
+        }
+    }
+
+    fn copy(name: &str) -> String {
+        format!("{name} (unsaved copy)")
+    }
+
+    #[test]
+    fn the_file_wins_where_the_window_owes_nothing() {
+        let m = merge(
+            &[("a", "repaired")],
+            &[wp("a", "old", Some("old"), false)],
+            12,
+            &copy,
+        );
+        assert_eq!(m.actions, vec![PadAction::FileWins]);
+        assert!(m.new_pads.is_empty() && m.no_room.is_empty());
+    }
+
+    #[test]
+    fn unsent_text_over_a_changed_file_moves_to_a_copy_pad() {
+        let m = merge(
+            &[("a", "repaired")],
+            &[wp("a", "mine", Some("old"), true)],
+            12,
+            &copy,
+        );
+        assert_eq!(m.actions, vec![PadAction::FileWins]);
+        assert_eq!(
+            m.new_pads,
+            vec![NewPad {
+                from: 0,
+                name: "N (unsaved copy)".into(),
+                text: "mine".into(),
+                reuse: None
+            }]
+        );
+    }
+
+    #[test]
+    fn identical_text_or_an_unchanged_file_makes_no_copy() {
+        let m = merge(
+            &[("a", "same")],
+            &[wp("a", "same", Some("old"), true)],
+            12,
+            &copy,
+        );
+        assert_eq!(
+            (m.actions, m.new_pads.len()),
+            (vec![PadAction::FileWins], 0)
+        );
+        // The file is what this window last saw: the unsent text continues it.
+        let m = merge(
+            &[("a", "old")],
+            &[wp("a", "old and more", Some("old"), true)],
+            12,
+            &copy,
+        );
+        assert_eq!(
+            (m.actions, m.new_pads.len()),
+            (vec![PadAction::KeepWindow], 0)
+        );
+    }
+
+    #[test]
+    fn a_window_only_pad_is_recreated_into_an_empty_file_pad_first() {
+        let file = [("fresh", ""), ("b", "theirs")];
+        let window = [
+            wp("x", "one", Some("one"), false),
+            wp("y", "two", None, true),
+            wp("z", "", Some(""), false),
+        ];
+        let m = merge(&file, &window, 12, &copy);
+        assert_eq!(
+            m.actions,
+            vec![PadAction::Recreate, PadAction::Recreate, PadAction::Drop]
+        );
+        assert_eq!(m.new_pads[0].reuse.as_deref(), Some("fresh"));
+        assert_eq!(
+            (m.new_pads[1].reuse.clone(), m.new_pads[1].text.as_str()),
+            (None, "two")
+        );
+        assert_eq!(m.new_pads[0].name, "N");
+    }
+
+    #[test]
+    fn without_room_the_text_stays_in_the_window() {
+        let file: Vec<(String, String)> = (0..12)
+            .map(|i| (format!("f{i}"), "t".to_string()))
+            .collect();
+        let file: Vec<(&str, &str)> = file.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let m = merge(
+            &file,
+            &[
+                wp("f0", "mine", Some("old"), true),
+                wp("w", "solo", None, true),
+            ],
+            12,
+            &copy,
+        );
+        assert_eq!(m.actions, vec![PadAction::FileWins, PadAction::Recreate]);
+        assert!(m.new_pads.is_empty());
+        assert_eq!(
+            m.no_room
+                .iter()
+                .map(|p| p.text.as_str())
+                .collect::<Vec<_>>(),
+            ["mine", "solo"]
+        );
+        let file = [("a", "x")];
+        let m = merge(&file, &[wp("a", "mine", Some("old"), true)], 2, &copy);
+        assert_eq!((m.new_pads.len(), m.no_room.len()), (1, 0));
     }
 
     #[test]
