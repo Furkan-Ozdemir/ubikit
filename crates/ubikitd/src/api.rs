@@ -202,6 +202,16 @@ impl Api {
             .map_err(|_| ApiError::Failed(gettext("The service is shutting down")))
     }
 
+    /// Stops the service until it is started again (spec §28): the
+    /// scratchpad and the shelf quit with their saves, every feature stops
+    /// and systemd does not restart it. Returns at once.
+    async fn quit(&self) -> Result<(), ApiError> {
+        self.tx
+            .send(Msg::Quit)
+            .await
+            .map_err(|_| ApiError::Failed(gettext("The service is shutting down")))
+    }
+
     #[zbus(property)]
     async fn api_version(&self) -> u32 {
         API_VERSION

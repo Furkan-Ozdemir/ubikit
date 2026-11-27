@@ -29,6 +29,7 @@ pub trait Ubikit {
     fn export_settings(&self) -> zbus::Result<String>;
     fn import_settings(&self, json: &str) -> zbus::Result<String>;
     fn restart(&self) -> zbus::Result<()>;
+    fn quit(&self) -> zbus::Result<()>;
     #[zbus(signal)]
     fn feature_state_changed(&self, feature: String, state: String) -> zbus::Result<()>;
     #[zbus(signal)]

@@ -26,8 +26,8 @@ use serde_json::{json, Value};
 use super::filechooser::{GTK3_SCHEMA, GTK4_SCHEMA};
 use super::{
     ActionNotifier, AppActivator, DesktopLauncher, EnvProbe, FileChooserPrefs, ForeignKeybindings,
-    PackageKit, PkEvent, SessionEvent, SessionEvents, SessionWants, Trash, TrashEmptied,
-    TrashError, WallClock, WatchHandle,
+    PackageKit, PkEvent, ServiceUnit, SessionEvent, SessionEvents, SessionWants, Trash,
+    TrashEmptied, TrashError, WallClock, WatchHandle,
 };
 use crate::metrics::{TickHandle, Ticker};
 
@@ -85,6 +85,7 @@ pub struct FakeDesktop {
     show_hidden_fail: RefCell<Option<String>>,
     hidden_sinks: HiddenSinks,
     calls: RefCell<Vec<Value>>,
+    unit_stoppable: Cell<bool>,
 }
 
 impl FakeDesktop {
@@ -113,7 +114,14 @@ impl FakeDesktop {
             show_hidden_fail: RefCell::new(None),
             hidden_sinks: Rc::default(),
             calls: RefCell::new(Vec::new()),
+            unit_stoppable: Cell::new(false),
         })
+    }
+
+    /// Whether `stop_own_unit` finds the process running as its unit.
+    #[cfg(test)]
+    pub fn set_unit_stoppable(&self, stoppable: bool) {
+        self.unit_stoppable.set(stoppable);
     }
 
     fn id(&self) -> u64 {
@@ -554,6 +562,14 @@ impl AppActivator for FakeDesktop {
     async fn quit(&self, app_id: &str) -> Result<bool, String> {
         self.record(json!({"call": "app_quit", "app": app_id}));
         Ok(true)
+    }
+}
+
+#[async_trait(?Send)]
+impl ServiceUnit for FakeDesktop {
+    async fn stop_own_unit(&self) -> Result<bool, String> {
+        self.record(json!({"call": "unit_stop"}));
+        Ok(self.unit_stoppable.get())
     }
 }
 

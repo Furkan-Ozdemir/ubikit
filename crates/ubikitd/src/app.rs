@@ -67,6 +67,8 @@ pub enum Msg {
     Shutdown,
     /// `Restart` (spec §27): quit the apps, then leave for systemd to restart.
     Restart,
+    /// `Quit` (spec §28): quit the apps, then have systemd stop the unit.
+    Quit,
 }
 
 const SIGINT: i32 = 2;
@@ -119,6 +121,8 @@ async fn serve() -> anyhow::Result<()> {
     }
 
     let apps = built.apps.clone();
+    let unit = built.unit.clone();
+    // A Restart or Quit is under way: a second one changes nothing.
     let mut restarting = false;
     while let Ok(msg) = rx.recv().await {
         match msg {
@@ -127,6 +131,13 @@ async fn serve() -> anyhow::Result<()> {
                     restarting = true;
                     tracing::info!("restarting");
                     glib::spawn_future_local(restart(apps.clone(), tx.clone()));
+                }
+            }
+            Msg::Quit => {
+                if !restarting {
+                    restarting = true;
+                    tracing::info!("quitting");
+                    glib::spawn_future_local(quit(apps.clone(), unit.clone(), tx.clone()));
                 }
             }
             Msg::Call(call) => handle_call(&mut runtime, &conn, call).await,
@@ -166,8 +177,38 @@ async fn serve() -> anyhow::Result<()> {
 /// with status 0 and `Restart=always` brings it back (spec §27); the apps
 /// start again, in the new language, the next time they are needed.
 pub async fn restart(apps: Rc<dyn crate::desktop::AppActivator>, tx: async_channel::Sender<Msg>) {
+    quit_apps(apps).await;
+    let _ = tx.send(Msg::Shutdown).await;
+}
+
+/// `Quit` (spec §28): the apps quit with their saves, then systemd is asked
+/// to stop the unit, which sends SIGTERM (the usual `Shutdown`: every
+/// feature stops); an explicitly stopped unit is not restarted, and the
+/// next D-Bus call or login starts it again. Not running as the unit, the
+/// service shuts down by itself.
+pub async fn quit(
+    apps: Rc<dyn crate::desktop::AppActivator>,
+    unit: Rc<dyn crate::desktop::ServiceUnit>,
+    tx: async_channel::Sender<Msg>,
+) {
+    quit_apps(apps).await;
+    match unit.stop_own_unit().await {
+        Ok(true) => tracing::info!("systemd stops the unit"),
+        Ok(false) => {
+            let _ = tx.send(Msg::Shutdown).await;
+        }
+        Err(e) => {
+            tracing::debug!("cannot stop the unit through systemd: {e}");
+            let _ = tx.send(Msg::Shutdown).await;
+        }
+    }
+}
+
+/// Asks the scratchpad and the shelf to quit, each saving first; returns
+/// once both have left the bus (or gave up).
+async fn quit_apps(apps: Rc<dyn crate::desktop::AppActivator>) {
     use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
-    let quit = |app_id: &'static str| {
+    let leave = |app_id: &'static str| {
         let apps = apps.clone();
         async move {
             match apps.quit(app_id).await {
@@ -177,8 +218,7 @@ pub async fn restart(apps: Rc<dyn crate::desktop::AppActivator>, tx: async_chann
             }
         }
     };
-    futures_util::future::join(quit(SCRATCHPAD_APP_ID), quit(SHELF_APP_ID)).await;
-    let _ = tx.send(Msg::Shutdown).await;
+    futures_util::future::join(leave(SCRATCHPAD_APP_ID), leave(SHELF_APP_ID)).await;
 }
 
 /// Applies Testing ops in order: `desk_*` to the fake desktop, audio ops to
@@ -423,6 +463,35 @@ mod tests {
                 json!({"call": "app_quit", "app": SHELF_APP_ID}),
             ]
         );
+        assert!(matches!(rx.try_recv(), Ok(Msg::Shutdown)));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn quit_saves_the_apps_then_has_systemd_stop_the_unit() {
+        use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
+        let desktop = FakeDesktop::new();
+        desktop.set_unit_stoppable(true);
+        let (tx, rx) = async_channel::unbounded::<Msg>();
+        futures_executor::block_on(quit(desktop.clone(), desktop.clone(), tx));
+        assert_eq!(
+            desktop.calls(),
+            vec![
+                json!({"call": "app_quit", "app": SCRATCHPAD_APP_ID}),
+                json!({"call": "app_quit", "app": SHELF_APP_ID}),
+                json!({"call": "unit_stop"}),
+            ]
+        );
+        // systemd stops the unit (SIGTERM → Shutdown); Restart=always does not apply.
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn quit_without_systemd_shuts_down_itself() {
+        let desktop = FakeDesktop::new();
+        let (tx, rx) = async_channel::unbounded::<Msg>();
+        futures_executor::block_on(quit(desktop.clone(), desktop.clone(), tx));
+        assert_eq!(desktop.calls().last(), Some(&json!({"call": "unit_stop"})));
         assert!(matches!(rx.try_recv(), Ok(Msg::Shutdown)));
         assert!(rx.try_recv().is_err());
     }

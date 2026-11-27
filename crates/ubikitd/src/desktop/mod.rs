@@ -196,6 +196,15 @@ pub trait AppActivator {
     async fn quit(&self, app_id: &str) -> Result<bool, String>;
 }
 
+/// The service's own systemd user unit (spec §28).
+#[async_trait(?Send)]
+pub trait ServiceUnit {
+    /// Asks systemd to stop this process's unit, so `Restart=always` does
+    /// not bring it back. `Ok(false)`: the process does not run as
+    /// `ubikitd.service` (no systemd user manager, or started by hand).
+    async fn stop_own_unit(&self) -> Result<bool, String>;
+}
+
 pub trait EnvProbe {
     fn packagekit(&self) -> bool;
     fn unsquashfs(&self) -> bool;
@@ -284,6 +293,7 @@ pub struct Desktop {
     pub trash: Rc<dyn Trash>,
     pub file_chooser: Rc<dyn FileChooserPrefs>,
     pub apps: Rc<dyn AppActivator>,
+    pub unit: Rc<dyn ServiceUnit>,
     pub env: Rc<dyn EnvProbe>,
 }
 
@@ -301,6 +311,7 @@ impl Desktop {
             trash: fake.clone(),
             file_chooser: fake.clone(),
             apps: fake.clone(),
+            unit: fake.clone(),
             env: fake.clone(),
         }
     }
@@ -324,6 +335,7 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         trash: Rc::new(trash::GioTrash),
         file_chooser: Rc::new(filechooser::GioFileChooser::new()),
         apps: Rc::new(real::ZbusAppActivator::new(conn.clone())),
+        unit: Rc::new(real::SystemdUnit::new(conn.clone())),
         env: Rc::new(real::RealEnv::new("/")),
     };
     (Rc::new(desktop), None)

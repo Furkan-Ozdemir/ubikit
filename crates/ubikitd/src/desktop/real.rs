@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use gio::prelude::*;
 
-use super::{AppActivator, DesktopLauncher, EnvProbe, WallClock};
+use super::{AppActivator, DesktopLauncher, EnvProbe, ServiceUnit, WallClock};
 
 pub struct SystemClock;
 
@@ -168,6 +168,82 @@ async fn has_owner(bus: &zbus::fdo::DBusProxy<'_>, name: &zbus::names::BusName<'
 /// scratchpad gives its last saves.
 const APP_QUIT_WAIT_MS: u64 = 5000;
 const APP_QUIT_POLL_MS: u64 = 100;
+
+/// The unit ubikitd runs as (data/ubikitd.service.in).
+pub const UNIT_NAME: &str = "ubikitd.service";
+
+/// The systemd user manager on the session bus.
+pub struct SystemdUnit {
+    conn: zbus::Connection,
+}
+
+impl SystemdUnit {
+    pub fn new(conn: zbus::Connection) -> Self {
+        SystemdUnit { conn }
+    }
+
+    async fn proxy(&self, path: &str, interface: &str) -> Result<zbus::Proxy<'static>, String> {
+        use zbus::proxy::CacheProperties;
+        let text = |e: zbus::Error| e.to_string();
+        zbus::proxy::Builder::<zbus::Proxy<'static>>::new(&self.conn)
+            .destination("org.freedesktop.systemd1")
+            .map_err(text)?
+            .path(path.to_string())
+            .map_err(text)?
+            .interface(interface.to_string())
+            .map_err(text)?
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+            .map_err(text)
+    }
+}
+
+#[async_trait(?Send)]
+impl ServiceUnit for SystemdUnit {
+    async fn stop_own_unit(&self) -> Result<bool, String> {
+        use zbus::proxy::MethodFlags;
+        use zbus::zvariant::OwnedObjectPath;
+        let text = |e: zbus::Error| e.to_string();
+        let manager = self
+            .proxy(
+                "/org/freedesktop/systemd1",
+                "org.freedesktop.systemd1.Manager",
+            )
+            .await?;
+        // NoAutoStart: a bus without a systemd user manager (the tests'
+        // private bus) must not try to start one.
+        let path: Option<OwnedObjectPath> = manager
+            .call_with_flags(
+                "GetUnitByPID",
+                MethodFlags::NoAutoStart.into(),
+                &(std::process::id(),),
+            )
+            .await
+            .map_err(text)?;
+        let Some(path) = path else {
+            return Ok(false);
+        };
+        // Started by hand the process is in a scope or another unit: only
+        // ever stop ubikitd.service itself.
+        let unit = self
+            .proxy(path.as_str(), "org.freedesktop.systemd1.Unit")
+            .await?;
+        let id: String = unit.get_property("Id").await.map_err(text)?;
+        if id != UNIT_NAME {
+            return Ok(false);
+        }
+        manager
+            .call_with_flags::<_, _, OwnedObjectPath>(
+                "StopUnit",
+                MethodFlags::NoAutoStart.into(),
+                &(UNIT_NAME, "replace"),
+            )
+            .await
+            .map_err(text)?;
+        Ok(true)
+    }
+}
 
 /// Probes under `root` ("/" in the service; a temporary tree in tests).
 pub struct RealEnv {

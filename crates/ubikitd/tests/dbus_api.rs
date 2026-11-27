@@ -167,6 +167,113 @@ fn restart_waits_for_a_running_app_to_quit() {
     assert!(actions.try_recv().is_err());
 }
 
+/// Serves a FakeApp as ubikit-scratchpad on the private bus.
+fn fake_scratchpad() -> (
+    zbus::blocking::Connection,
+    std::sync::mpsc::Receiver<String>,
+) {
+    let (tx, actions) = std::sync::mpsc::channel();
+    let app = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("io.github.furkan.Ubikit.Scratchpad")
+        .unwrap()
+        .serve_at(
+            "/io/github/furkan/Ubikit/Scratchpad",
+            FakeApp { actions: tx },
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+    (app, actions)
+}
+
+#[test]
+fn quit_without_systemd_leaves_after_the_apps() {
+    guard!();
+    let (mut daemon, conn) = start();
+    let (app, actions) = fake_scratchpad();
+    proxy(&conn).quit().unwrap();
+    assert_eq!(
+        actions.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "quit"
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(daemon.child.try_wait().unwrap().is_none(), "left too early");
+    drop(app);
+    let status = daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left");
+    assert!(status.success(), "{status}");
+}
+
+const UNIT_PATH: &str = "/org/freedesktop/systemd1/unit/ubikitd_2eservice";
+
+/// A stand-in for the systemd user manager: ubikitd's pid runs as
+/// ubikitd.service, and StopUnit calls are reported.
+struct FakeManager {
+    pid: u32,
+    stops: std::sync::mpsc::Sender<(String, String)>,
+}
+
+#[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
+impl FakeManager {
+    #[zbus(name = "GetUnitByPID")]
+    fn get_unit_by_pid(&self, pid: u32) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
+        if pid != self.pid {
+            return Err(zbus::fdo::Error::Failed(format!("no unit for {pid}")));
+        }
+        Ok(zbus::zvariant::OwnedObjectPath::try_from(UNIT_PATH).unwrap())
+    }
+
+    fn stop_unit(&self, name: String, mode: String) -> zbus::zvariant::OwnedObjectPath {
+        let _ = self.stops.send((name, mode));
+        zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/systemd1/job/1").unwrap()
+    }
+}
+
+struct FakeUnit;
+
+#[zbus::interface(name = "org.freedesktop.systemd1.Unit")]
+impl FakeUnit {
+    #[zbus(property)]
+    fn id(&self) -> String {
+        "ubikitd.service".to_string()
+    }
+}
+
+#[test]
+fn quit_has_systemd_stop_the_unit() {
+    guard!();
+    let (mut daemon, conn) = start();
+    let (stops_tx, stops) = std::sync::mpsc::channel();
+    let _systemd = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("org.freedesktop.systemd1")
+        .unwrap()
+        .serve_at(
+            "/org/freedesktop/systemd1",
+            FakeManager {
+                pid: daemon.child.id(),
+                stops: stops_tx,
+            },
+        )
+        .unwrap()
+        .serve_at(UNIT_PATH, FakeUnit)
+        .unwrap()
+        .build()
+        .unwrap();
+    proxy(&conn).quit().unwrap();
+    assert_eq!(
+        stops.recv_timeout(Duration::from_secs(5)).unwrap(),
+        ("ubikitd.service".to_string(), "replace".to_string())
+    );
+    // The service waits for systemd's SIGTERM instead of leaving (and being
+    // restarted by Restart=always).
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(daemon.child.try_wait().unwrap().is_none(), "left by itself");
+    assert!(daemon.terminate().success());
+}
+
 /// Records calls a fake org.gnome.SessionManager receives.
 struct FakeSessionManager {
     log: Arc<Mutex<Vec<String>>>,
