@@ -468,6 +468,20 @@ await atest('busy from the start until idle again, then onIdle (spec §27)', asy
     eq(idles, [false, false]);
 });
 
+await atest('the service stopping the feature ends the lock as disabled (spec §28)', async () => {
+    const {reports, mode} = setup();
+    eq(await mode.start('panel'), true);
+    // An empty map (the service went away without a word) keeps the local lock.
+    mode.onStates(new Map());
+    eq(mode.active, true);
+    mode.onStates(new Map([['cleaning_mode', {status: 'stopped'}]]));
+    eq(mode.active, false);
+    eq(reports.at(-1), {active: false, reason: 'disabled'});
+    // Idle again: nothing more happens.
+    mode.onStates(new Map([['cleaning_mode', {status: 'stopped'}]]));
+    eq(reports.filter(r => r.active === false).length, 1);
+});
+
 if (failures > 0) {
     printerr(`${failures} test(s) failed`);
     System.exit(1);
