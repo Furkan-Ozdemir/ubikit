@@ -39,6 +39,17 @@ pub fn addable_names(names: &[String], excluded: &[String]) -> Vec<String> {
     out
 }
 
+/// Whether this state asks for a `refresh`: one per start of the feature.
+/// `sent` is cleared whenever the feature is not running (the daemon forgets
+/// the names when it stops), so the next start sends one again.
+fn refresh_due(sent: &Cell<bool>, state: &Value) -> bool {
+    if state["status"] != "running" {
+        sent.set(false);
+        return false;
+    }
+    !sent.replace(true)
+}
+
 /// `eject.names` of the feature state.
 fn eject_names(state: &Value) -> Vec<String> {
     state["eject"]["names"]
@@ -132,7 +143,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
             live::send(&retry_proxy, ID, &retry_toast, "retry", json!({}));
         });
         *names.borrow_mut() = eject_names(&state);
-        if state["status"] == "running" && !refreshed.replace(true) {
+        if refresh_due(&refreshed, &state) {
             let proxy = refresh_proxy.clone();
             glib::spawn_future_local(async move {
                 // A refused refresh only leaves the list as it was.
@@ -163,6 +174,22 @@ mod tests {
             ),
             s(&["USB STICK"])
         );
+        assert!(addable_names(&s(&["Backup"]), &s(&["  backup "])).is_empty());
+    }
+
+    #[test]
+    fn one_refresh_follows_each_start_of_the_feature() {
+        let sent = Cell::new(false);
+        let running = json!({"status": "running"});
+        let stopped = json!({"status": "stopped"});
+        assert!(refresh_due(&sent, &running));
+        // State changes while it runs send nothing more.
+        assert!(!refresh_due(&sent, &running));
+        assert!(!refresh_due(&sent, &stopped));
+        assert!(!refresh_due(&sent, &json!({"status": "error"})));
+        // Running again after a stop or a daemon restart: one more.
+        assert!(refresh_due(&sent, &running));
+        assert!(!refresh_due(&sent, &running));
     }
 
     #[test]
