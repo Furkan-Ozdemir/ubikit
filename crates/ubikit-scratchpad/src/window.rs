@@ -1704,7 +1704,10 @@ async fn merge_document(weak: Weak<ScratchpadUi>, client: Client, doc: Value) {
             )
         })
         .collect();
-    let unwritten = ui.unwritten.borrow().active();
+    // The mark as planned with: a failure reported during the awaits below
+    // is kept (`merged_unless_changed`).
+    let unwritten_planned = ui.unwritten.borrow().clone();
+    let unwritten = unwritten_planned.active();
     let plan = {
         let queue = ui.queue.borrow();
         let window: Vec<WindowPad> = shown
@@ -1837,7 +1840,9 @@ async fn merge_document(weak: Weak<ScratchpadUi>, client: Client, doc: Value) {
     ui.set_notice(None);
     ui.set_save_notice(None);
     // The window's text is kept (as copies where the file differs).
-    ui.unwritten.borrow_mut().merged();
+    ui.unwritten
+        .borrow_mut()
+        .merged_unless_changed(&unwritten_planned);
     // A new process (or a file turned readable) came in meanwhile: the
     // reload's own merge sends selection and order to it, after it has seen
     // this window's pads.

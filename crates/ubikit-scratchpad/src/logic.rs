@@ -445,6 +445,15 @@ impl Unwritten {
         self.consent = None;
     }
 
+    /// `merged`, unless the mark changed since `planned` (the merge's
+    /// snapshot when it computed its plan): a failure reported while the
+    /// merge awaited its `create`/`rename` calls is not text it dealt with.
+    pub fn merged_unless_changed(&mut self, planned: &Unwritten) {
+        if self.by == planned.by {
+            self.merged();
+        }
+    }
+
     /// "Close anyway" (the user gives up what disk lacks now).
     pub fn discard(&mut self) {
         if let Some(by) = self.by.take() {
@@ -1057,6 +1066,29 @@ mod tests {
         assert_eq!(m.new_pads[0].text, "accepted");
         assert_eq!(m.new_pads[0].name, copy("N"));
         u.merged();
+        assert!(!u.active());
+    }
+
+    #[test]
+    fn a_mark_set_while_the_merge_awaited_its_calls_survives_the_merge() {
+        // The merge snapshots the mark when it plans; a `save_error` that
+        // arrives during its `create`/`rename` awaits is not what it dealt with.
+        let planned = Unwritten::default();
+        let mut u = planned.clone();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.merged_unless_changed(&planned);
+        assert!(u.active(), "a mark set during the merge is kept");
+        // Unchanged since the plan: the merge clears it as before.
+        let planned = u.clone();
+        u.merged_unless_changed(&planned);
+        assert!(!u.active());
+        // Cleared meanwhile by the same process: nothing to clear, and no
+        // consent is lost either way.
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        let planned = u.clone();
+        u.on_state_of(false, true, Some(":1.5"));
+        u.merged_unless_changed(&planned);
         assert!(!u.active());
     }
 
