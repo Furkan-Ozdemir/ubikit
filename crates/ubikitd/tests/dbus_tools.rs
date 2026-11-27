@@ -6,6 +6,7 @@
 #[macro_use]
 mod support;
 
+use serde_json::json;
 use support::*;
 
 /// Starts ubikitd with the fake desktop, `home`'s folders and the fake
@@ -88,4 +89,46 @@ fn catalog_hides_reserved_entries_and_imports_skip_them() {
             "{id}"
         );
     }
+}
+
+#[test]
+fn cleaning_mode_requests_and_reports_over_dbus() {
+    guard!();
+    let home = FakeHome::new("tools-cleaning");
+    let (_daemon, conn) = start_tools(&home, "{}");
+    let p = proxy(&conn);
+    assert_eq!(feature(&catalog(&p), "cleaning_mode")["implemented"], true);
+    p.set_installed("cleaning_mode", true).unwrap();
+    let s = invoke(&p, "cleaning_mode", "lock", json!({}));
+    assert_eq!(s["lock_seq"], 1);
+    for key in [
+        "keep_screen_visible",
+        "auto_unlock_minutes",
+        "show_in_panel",
+        "active",
+        "since",
+        "last_end",
+    ] {
+        assert!(s.get(key).is_some(), "{key}");
+    }
+    invoke(
+        &p,
+        "cleaning_mode",
+        "report_active",
+        json!({"active": true}),
+    );
+    let s = invoke(
+        &p,
+        "cleaning_mode",
+        "report_active",
+        json!({"active": false, "reason": "button"}),
+    );
+    assert_eq!(s["last_end"]["reason"], "button");
+    assert_eq!(
+        error_name(
+            p.invoke("cleaning_mode", "report_active", "{}")
+                .unwrap_err()
+        ),
+        format!("{ERR}.InvalidArgs")
+    );
 }
