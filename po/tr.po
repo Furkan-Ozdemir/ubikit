@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 16:12+0300\n"
+"POT-Creation-Date: 2026-11-27 16:33+0300\n"
 "PO-Revision-Date: 2026-11-27 18:00+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -1097,7 +1097,7 @@ msgid "This item could not be saved to the shelf."
 msgstr "Bu öğe rafa kaydedilemedi."
 
 #: crates/ubikitd/src/features/package_installer.rs:147
-#: crates/ubikit-settings/src/install_package.rs:599
+#: crates/ubikit-settings/src/install_package.rs:601
 msgid "The file could not be checked."
 msgstr "Dosya denetlenemedi."
 
@@ -1288,15 +1288,15 @@ msgstr "Son karalama defteri kapatılamaz."
 msgid "This note is too large; the last change was not saved."
 msgstr "Bu not çok büyük; son değişiklik kaydedilmedi."
 
-#: crates/ubikitd/src/features/scratchpad.rs:370
+#: crates/ubikitd/src/features/scratchpad.rs:374
 msgid "Your notes can be read, so there is nothing to set aside."
 msgstr "Notlarınız okunabiliyor; kenara alınacak bir şey yok."
 
-#: crates/ubikitd/src/features/scratchpad.rs:377
+#: crates/ubikitd/src/features/scratchpad.rs:381
 msgid "Could not set your notes aside: {}"
 msgstr "Notlarınız kenara alınamadı: {}"
 
-#: crates/ubikitd/src/features/scratchpad.rs:551
+#: crates/ubikitd/src/features/scratchpad.rs:563
 msgid "Could not open the scratchpad: {}"
 msgstr "Karalama defteri açılamadı: {}"
 
@@ -1330,56 +1330,56 @@ msgstr "Disk kullanımda"
 msgid "The disk service did not answer in time"
 msgstr "Disk hizmeti zamanında yanıt vermedi"
 
-#: crates/ubikit-settings/src/client.rs:85
-#: crates/ubikit-settings/src/install_package.rs:580
+#: crates/ubikit-settings/src/client.rs:88
+#: crates/ubikit-settings/src/install_package.rs:582
 msgid "Unexpected reply from the Ubikit service"
 msgstr "Ubikit hizmetinden beklenmeyen yanıt geldi"
 
-#: crates/ubikit-settings/src/client.rs:192
-#: crates/ubikit-shelf/src/window.rs:1181
+#: crates/ubikit-settings/src/client.rs:195
+#: crates/ubikit-shelf/src/window.rs:1192
 msgid "Cannot reach the Ubikit service"
 msgstr "Ubikit hizmetine ulaşılamıyor"
 
-#: crates/ubikit-settings/src/client.rs:200
+#: crates/ubikit-settings/src/client.rs:203
 msgid "The Ubikit service uses API version {}, but this app needs version {}."
 msgstr ""
 "Ubikit hizmeti {} API sürümünü kullanıyor, ancak bu uygulama {} sürümünü "
 "gerektiriyor."
 
-#: crates/ubikit-settings/src/general.rs:30
+#: crates/ubikit-settings/src/general.rs:31
 #: crates/ubikit-settings/src/search.rs:61
 msgid "Back Up Settings"
 msgstr "Ayarları yedekle"
 
-#: crates/ubikit-settings/src/general.rs:32
+#: crates/ubikit-settings/src/general.rs:33
 #: crates/ubikit-settings/src/search.rs:62
 msgid "Move your Ubikit setup to another computer or restore it later."
 msgstr ""
 "Ubikit kurulumunuzu başka bir bilgisayara taşıyın ya da daha sonra geri "
 "yükleyin."
 
-#: crates/ubikit-settings/src/general.rs:38
-#: crates/ubikit-settings/src/general.rs:231
+#: crates/ubikit-settings/src/general.rs:39
+#: crates/ubikit-settings/src/general.rs:269
 #: crates/ubikit-settings/src/search.rs:68
 msgid "Export Settings"
 msgstr "Ayarları dışa aktar"
 
-#: crates/ubikit-settings/src/general.rs:39
+#: crates/ubikit-settings/src/general.rs:40
 #: crates/ubikit-settings/src/search.rs:69
 msgid "Save every Ubikit setting to a JSON file."
 msgstr "Tüm Ubikit ayarlarını bir JSON dosyasına kaydedin."
 
-#: crates/ubikit-settings/src/general.rs:40
+#: crates/ubikit-settings/src/general.rs:41
 msgid "Export…"
 msgstr "Dışa aktar…"
 
-#: crates/ubikit-settings/src/general.rs:52
-#: crates/ubikit-settings/src/general.rs:257
+#: crates/ubikit-settings/src/general.rs:53
+#: crates/ubikit-settings/src/general.rs:295
 #: crates/ubikit-settings/src/search.rs:75
 msgid "Import Settings"
 msgstr "Ayarları içe aktar"
 
-#: crates/ubikit-settings/src/general.rs:54
+#: crates/ubikit-settings/src/general.rs:55
 #: crates/ubikit-settings/src/search.rs:77
 msgid ""
 "Replace your settings with a saved file. A file that is not valid changes "
@@ -1388,52 +1388,52 @@ msgstr ""
 "Ayarlarınızı kayıtlı bir dosyadakilerle değiştirin. Geçersiz bir dosya "
 "hiçbir şeyi değiştirmez."
 
-#: crates/ubikit-settings/src/general.rs:56
+#: crates/ubikit-settings/src/general.rs:57
 msgid "Import…"
 msgstr "İçe aktar…"
 
-#: crates/ubikit-settings/src/general.rs:73
+#: crates/ubikit-settings/src/general.rs:74
 msgid "System language"
 msgstr "Sistem dili"
 
-#: crates/ubikit-settings/src/general.rs:109
+#: crates/ubikit-settings/src/general.rs:114
 #: crates/ubikit-settings/src/search.rs:47
 msgid "Language"
 msgstr "Dil"
 
-#: crates/ubikit-settings/src/general.rs:127
+#: crates/ubikit-settings/src/general.rs:132
 #: crates/ubikit-settings/src/search.rs:54
 msgid "Restart Ubikit to apply"
 msgstr "Uygulamak için Ubikit'i yeniden başlatın"
 
-#: crates/ubikit-settings/src/general.rs:130
+#: crates/ubikit-settings/src/general.rs:135
 msgid "Apply now"
 msgstr "Şimdi uygula"
 
-#: crates/ubikit-settings/src/general.rs:157
+#: crates/ubikit-settings/src/general.rs:193
 msgid "Could not restart Ubikit"
 msgstr "Ubikit yeniden başlatılamadı"
 
-#: crates/ubikit-settings/src/general.rs:220
+#: crates/ubikit-settings/src/general.rs:258
 msgid "Ubikit settings (JSON)"
 msgstr "Ubikit ayarları (JSON)"
 
-#: crates/ubikit-settings/src/general.rs:247
+#: crates/ubikit-settings/src/general.rs:285
 msgid "Settings exported"
 msgstr "Ayarlar dışa aktarıldı"
 
-#: crates/ubikit-settings/src/general.rs:248
+#: crates/ubikit-settings/src/general.rs:286
 msgid "Export failed"
 msgstr "Dışa aktarma başarısız"
 
-#: crates/ubikit-settings/src/general.rs:268
-#: crates/ubikit-settings/src/general.rs:271
-#: crates/ubikit-settings/src/general.rs:285
+#: crates/ubikit-settings/src/general.rs:306
+#: crates/ubikit-settings/src/general.rs:309
+#: crates/ubikit-settings/src/general.rs:323
 msgid "Import failed"
 msgstr "İçe aktarma başarısız"
 
-#: crates/ubikit-settings/src/general.rs:275
-#: crates/ubikit-settings/src/install_package.rs:718
+#: crates/ubikit-settings/src/general.rs:313
+#: crates/ubikit-settings/src/install_package.rs:720
 #: crates/ubikit-shelf/src/window.rs:504
 #: crates/ubikit-scratchpad/src/window.rs:1908
 #: extension/ubikit@furkan.github.io/history/quick-window.js:219
@@ -1442,15 +1442,15 @@ msgstr "İçe aktarma başarısız"
 msgid "Close"
 msgstr "Kapat"
 
-#: crates/ubikit-settings/src/general.rs:287
+#: crates/ubikit-settings/src/general.rs:325
 msgid "Settings applied: {}"
 msgstr "Uygulanan ayar sayısı: {}"
 
-#: crates/ubikit-settings/src/general.rs:293
+#: crates/ubikit-settings/src/general.rs:331
 msgid "Skipped because this version does not know them:"
 msgstr "Bu sürüm tanımadığı için atlananlar:"
 
-#: crates/ubikit-settings/src/general.rs:297
+#: crates/ubikit-settings/src/general.rs:335
 msgid "Settings imported"
 msgstr "Ayarlar içe aktarıldı"
 
@@ -2057,8 +2057,8 @@ msgstr "Bu kısayolu GNOME “{}” için kullanıyor. Yine de kullanılsın mı
 #: crates/ubikit-settings/src/clipboard_history.rs:417
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:67
 #: crates/ubikit-settings/src/install_package.rs:364
-#: crates/ubikit-settings/src/install_package.rs:530
-#: crates/ubikit-settings/src/install_package.rs:720
+#: crates/ubikit-settings/src/install_package.rs:532
+#: crates/ubikit-settings/src/install_package.rs:722
 #: crates/ubikit-scratchpad/src/window.rs:734
 #: crates/ubikit-scratchpad/src/window.rs:950
 #: crates/ubikit-scratchpad/src/window.rs:1053
@@ -3982,24 +3982,24 @@ msgstr "Dosyalar'da “Ubikit ile kur”"
 msgid "Packages"
 msgstr "Paketler"
 
-#: crates/ubikit-settings/src/package_installer.rs:193
+#: crates/ubikit-settings/src/package_installer.rs:190
 #: extension/ubikit@furkan.github.io/panel/system.js:1113
 msgid "Available"
 msgstr "Kullanılabilir"
 
-#: crates/ubikit-settings/src/package_installer.rs:195
+#: crates/ubikit-settings/src/package_installer.rs:192
 msgid "Not found. .deb packages cannot be installed."
 msgstr "Bulunamadı. .deb paketleri kurulamaz."
 
-#: crates/ubikit-settings/src/package_installer.rs:203
+#: crates/ubikit-settings/src/package_installer.rs:200
 msgid "The Downloads folder was not found."
 msgstr "İndirilenler klasörü bulunamadı."
 
-#: crates/ubikit-settings/src/package_installer.rs:227
+#: crates/ubikit-settings/src/package_installer.rs:224
 msgid "Installed"
 msgstr "Kurulu"
 
-#: crates/ubikit-settings/src/package_installer.rs:230
+#: crates/ubikit-settings/src/package_installer.rs:227
 msgid "Not installed. To run AppImages, run in a terminal: {}"
 msgstr "Kurulu değil. AppImage çalıştırmak için terminalde çalıştırın: {}"
 
@@ -4116,7 +4116,7 @@ msgstr "Yol"
 msgid "Install package"
 msgstr "Paket kur"
 
-#: crates/ubikit-settings/src/install_package.rs:484
+#: crates/ubikit-settings/src/install_package.rs:486
 msgid "The app could not be opened."
 msgstr "Uygulama açılamadı."
 
@@ -5071,7 +5071,7 @@ msgstr "Seçimi temizle"
 msgid "Could not lock the keyboard"
 msgstr "Klavye kilitlenemedi"
 
-#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:287
+#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:288
 msgid "Cleaning mode ended on its own"
 msgstr "Temizleme modu kendiliğinden kapandı"
 
