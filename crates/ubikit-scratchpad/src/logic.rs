@@ -436,9 +436,14 @@ pub struct FocusHold {
 }
 
 impl FocusHold {
-    /// `is-active` changed.
-    pub fn focus_changed(&self, active: bool) -> Settle {
-        if active || self.grabbed {
+    /// `is-active` changed. The focus coming back means the compositor's
+    /// grab is over (it keeps the focus for the whole grab), so a hold whose
+    /// release never arrived cannot stop a later click outside.
+    pub fn focus_changed(&mut self, active: bool) -> Settle {
+        if active {
+            self.grabbed = false;
+            Settle::Cancel
+        } else if self.grabbed {
             Settle::Cancel
         } else {
             Settle::Start
@@ -951,6 +956,13 @@ mod tests {
         // Pin and dialogs still hold, and the focus coming back cancels.
         assert!(!h.should_hide(true, false, false) && !h.should_hide(false, true, false));
         assert!(!h.should_hide(false, false, true));
+        // A release that never arrives: the focus coming back ends the hold,
+        // so the next focus loss hides as usual.
+        assert_eq!(h.grab_changed(true, false), Settle::Cancel);
+        assert_eq!(h.focus_changed(true), Settle::Cancel);
+        assert_eq!(h.focus_changed(false), Settle::Start);
+        assert!(h.should_hide(false, false, false));
+        assert_eq!(h.grab_changed(false, true), Settle::Keep);
     }
 
     #[test]

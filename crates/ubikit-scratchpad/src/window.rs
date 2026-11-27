@@ -291,13 +291,18 @@ impl ScratchpadUi {
         let writable = state["writable"] != false;
         let was_writable = self.state.borrow()["writable"] != false;
         let was_running = self.state.borrow()["status"] == "running";
+        let was_grabbed = self.state.borrow()["grabbed"] == true;
+        let grabbed = state["grabbed"] == true;
         *self.state.borrow_mut() = state;
         *self.state_sender.borrow_mut() = sender.map(str::to_string);
         if !self.is_visible() {
             return;
         }
-        let grabbed = self.state.borrow()["grabbed"] == true;
-        self.grab_changed(grabbed);
+        // Only an edge of the state's `grabbed`: a stale `true` the daemon
+        // still carries must not re-arm a hold the focus already released.
+        if grabbed != was_grabbed {
+            self.grab_changed(grabbed);
+        }
         if running && !was_running {
             // A feature that starts (again) begins with `visible: false`,
             // also inside the same ubikitd process: tell it the window is up.
@@ -838,7 +843,7 @@ impl ScratchpadUi {
     /// `is-active` changed. Opening or closing a menu flips it for a moment
     /// on Wayland, so the hiding rule is applied once it settles.
     fn focus_lost(&self, active: bool) {
-        let settle = self.focus_hold.borrow().focus_changed(active);
+        let settle = self.focus_hold.borrow_mut().focus_changed(active);
         self.settle(settle);
     }
 
@@ -1487,15 +1492,20 @@ impl ScratchpadUi {
     fn open_folder(&self) {
         let Some(w) = self.widgets() else { return };
         let dir = glib::user_data_dir().join("ubikit").join("scratchpad");
-        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(dir)));
-        launcher.launch(Some(&w.window), gio::Cancellable::NONE, |result| {
-            if let Err(e) = result {
-                eprintln!(
-                    "ubikit-scratchpad: cannot open the notes folder: {:?}",
-                    e.kind::<gio::IOErrorEnum>()
-                );
-            }
-        });
+        // The shared helper gives the file manager the session's LANGUAGE,
+        // not Ubikit's own (§27).
+        ubikit_core::language::launch::open_uri(
+            &gio::File::for_path(dir).uri(),
+            &gtk::prelude::WidgetExt::display(&w.window).app_launch_context(),
+            |result| {
+                if let Err(e) = result {
+                    eprintln!(
+                        "ubikit-scratchpad: cannot open the notes folder: {:?}",
+                        e.kind::<gio::IOErrorEnum>()
+                    );
+                }
+            },
+        );
     }
 
     fn set_aside(&self) {
