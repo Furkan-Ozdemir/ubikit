@@ -23,6 +23,9 @@ Files Shortcuts and the Package Installer. Phase 4 is not planned. The design is
 
 Phase 6 (Daily Tools) is in progress; Phases 7, 8 and 9 come next. Phase 3 is not planned.
 
+Ubikit can be shown in Turkish or English while the rest of the system keeps its language: Settings → General →
+Language (System language / Türkçe / English), then "Apply now".
+
 ### Known differences from the macOS app
 
 - Volume boost above 100% has no limiter, so loud passages can clip.

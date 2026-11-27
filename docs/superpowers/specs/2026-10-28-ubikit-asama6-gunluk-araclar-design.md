@@ -294,8 +294,9 @@ B1 sonucu: başarılı — kanıt: libgtksourceview-5-dev 5.12.0 (`pkg-config --
 
 İlkeler (D2):
 
-- **Arayüz Shell'de, tercih ve veri daemon'da.** Eklenti ayar okumaz/yazmaz (Aşama 0 §2); tek istisnası kısayol
-  anahtarlarını `Main.wm.addKeybinding`'e vermektir. Hızlı panelin sıra/gizli listesi, temizleme modu tercihleri ve
+- **Arayüz Shell'de, tercih ve veri daemon'da.** Eklenti ayar okumaz/yazmaz (Aşama 0 §2); istisnaları kısayol
+  anahtarlarını `Main.wm.addKeybinding`'e vermek, `…monitor` şemasını salt okumak ve kök şemanın `language`
+  anahtarını salt okumaktır (§27). Hızlı panelin sıra/gizli listesi, temizleme modu tercihleri ve
   hızlı eylem görünürlükleri durum JSON'unda gelir, değişiklikler D-Bus eylemleriyle daemon'un `ctx.set`'i üzerinden
   yazılır (tek yazar kuralı).
 - **Notlar tek yazarlıdır:** `ubikit-scratchpad` not dosyasına dokunmaz; her değişikliği daemon'a gönderir, daemon
@@ -1008,6 +1009,12 @@ Disk dışlama listesi yeni anahtar değildir: `io.github.furkan.Ubikit.monitor-
   eylemleriyle (`set_layout`) daemon'un `ctx.set`'i üzerinden gider (tek yazar kuralı).
 - Daemon'un GNOME/GTK şemalarına yeni tek yazımı `show-hidden` anahtarlarıdır (yalnızca kullanıcı eylemiyle, §8.2).
 - Dışa aktarma bu anahtarların hepsini içerir; not içeriği ayar değildir, dışa aktarılmaz (D18).
+
+### 11.6 `io.github.furkan.Ubikit` (kök şema, 2026-11-27 eki)
+
+| Anahtar | Tip | Varsayılan | Aralık / kural |
+|---|---|---|---|
+| `language` | `s` | `'system'` | `<choices>` `system`, `tr`, `en`; Ubikit'in dili (§27); dışa aktarılır; bilinmeyen değer `system` sayılır |
 
 ## 12. Depolama biçimleri
 
@@ -1743,3 +1750,50 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
   kendiliğinden temizleme (§10); hızlı panelde yalnız Ubikit araçları, kaldırılınca kaybolma, 1–9, düzenle/gizle/
   sırala, çakışmasız kısayol (§7, D8); çeviri, arama dizini, `plain::row`, yalıtılmış testler, dconf anlık görüntüsü,
   sudo yasağı, en çok 3 alt ajan, yalnızca gerçek bilinmeyenlere kapı (§15, §17, §19, §22, §23, D35).
+
+## 27. Dil seçeneği (2026-11-27 kullanıcı isteği)
+
+Türkçe çeviri eksiksiz ve kurulu olsa da kabul makinesinin sistem yerel ayarı `en_US.UTF-8` olduğundan Ubikit
+İngilizce görünüyordu. Kullanıcı sistemin geri kalanı İngilizce kalırken Ubikit'i Türkçe görmek istedi ("Ubikit'e dil
+seçeneği ekle"); tasarım onaylandı.
+
+- **Anahtar:** kök şemada `language` (`s`, `system` | `tr` | `en`, varsayılan `system`, §11.6). Bir tercihtir:
+  dışa aktarmaya girer, içe aktarmada seçenek dışı değer `OutOfRange` ile reddedilir. Anahtar sayısı 147 → 148.
+- **`system`:** bugünkü davranış — süreç yerel ayarı izlenir.
+- **Rust süreçleri** (`ubikitd`, `ubikit-settings`, `ubikit-scratchpad`, `ubikit-shelf`): `i18n::init` her şeyden önce
+  (gettext bağlanmadan ve çevrilen ilk metinden önce) anahtarı okur ve ortak yardımcıyı çağırır:
+  `ubikit_core::language::apply` — `tr` → `LANGUAGE=tr`, `en` → `LANGUAGE=en` (süreç ortamı); `system`, bilinmeyen
+  değer, eksik şema ya da anahtar → dokunulmaz. glibc `LANGUAGE`'ı yalnızca ileti kataloğu için okur (sayı/tarih
+  biçimleri sistemde kalır) ve `tr_TR` yerel ayarı kurulu olmasa da çalışır (`LC_MESSAGES` `C` olmadıkça). Ubikit'in
+  başlattığı uygulamalar oturumun dilini alır: `launcher::spawn_scoped` ve ayarlar uygulamasının "Aç" düğmesi
+  (`i18n::launch_context`) `LANGUAGE`'ı `apply` öncesi değerine döndürür (`language::restore_for_child`).
+- **Ayarlar uygulaması:** Genel sayfasının başında "Dil" birleşik satırı (`language`; "Sistem dili" / "Türkçe" /
+  "English" — iki dil adı kendi dilinde yazılır, çevrilmez) ve değer bu sürecin başladığı dilden farklıyken görünen
+  "Uygulamak için Ubikit'i yeniden başlatın" satırı (`language-restart`) + "Şimdi uygula" düğmesi. Arama dizininde
+  ikisi de var (`language` anahtar sözcükleri "language, dil, türkçe, english").
+- **"Şimdi uygula":** ayarlar uygulaması yeni D-Bus yöntemi `Restart()`'ı çağırır (API sürümü 1 kalır; yalnızca ek).
+  Daemon hemen yanıt verir, döngüsü hizmete devam ederken önce `ubikit-scratchpad` ve `ubikit-shelf`'e
+  `AppActivator::quit` uygular: ad sahipliyse (`NameHasOwner`; çalışmayan uygulama asla D-Bus ile başlatılmaz, çağrı
+  `NO_AUTO_START` taşır) GApplication `quit` eylemi, sonra ad bırakılana kadar 100 ms aralıkla en çok 5 s bekleme.
+  Karalama defterinin `quit`'i SIGTERM yoludur (`terminate(3000)`: gönderilmemiş metin daemon'a kaydedilir, sonra
+  çıkar); raf gizlenip çıkar (öğeleri daemon'dadır). Ardından daemon `Msg::Shutdown` yoluyla (`stop_all`,
+  `gio::Settings::sync`) 0 koduyla çıkar; `ubikitd.service`'in `Restart=always` + `RestartSec=1`'i onu yeni dille geri
+  getirir. Ayarlar uygulaması `io.github.furkan.Ubikit1`'in yeni sahibini (en çok 15 s) bekler, `LANGUAGE`'ı
+  oturumunkine döndürür ve kendini `--page=general` ile yeniden çalıştırır (`exec`). Not kaybı yoktur.
+- **GNOME Shell eklentisi:** gnome-shell'in yerel ayarı süreç genelidir, eklenti başına değiştirilemez. Bu yüzden
+  `i18n/mo.js` saf bir `.mo` okuyucusudur (iki bayt sırası, bağlam `\x04`, çoğul biçimleri `Plural-Forms`
+  başlığından genel bir C ifade ayrıştırıcısıyla; okunamayan başlıkta İngilizce kural; dizin `nplurals`'a kırpılır).
+  `i18n/gettext.js` eklentinin tek `_()`/`ngettext()`/`pgettext()` kaynağıdır (her çağrı yeri onu içe aktarır; bir
+  test `extension.js` dışında Shell gettext içe aktarımını yasaklar). `i18n/language.js` `LanguageController`:
+  `system` → Shell'in gettext'i (`initTranslations`), `tr` → eklentinin bağladığı dizindeki (`<eklenti>/locale`, yoksa
+  `Config.LOCALEDIR`) `tr/LC_MESSAGES/ubikit.mo` (bulunmazsa msgid), `en` → msgid. Eklenti **yalnızca bu anahtarı**
+  salt okur (eklentinin ayar okumamasına üçüncü istisna; kısayol anahtarları ve `…monitor` şemasıyla birlikte) ve
+  `changed::language`'ı dinler: değişince çeviriciyi değiştirir ve arayüzü (gösterge/panel, kart ve açık yüzeyler)
+  boşta bir kez yıkıp yeniden kurar — oturum kapatmadan yeni dil görünür. Temizleme modu başlarken ya da kilitliyken
+  (`CleaningMode.busy`) hiçbir şey yıkılmaz; değişiklik bekletilir ve kilit bittiğinde (`onIdle`) uygulanır.
+- **Çeviri:** yeni msgid'ler "Language" → "Dil", "System language" → "Sistem dili", "Restart Ubikit to apply" →
+  "Uygulamak için Ubikit'i yeniden başlatın", "Apply now" → "Şimdi uygula", "Could not restart Ubikit" → "Ubikit
+  yeniden başlatılamadı" ve arama anahtar sözcükleri; `make check-po` geçer.
+- **Bilinen sınır:** ayarlar uygulaması, raf ve karalama defteri dosya/bağlantı açarken (`gtk::FileLauncher`/
+  `UriLauncher`) GTK'nın kendi başlatma bağlamını kullanır; D-Bus ile etkinleşmeyen bir varsayılan uygulama
+  Ubikit'in `LANGUAGE`'ını devralabilir (Dosyalar D-Bus ile etkinleşir, etkilenmez).
