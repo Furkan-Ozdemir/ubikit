@@ -6,7 +6,8 @@ use gettextrs::gettext;
 use serde_json::json;
 use ubikit_core::catalog::schema_id;
 use ubikit_core::settings::{
-    MIC_SHORTCUT, MIC_SHORTCUT_ENABLED, MIC_SHOW_INDICATOR, SP_SHORTCUT, SWITCHER_SHORTCUT,
+    MIC_SHORTCUT, MIC_SHORTCUT_ENABLED, MIC_SHOW_INDICATOR, QL_SHORTCUT, SP_SHORTCUT,
+    SWITCHER_SHORTCUT,
 };
 
 use crate::client::UbikitProxy;
@@ -24,6 +25,10 @@ const OTHERS: &[Other] = &[
     Other {
         schema: "scratchpad",
         key: SP_SHORTCUT,
+    },
+    Other {
+        schema: "quick_launcher",
+        key: QL_SHORTCUT,
     },
 ];
 
