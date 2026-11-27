@@ -31,11 +31,25 @@ impl TogglesPrefs {
 
 /// ejectable ∧ ¬is_excluded (name, mount path or UUID, case-insensitive; an unlabeled
 /// volume's name is its mount's last path component, so that rule is covered too).
+/// Ejecting detaches every file system of a drive, so a volume whose drive also holds
+/// an excluded volume is no candidate either: an excluded volume is never unmounted.
 pub fn eject_candidates<'a>(volumes: &'a [VolumeView], excluded: &[String]) -> Vec<&'a VolumeView> {
+    let protected: Vec<&VolumeView> = volumes
+        .iter()
+        .filter(|v| is_excluded(v, excluded))
+        .collect();
     volumes
         .iter()
-        .filter(|v| v.ejectable && !is_excluded(v, excluded))
+        .filter(|v| v.ejectable && !protected.iter().any(|p| same_drive(v, p)))
         .collect()
+}
+
+/// The volumes share a physical disk (or are one volume when either has none).
+fn same_drive(a: &VolumeView, b: &VolumeView) -> bool {
+    if a.disks.is_empty() || b.disks.is_empty() {
+        return a.id == b.id;
+    }
+    a.disks.iter().any(|d| b.disks.contains(d))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -178,6 +192,59 @@ mod tests {
         assert_eq!(ids(&["abcd-1234"]), ["/dev/sdd1", "/dev/mmcblk0p1"]);
         assert_eq!(ids(&["/MEDIA/U/BACKUP"]), ["/dev/sdc1", "/dev/mmcblk0p1"]);
         assert_eq!(ids(&["sd"]), ["/dev/sdc1", "/dev/sdd1"]);
+    }
+
+    #[test]
+    fn excluded_partition_protects_its_whole_drive() {
+        let vols = [
+            vol("/dev/sdc1", "A", "/media/u/A", true, &["sdc"], None),
+            vol("/dev/sdc2", "B", "/media/u/B", true, &["sdc"], None),
+            vol("/dev/sdd1", "C", "/media/u/C", true, &["sdd"], None),
+            vol(
+                "/dev/dm-0",
+                "Pool",
+                "/media/u/Pool",
+                true,
+                &["sde", "sdf"],
+                None,
+            ),
+            vol("/dev/sdf1", "F", "/media/u/F", true, &["sdf"], None),
+            vol("/dev/loop9", "L", "/media/u/L", true, &[], None),
+        ];
+        let ids = |ex: &[&str]| -> Vec<String> {
+            let ex: Vec<String> = ex.iter().map(|s| s.to_string()).collect();
+            eject_candidates(&vols, &ex)
+                .iter()
+                .map(|v| v.id.clone())
+                .collect()
+        };
+        // Excluding sdc2 keeps sdc1 too: ejecting sdc would unmount sdc2.
+        assert_eq!(
+            ids(&["b"]),
+            ["/dev/sdd1", "/dev/dm-0", "/dev/sdf1", "/dev/loop9"]
+        );
+        // A volume spanning sde+sdf protects every volume on either disk.
+        assert_eq!(
+            ids(&["pool"]),
+            ["/dev/sdc1", "/dev/sdc2", "/dev/sdd1", "/dev/loop9"]
+        );
+        // Without disks a volume is its own drive.
+        assert_eq!(
+            ids(&["L"]),
+            [
+                "/dev/sdc1",
+                "/dev/sdc2",
+                "/dev/sdd1",
+                "/dev/dm-0",
+                "/dev/sdf1"
+            ]
+        );
+        let c = eject_candidates(&vols, &["b".to_string()]);
+        let devices: Vec<String> = eject_plan(&c).into_iter().map(|t| t.device).collect();
+        assert_eq!(
+            devices,
+            ["/dev/sdd1", "/dev/dm-0", "/dev/sdf1", "/dev/loop9"]
+        );
     }
 
     #[test]

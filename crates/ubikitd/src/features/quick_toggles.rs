@@ -255,15 +255,17 @@ impl QuickToggles {
     }
 
     fn eject_all(&mut self) -> Result<(), InvokeError> {
+        // While busy no UDisks failure is pending (`_eject` sets it), so
+        // this early return answers as monitor_disk's order would.
+        if self.eject.busy {
+            return Ok(());
+        }
         let volumes = current_volumes(&*self.hub.sources().system).unwrap_or_default();
         let plan = eject_plan(&eject_candidates(&volumes, &self.excluded));
         if plan.is_empty() {
             return Ok(());
         }
         self.udisks_down()?;
-        if self.eject.busy {
-            return Ok(());
-        }
         self.next_token();
         self.eject.busy = true;
         let (gen, post) = (self.gen, self.post.clone());
@@ -765,6 +767,11 @@ mod tests {
         assert_eq!(b.f.state()["show_eject_disks"], false);
         b.call("refresh", json!({})).unwrap();
         b.deliver();
-        assert_eq!(b.f.state()["eject"]["names"], json!(["C", "USB"]));
+        // USB2 is excluded, so its drive (USB too) stays put.
+        assert_eq!(b.f.state()["eject"]["names"], json!(["C"]));
+        assert_eq!(b.f.state()["eject"]["candidates"], 1);
+        b.call("eject_all", json!({})).unwrap();
+        b.deliver();
+        assert_eq!(b.ejects(), ["/dev/sdd1"]);
     }
 }
