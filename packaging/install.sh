@@ -15,6 +15,19 @@ APP_ID="io.github.furkan.Ubikit"
 
 render() { sed "s|@BINDIR@|$BINDIR|g" "$1" > "$2"; }
 
+# The scratchpad window sends its last unsaved text to ubikitd on SIGTERM
+# (it waits up to 3 s for that), so it is stopped, and waited for, while
+# ubikitd still runs.
+stop_scratchpad() {
+    local i
+    pkill -x -u "$(id -u)" ubikit-scratchpad 2>/dev/null || return 0
+    for i in $(seq 50); do
+        pgrep -x -u "$(id -u)" ubikit-scratchpad >/dev/null || return 0
+        sleep 0.2
+    done
+    return 1
+}
+
 # The scratchpad's default build links GtkSourceView 5 (spec §4.3). What
 # counts is the binary that was built: one built with --no-default-features
 # installs without it.
@@ -92,11 +105,15 @@ if ! compgen -G "/usr/lib/*/nautilus/extensions-4/libnautilus-python.so" >/dev/n
 fi
 
 systemctl --user daemon-reload
+# A running scratchpad keeps the old binary until it exits; let it go now,
+# before ubikitd restarts, so its last text is saved by the running service.
+if ! stop_scratchpad; then
+    echo "ubikit-scratchpad did not exit within 10 s; close it to use the new version." >&2
+fi
 # Pick up a new binary if an older one is running.
 systemctl --user try-restart ubikitd.service || true
 # A running shelf keeps the old binary until it exits; let it go now.
 pkill -x ubikit-shelf 2>/dev/null || true
-pkill -x ubikit-scratchpad 2>/dev/null || true
 
 # Make sure the extension is in the enabled list, for this and future sessions.
 enabled="$(gsettings get org.gnome.shell enabled-extensions)"
