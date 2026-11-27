@@ -18,7 +18,9 @@ use window::ShelfUi;
 pub const APP_ID: &str = "io.github.furkan.Ubikit.Shelf";
 /// The process leaves 60 s after its window is gone (§10.2, §21).
 const IDLE_EXIT_MS: u32 = 60_000;
-/// `quit` leaves after the window's fade-out and its last report (§27).
+/// `quit` leaves after the window's fade-out and its last report (§27). It
+/// follows a click on "Apply now" in Settings, so no drag onto the shelf is
+/// in progress; a drop already sent is kept by ubikitd, which is still up.
 const QUIT_DELAY_MS: u64 = 300;
 
 fn main() -> glib::ExitCode {

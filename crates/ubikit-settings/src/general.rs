@@ -228,6 +228,8 @@ fn reopen() -> std::io::Error {
         Ok(exe) => exe,
         Err(e) => return e,
     };
+    // A value changed a moment ago must reach dconf before this process goes.
+    gio::Settings::sync();
     let mut command = std::process::Command::new(exe);
     command.arg("--page=general");
     // The new process reads the key itself, from the session's LANGUAGE.
