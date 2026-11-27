@@ -317,3 +317,29 @@
 .ubikit-cleaning-hud .ubikit-cleaning-unlock {
     padding: 6px 20px;
 }
+
+/* Quick toggles (Phase 6, spec §8.4, §14.2) */
+.ubikit-toggle-heading { font-weight: bold; }
+.ubikit-toggle-item { padding: 0 12px 4px; }
+.ubikit-toggle-view { spacing: 2px; min-width: 22em; }
+.ubikit-toggle-row { padding: 6px 8px; border-radius: 6px; text-align: left; }
+.ubikit-toggle-row:hover,
+.ubikit-toggle-row:focus { background-color: rgba(255, 255, 255, 0.08); }
+.ubikit-toggle-row:insensitive { color: rgba(255, 255, 255, 0.45); }
+.ubikit-toggle-row:insensitive:hover { background-color: transparent; }
+.ubikit-toggle-row-box { spacing: 10px; }
+.ubikit-toggle-subtitle { font-size: 0.9em; }
+.ubikit-toggle-confirm {
+    spacing: 6px;
+    padding: 8px;
+    margin: 2px 0 4px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.ubikit-toggle-confirm-title { font-weight: bold; }
+.ubikit-toggle-confirm-buttons { spacing: 6px; }
+.ubikit-toggle-destructive { background-color: #c01c28; color: #ffffff; }
+.ubikit-toggle-destructive:hover,
+.ubikit-toggle-destructive:focus { background-color: #e01b24; }
+.ubikit-toggle-destructive:active { background-color: #a51d2d; }
+.ubikit-toggle-hidden-note { spacing: 6px; padding: 4px 8px; }

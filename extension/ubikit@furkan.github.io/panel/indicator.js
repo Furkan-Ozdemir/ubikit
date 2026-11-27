@@ -77,6 +77,12 @@ class UbikitIndicator extends PanelMenu.Button {
         this._content = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._content);
 
+        // The Controls tab's quick toggles (spec §14.2): kept while the tab
+        // shows them, so a re-render of the rows above never rebuilds them.
+        this._togglesSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._togglesSection);
+        this._toggles = null;
+
         this._mixerSection = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._mixerSection);
 
@@ -169,6 +175,10 @@ class UbikitIndicator extends PanelMenu.Button {
                 else
                     card.onMenuClose();
             }
+            if (open)
+                this._toggles?.view.onMenuOpen();
+            else
+                this._toggles?.view.onMenuClose();
             this._syncSystemActive();
         });
         this._render();
@@ -288,6 +298,11 @@ class UbikitIndicator extends PanelMenu.Button {
             this._content.removeAll();
         if (!onTools)
             this._dropToolCards();
+        const togglesRow = model.kind === 'ok' && model.tab === 'controls' && !model.empty
+            ? model.rows.find(r => r.id === 'quick_toggles') ?? null : null;
+        if (!togglesRow)
+            this._dropToggles();
+        this._togglesSection.actor.visible = togglesRow !== null;
         this._onSystem = onSystem;
         this._syncSystemActive();
 
@@ -332,9 +347,40 @@ class UbikitIndicator extends PanelMenu.Button {
                 this._renderKeepAwake(row);
             else if (row.id === 'mic_mute')
                 this._renderMicMute(row);
-            else
+            else if (row.id !== 'quick_toggles')
                 this._content.addAction(row.name, () => this._client?.openSettings(row.id));
         }
+        if (togglesRow)
+            this._syncToggles();
+    }
+
+    // Runs from _render (an idle), never inside the view's own handler.
+    _syncToggles() {
+        if (!this._toggles) {
+            const heading = new PopupMenu.PopupMenuItem(_('Quick toggles'), {reactive: false, can_focus: false});
+            heading.label.add_style_class_name('ubikit-toggle-heading');
+            this._togglesSection.addMenuItem(heading);
+            const view = toolCardFactory('toggles')({client: this._client, extensionPath: this._extensionPath,
+                getStates: () => this._states, closeMenu: () => this.menu.close()});
+            const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
+                style_class: 'ubikit-toggle-item'});
+            item.add_child(view.actor);
+            this._togglesSection.addMenuItem(item);
+            this._toggles = {view, heading, item};
+            if (this.menu.isOpen)
+                view.onMenuOpen();
+        }
+        this._toggles.view.update();
+    }
+
+    _dropToggles() {
+        if (!this._toggles)
+            return;
+        const {view, heading, item} = this._toggles;
+        this._toggles = null;
+        view.destroy();
+        item.destroy();
+        heading.destroy();
     }
 
     // The tab buttons are created once and updated in place, so focus and
@@ -497,6 +543,7 @@ class UbikitIndicator extends PanelMenu.Button {
         }
         // Before the client: the views' last `unwatch` calls still go out.
         this._dropToolCards();
+        this._dropToggles();
         this._topbarExtras?.destroy();
         this._topbarExtras = null;
         this._readouts?.destroy();
