@@ -210,3 +210,111 @@
     font-feature-settings: "tnum";
     padding-left: 2px;
 }
+
+/* Cleaning mode (Phase 6, spec §9.3) */
+.ubikit-cleaning-root {
+    background-color: #000000;
+}
+
+.ubikit-cleaning-root-visible {
+    /* Not 0: an actor with no opacity is not picked and clicks would go through (spec §4.2). */
+    background-color: rgba(0, 0, 0, 0.01);
+}
+
+.ubikit-cleaning-monitor {
+    background-color: #000000;
+}
+
+.ubikit-cleaning-box {
+    spacing: 14px;
+    max-width: 36em;
+    color: #ffffff;
+}
+
+.ubikit-cleaning-icon {
+    color: #ffffff;
+    padding-bottom: 6px;
+}
+
+.ubikit-cleaning-title {
+    font-size: 1.6em;
+    font-weight: bold;
+    color: #ffffff;
+    text-align: center;
+}
+
+.ubikit-cleaning-subtitle {
+    font-size: 1.1em;
+    color: rgba(255, 255, 255, 0.8);
+    text-align: center;
+}
+
+.ubikit-cleaning-hint {
+    font-size: 0.9em;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+}
+
+.ubikit-cleaning-dots {
+    spacing: 10px;
+    padding: 4px 0;
+}
+
+.ubikit-cleaning-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
+.ubikit-cleaning-dot-on {
+    background-color: #ffffff;
+}
+
+.ubikit-cleaning-unlock {
+    padding: 8px 32px;
+    border-radius: 999px;
+    background-color: #ffffff;
+    color: #000000;
+    font-weight: bold;
+}
+
+.ubikit-cleaning-unlock:hover {
+    background-color: rgba(255, 255, 255, 0.85);
+}
+
+.ubikit-cleaning-unlock:active {
+    background-color: rgba(255, 255, 255, 0.7);
+}
+
+.ubikit-cleaning-hud {
+    width: 280px;
+    padding: 14px;
+    spacing: 8px;
+    border-radius: 14px;
+    background-color: rgba(0, 0, 0, 0.82);
+    color: #ffffff;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-title {
+    font-size: 1em;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-subtitle {
+    font-size: 0.9em;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-dots {
+    spacing: 6px;
+    padding: 2px 0;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-unlock {
+    padding: 6px 20px;
+}
