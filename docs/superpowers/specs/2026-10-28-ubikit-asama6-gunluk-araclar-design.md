@@ -1646,8 +1646,8 @@ tarafından** yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel ko
     gibi bırakıldı." bandını gösterir, sekme şeridi ve düzenleyici boş ve duyarsız (hiç not metni görünmez),
     `sha256sum pads.json` değişmez; iyi bir okumadan sonra dosya bozulup "Tekrar dene"ye basılınca da aynı band; "Kenara al ve yeni
     başla" → `pads.json.bad-*` (içerik aynı) + boş defter.
-16. **Yazma hatası:** `chmod 500 ~/.local/share/ubikit/scratchpad` → yazınca "Notlarınız kaydedilemedi…" bandı;
-    `chmod 700` → sonraki yazımda bant kalkar ve dosya güncellenir.
+16. **Yazma hatası:** (yalıtılmış oturumda) not klasörü `ensure_private_dir` ile her yazımda 0700'e döndüğü için `chmod 500` yetmez; `pads.json.tmp-<ubikitd pid>` adlı bir dizin oluşturulur (ya da not klasörü yokken veri kökü `chmod 500`) → yazınca "Notlarınız kaydedilemedi…" bandı;
+    engel kaldırılınca (dizin silinir / `chmod 700`) → sonraki yazımda bant kalkar ve dosya güncellenir.
 17. **Enerji:** dört özellik kurulu, panel kapalı, 60 s boşta: `pidstat` ubikitd < %0,1; `dbus-monitor --session
     "sender='io.github.furkan.Ubikit1'"` 60 s'de sinyal yok; karalama defteri yazarken `FeatureStateChanged`
     gövdelerinde yazılan metin yok.
