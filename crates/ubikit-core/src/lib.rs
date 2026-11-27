@@ -10,6 +10,7 @@ pub mod packages;
 pub mod paths;
 pub mod presets;
 pub mod runtime;
+pub mod scratchpad;
 pub mod settings;
 pub mod shelf;
 pub mod sound;
