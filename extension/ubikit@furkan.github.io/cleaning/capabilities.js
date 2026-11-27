@@ -3,3 +3,4 @@
 export const MEDIA_KEYS_BLOCKED = true;
 export const MEDIA_KEYS_VIA_INJECTION = false;
 export const GESTURES_BLOCKED = true;
+export const VISIBLE_MODE = true;
