@@ -130,7 +130,7 @@ pub fn plan_import(
 mod tests {
     use super::*;
     use crate::catalog::schema_id;
-    use crate::settings::{MemoryBackend, KEEP_AWAKE_DURATION, KEY_HAS_ONBOARDED};
+    use crate::settings::{MemoryBackend, KEEP_AWAKE_DURATION, KEY_HAS_ONBOARDED, KEY_LANGUAGE};
     use serde_json::json;
 
     fn yes(_: &str) -> bool {
@@ -172,7 +172,8 @@ mod tests {
         let out = export(&b);
         assert_eq!(out["format"], "ubikit-settings");
         assert_eq!(out["version"], 1);
-        assert_eq!(out["keys"].as_object().unwrap().len(), 147);
+        assert_eq!(out["keys"].as_object().unwrap().len(), 148);
+        assert_eq!(out["keys"]["io.github.furkan.Ubikit/language"], "system");
         assert_eq!(
             out["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
             30
@@ -209,7 +210,30 @@ mod tests {
             KEEP_AWAKE_DURATION.to_string(),
             SettingValue::U32(45)
         )));
-        assert_eq!(plan.values.len(), 146);
+        assert_eq!(plan.values.len(), 147);
+    }
+
+    #[test]
+    fn language_is_exported_and_imported_within_its_choices() {
+        let mut src = MemoryBackend::with_defaults();
+        src.set(ROOT_SCHEMA, KEY_LANGUAGE, SettingValue::Str("tr".into()))
+            .unwrap();
+        let out = export(&src);
+        assert_eq!(out["keys"]["io.github.furkan.Ubikit/language"], "tr");
+        let dst = MemoryBackend::with_defaults();
+        let plan = plan_import(&dst, &out.to_string(), &yes).unwrap();
+        assert!(plan.values.contains(&(
+            ROOT_SCHEMA.to_string(),
+            KEY_LANGUAGE.to_string(),
+            SettingValue::Str("tr".into())
+        )));
+        let bad = json!({"format": FORMAT, "version": 1, "keys": {
+            "io.github.furkan.Ubikit/language": "de"
+        }});
+        assert_eq!(
+            plan_import(&dst, &bad.to_string(), &yes).unwrap_err(),
+            ImportError::OutOfRange("io.github.furkan.Ubikit/language".into())
+        );
     }
 
     #[test]

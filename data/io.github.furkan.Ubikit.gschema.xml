@@ -11,6 +11,12 @@
       <default>false</default>
       <summary>First-run setup finished</summary>
     </key>
+    <key name="language" type="s">
+      <choices><choice value="system"/><choice value="tr"/><choice value="en"/></choices>
+      <default>'system'</default>
+      <summary>Language of Ubikit</summary>
+      <description>"system" follows the session language; "tr" or "en" show Ubikit in Turkish or English while the rest of the system keeps its own language.</description>
+    </key>
     <key name="last-preset" type="s">
       <default>''</default>
       <summary>Last applied preset</summary>

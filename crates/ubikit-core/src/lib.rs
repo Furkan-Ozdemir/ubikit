@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod cleaning;
 pub mod clipboard;
 pub mod feature;
+pub mod language;
 pub mod monitor;
 pub mod packages;
 pub mod paths;

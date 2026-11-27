@@ -10,6 +10,9 @@ use crate::catalog::{self, ROOT_SCHEMA};
 pub const KEY_INSTALLED: &str = "installed-features";
 pub const KEY_HAS_ONBOARDED: &str = "has-onboarded";
 pub const KEY_LAST_PRESET: &str = "last-preset";
+/// The app-level language: `system`, `tr` or `en` (spec §27).
+pub const KEY_LANGUAGE: &str = "language";
+pub const LANGUAGES: &[&str] = &["system", "tr", "en"];
 pub const KEY_ENABLED: &str = "enabled";
 pub const KEEP_AWAKE_DURATION: &str = "default-duration-minutes";
 pub const KEEP_AWAKE_PREVENT_IDLE: &str = "prevent-idle";
@@ -254,6 +257,7 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
             vec![
                 (KEY_HAS_ONBOARDED, SettingValue::Bool(false)),
                 (KEY_INSTALLED, list(&[])),
+                (KEY_LANGUAGE, s("system")),
                 (KEY_LAST_PRESET, s("")),
                 (KEY_PRESET_OFFERED, list(&[])),
             ],
@@ -612,6 +616,9 @@ pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
 
 /// The `<choices>` of a string key, if the schema declares them (§5.3).
 pub fn str_choices(schema: &str, key: &str) -> Option<&'static [&'static str]> {
+    if schema == ROOT_SCHEMA && key == KEY_LANGUAGE {
+        return Some(LANGUAGES);
+    }
     if schema == catalog::schema_id("shelf") && key == SH_DROP_ZONE_PLACEMENT {
         return Some(&["indicator", "top-center"]);
     }
@@ -814,12 +821,22 @@ mod tests {
             vec![
                 "has-onboarded",
                 "installed-features",
+                "language",
                 "last-preset",
                 "preset-offered"
             ]
         );
+        assert_eq!(
+            get_str(&b, ROOT_SCHEMA, KEY_LANGUAGE),
+            Some("system".into())
+        );
+        assert_eq!(
+            str_choices(ROOT_SCHEMA, KEY_LANGUAGE),
+            Some(&["system", "tr", "en"][..])
+        );
+        assert!(!b.range_check(ROOT_SCHEMA, KEY_LANGUAGE, &SettingValue::Str("de".into())));
         let total: usize = b.schemas().iter().map(|s| b.keys(s).len()).sum();
-        assert_eq!(total, 147);
+        assert_eq!(total, 148);
         assert_eq!(b.keys(MONITOR_SCHEMA).len(), 34);
     }
 

@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The app-level language option (spec §27): the root `language` key picks
+//! the language of Ubikit's own processes, the rest of the session keeps the
+//! system one.
+
+use std::ffi::OsString;
+use std::sync::OnceLock;
+
+/// The variable glibc's gettext reads the language list from.
+pub const LANGUAGE_VAR: &str = "LANGUAGE";
+
+/// `LANGUAGE` before `apply` changed it; unset while `apply` left it alone.
+static ORIGINAL: OnceLock<Option<OsString>> = OnceLock::new();
+
+/// The `LANGUAGE` value the `language` key asks for, or `None` to follow
+/// the process locale (`system`, an unknown value or no key at all).
+pub fn language_env(value: Option<&str>) -> Option<&'static str> {
+    match value {
+        Some("tr") => Some("tr"),
+        Some("en") => Some("en"),
+        _ => None,
+    }
+}
+
+/// Sets `LANGUAGE` for the `language` key's value. Called once at start-up,
+/// before gettext is set up and before any translated string; the value it
+/// replaced is kept for the processes Ubikit starts (`child_language`).
+pub fn apply(value: Option<&str>) {
+    let Some(lang) = language_env(value) else {
+        return;
+    };
+    let _ = ORIGINAL.set(std::env::var_os(LANGUAGE_VAR));
+    std::env::set_var(LANGUAGE_VAR, lang);
+}
+
+/// What a child process should get as `LANGUAGE`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChildLanguage {
+    /// This process did not change it: the child inherits it as is.
+    Inherit,
+    Set(OsString),
+    Remove,
+}
+
+/// `original` is what `apply` replaced (`None`: it changed nothing).
+pub fn child_language(original: Option<&Option<OsString>>) -> ChildLanguage {
+    match original {
+        None => ChildLanguage::Inherit,
+        Some(Some(value)) => ChildLanguage::Set(value.clone()),
+        Some(None) => ChildLanguage::Remove,
+    }
+}
+
+/// The session's `LANGUAGE` for a child of this process, so apps that Ubikit
+/// starts (and a re-executed Ubikit) do not inherit Ubikit's own choice.
+pub fn for_child() -> ChildLanguage {
+    child_language(ORIGINAL.get())
+}
+
+/// Applies `for_child` to a command.
+pub fn restore_for_child(command: &mut std::process::Command) {
+    match for_child() {
+        ChildLanguage::Inherit => {}
+        ChildLanguage::Set(value) => {
+            command.env(LANGUAGE_VAR, value);
+        }
+        ChildLanguage::Remove => {
+            command.env_remove(LANGUAGE_VAR);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_key_maps_to_a_language_variable() {
+        assert_eq!(language_env(Some("tr")), Some("tr"));
+        assert_eq!(language_env(Some("en")), Some("en"));
+        assert_eq!(language_env(Some("system")), None);
+        assert_eq!(language_env(Some("")), None);
+        assert_eq!(language_env(Some("de")), None);
+        assert_eq!(language_env(Some("TR")), None);
+        assert_eq!(language_env(None), None);
+    }
+
+    #[test]
+    fn a_child_gets_the_language_the_session_had() {
+        // Not overridden: the child inherits whatever this process has.
+        assert_eq!(child_language(None), ChildLanguage::Inherit);
+        assert_eq!(
+            child_language(Some(&Some("de:en".into()))),
+            ChildLanguage::Set("de:en".into())
+        );
+        assert_eq!(child_language(Some(&None)), ChildLanguage::Remove);
+    }
+}
