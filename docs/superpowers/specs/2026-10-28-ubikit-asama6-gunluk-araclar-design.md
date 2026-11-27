@@ -1523,9 +1523,9 @@ Bu makinede `pidstat -p <pid> 60 1` ve `ps -o rss` ile ölçülür:
   - `data/io.github.furkan.Ubikit.Scratchpad.service.in` → `~/.local/share/dbus-1/services/io.github.furkan.Ubikit.Scratchpad.service`.
   - Yeni simgeler eklentinin `icons/` dizinine; `ubikit-scratchpad-symbolic.svg` ayrıca
     `~/.local/share/icons/hicolor/symbolic/apps/`'e (pencere simgesi, Raf deseni); şema anahtarları; `.mo` dosyaları.
-  - Çalışan eski `ubikit-scratchpad` `pkill -x ubikit-scratchpad || true` ile bırakılır (açık pencere önce kaydını
+  - Çalışan eski `ubikit-scratchpad` `pkill -u "$(id -u)" -f '^([^ ]*/)?ubikit-scratchpad( |$)' (süreç adı 15 karakterle kesildiği için -x eşleşmez) || true` ile bırakılır (açık pencere önce kaydını
     boşaltır: SIGTERM'de `flushSave`).
-- **`packaging/uninstall.sh`**, Aşama 5 sırasına ek: `pkill -x ubikit-scratchpad || true`; ikili, Scratchpad D-Bus
+- **`packaging/uninstall.sh`**, Aşama 5 sırasına ek: `pkill -u "$(id -u)" -f '^([^ ]*/)?ubikit-scratchpad( |$)' (süreç adı 15 karakterle kesildiği için -x eşleşmez) || true`; ikili, Scratchpad D-Bus
   hizmet dosyası ve simge silinir. `--purge` `~/.local/share/ubikit` ile notları (`scratchpad/`) da siler ve bunu
   çıktıda yazar ("Karalama defteri notları silindi."). `show-hidden` anahtarları geri alınmaz (kullanıcı tercihi, D6).
 - **`.deb` (cargo-deb):** `/usr/bin/ubikit-scratchpad`, `/usr/share/dbus-1/services/io.github.furkan.Ubikit.Scratchpad.service`,
