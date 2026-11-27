@@ -1345,21 +1345,26 @@ impl Current {
 
 /// Hands the window's pads to the daemon's (readable again) document after
 /// "Try again" or "Set aside" in a stranded window (§18). A pad whose id the
-/// document lacks takes one of the document's unused pads, else a new one,
+/// document lacks takes an empty pad the window does not show, else a new one,
 /// gets its name back and is saved whole; `save_all` saves every pad. The
 /// queue then sends it all.
 async fn adopt(weak: Weak<ScratchpadUi>, client: Client, save_all: bool) {
-    let doc_ids: Vec<String> = match client.invoke(FEATURE, "load", json!({})).await {
+    // (id, empty) of every pad in the document.
+    let doc: Vec<(String, bool)> = match client.invoke(FEATURE, "load", json!({})).await {
         Ok(out) => out["document"]["pads"]
             .as_array()
             .map(|pads| {
                 pads.iter()
-                    .filter_map(|p| p["id"].as_str().map(str::to_string))
+                    .filter_map(|p| {
+                        let id = p["id"].as_str()?.to_string();
+                        Some((id, p["text"].as_str().is_none_or(str::is_empty)))
+                    })
                     .collect()
             })
             .unwrap_or_default(),
         Err(_) => Vec::new(),
     };
+    let doc_ids: Vec<String> = doc.iter().map(|(id, _)| id.clone()).collect();
     let Some(ui) = weak.upgrade() else { return };
     let local: Vec<(String, String, String)> = ui
         .pads
@@ -1368,12 +1373,19 @@ async fn adopt(weak: Weak<ScratchpadUi>, client: Client, save_all: bool) {
         .map(|p| (p.id.clone(), p.name.clone(), p.editor.text()))
         .collect();
     drop(ui);
-    let mut unused: Vec<String> = doc_ids
+    let foreign: Vec<&(String, bool)> = doc
         .iter()
-        .filter(|id| !local.iter().any(|(own, _, _)| own == *id))
-        .cloned()
+        .filter(|(id, _)| !local.iter().any(|(own, _, _)| own == id))
         .collect();
-    unused.reverse();
+    // Only an empty foreign pad (the fresh one after set_aside) is reused;
+    // one with text was written by someone and stays as it is.
+    let all_ours = foreign.iter().all(|(_, empty)| *empty);
+    let mut unused: Vec<String> = foreign
+        .iter()
+        .filter(|(_, empty)| *empty)
+        .map(|(id, _)| id.clone())
+        .rev()
+        .collect();
     for (old, name, text) in local {
         let (target, moved) = if doc_ids.contains(&old) {
             (old.clone(), false)
@@ -1416,7 +1428,7 @@ async fn adopt(weak: Weak<ScratchpadUi>, client: Client, save_all: bool) {
     if let Some(pad) = ui.current() {
         ui.send("select", json!({"id": pad.id}));
     }
-    if unused.is_empty() {
+    if unused.is_empty() && all_ours {
         // Every document pad is one of ours: keep the window's order.
         ui.reordered();
     } else {
