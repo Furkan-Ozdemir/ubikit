@@ -847,7 +847,11 @@ geri yükleme yükü getirir (R§11.4).
   izlemeye devam eder (yeniden konumlandırmaz).
 - **Dışarı tıklayınca kapan:** pencere `notify::is-active` → `false` olunca, iğne kapalıysa ve dışa aktarma/yeniden
   adlandırma/onay iletişimi açık değilse gizlenir (R§6.2 `dismissesOnOutsideClick`). Gizlerken bekleyen kayıt hemen
-  gönderilir (`flushSave`).
+  gönderilir (`flushSave`). **Taşıma/boyutlandırma dışarı tıklama değildir (2026-11-27, kabul düzeltmesi):** Wayland'da
+  Mutter'ın taşıma/boyutlandırma kapması klavye odağını dışarı tıklama gibi alır; pencere ikisini ayırt edemez. Eklenti
+  `global.display` `grab-op-begin`/`grab-op-end`'i karalama penceresi için `Invoke(scratchpad, set_grab, {active})` ile
+  daemon'a bildirir, daemon durumda `grabbed` yayınlar; pencere `grabbed` iken gizlenmez, kapma bitince odak hâlâ
+  dışarıdaysa olağan 200 ms beklemeyi yeniden başlatır. Eklenti kapalıysa (§24) bu koruma yoktur.
 - Durum bildirimi: pencere görünürlük değişince `Invoke(scratchpad, report_visible, {visible})` (toggle kararı için).
 
 ### 10.3 Arayüz (R§6.1)
@@ -1113,7 +1117,7 @@ bunları yayınlıyor).
  "visible": false, "shortcut_enabled": false, "shortcut": "<Control><Alt><Super>n", "shortcut_ready": true,
  "shortcut_error": null, "retention": "never", "close_on_click_outside": true, "background_opacity": 0,
  "text_size": 13, "show_in_panel": true,
- "geometry": {"x": 770, "y": 380, "width": 380, "height": 300, "monitor": 0}}
+ "geometry": {"x": 770, "y": 380, "width": 380, "height": 300, "monitor": 0}, "grabbed": false}
 ```
 
 `geometry` son kaydedilen pencere çerçevesidir (yoksa `null`; §10.2, durum dosyasından).
@@ -1132,6 +1136,7 @@ bunları yayınlıyor).
 | `open` / `toggle` / `hide` | `{}` | `AppActivator` ile `show` / `toggle` / `hide` (D-Bus etkinleştirme; çağrı hemen döner, etkinleştirme hatası durumun `message` alanına yazılır) |
 | `report_visible` | `{visible: b}` | yalnızca `ubikit-scratchpad` çağırır → `visible` |
 | `set_geometry` | `{x: i, y: i, width: u, height: u, monitor: u}` | yalnızca eklenti çağırır; boyut 280–8192 / 220–8192'ye kırpılır; durum dosyasına atomik yazılır → `geometry` |
+| `set_grab` | `{active: b}` | yalnızca eklenti çağırır (§10.2 taşıma/boyutlandırma kapması) → `grabbed`; `report_visible {visible: false}` ve özellik başlangıcı sıfırlar |
 | `shortcut_status` / `retry` | | |
 
 Not metni yalnızca `load` dönüşündedir; `save` dönüşü metni geri göndermez. `rev` her belge değişiminde artar; açık
