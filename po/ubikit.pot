@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 17:05+0300\n"
+"POT-Creation-Date: 2026-11-27 17:20+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -727,11 +727,11 @@ msgstr ""
 msgid "Cannot open settings: {}"
 msgstr ""
 
-#: crates/ubikitd/src/app.rs:273
+#: crates/ubikitd/src/app.rs:286
 msgid "The scratchpad has unsaved notes"
 msgstr ""
 
-#: crates/ubikitd/src/app.rs:276
+#: crates/ubikitd/src/app.rs:289
 msgid "The shelf did not close"
 msgstr ""
 
@@ -1404,7 +1404,7 @@ msgstr ""
 #: crates/ubikit-settings/src/general.rs:313
 #: crates/ubikit-settings/src/install_package.rs:720
 #: crates/ubikit-shelf/src/window.rs:504
-#: crates/ubikit-scratchpad/src/window.rs:1993
+#: crates/ubikit-scratchpad/src/window.rs:2016
 #: extension/ubikit@furkan.github.io/history/quick-window.js:219
 #: extension/ubikit@furkan.github.io/launcher/launcher-panel.js:302
 #: extension/ubikit@furkan.github.io/launcher/launcher-panel.js:330
@@ -2014,10 +2014,10 @@ msgstr ""
 #: crates/ubikit-settings/src/install_package.rs:364
 #: crates/ubikit-settings/src/install_package.rs:532
 #: crates/ubikit-settings/src/install_package.rs:722
-#: crates/ubikit-scratchpad/src/window.rs:745
-#: crates/ubikit-scratchpad/src/window.rs:1030
-#: crates/ubikit-scratchpad/src/window.rs:1133
-#: crates/ubikit-scratchpad/src/window.rs:1579
+#: crates/ubikit-scratchpad/src/window.rs:757
+#: crates/ubikit-scratchpad/src/window.rs:1051
+#: crates/ubikit-scratchpad/src/window.rs:1155
+#: crates/ubikit-scratchpad/src/window.rs:1602
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:321
 #: extension/ubikit@furkan.github.io/history/widgets.js:239
 #: extension/ubikit@furkan.github.io/history/widgets.js:340
@@ -2779,7 +2779,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:808
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:179
-#: crates/ubikit-scratchpad/src/window.rs:1031
+#: crates/ubikit-scratchpad/src/window.rs:1052
 msgid "Rename"
 msgstr ""
 
@@ -3091,7 +3091,7 @@ msgstr ""
 
 #: crates/ubikit-settings/src/search.rs:1134
 #: crates/ubikit-settings/src/scratchpad.rs:199
-#: crates/ubikit-scratchpad/src/window.rs:2398
+#: crates/ubikit-scratchpad/src/window.rs:2421
 msgid "Close when I click outside"
 msgstr ""
 
@@ -3715,7 +3715,7 @@ msgid ""
 msgstr ""
 
 #: crates/ubikit-settings/src/clipboard_history.rs:418
-#: crates/ubikit-scratchpad/src/window.rs:2141
+#: crates/ubikit-scratchpad/src/window.rs:2164
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:326
 #: extension/ubikit@furkan.github.io/history/widgets.js:346
 msgid "Clear"
@@ -3729,8 +3729,8 @@ msgstr ""
 
 #: crates/ubikit-settings/src/clipboard_history.rs:477
 #: crates/ubikit-settings/src/scratchpad.rs:284
-#: crates/ubikit-scratchpad/src/window.rs:2020
-#: crates/ubikit-scratchpad/src/window.rs:2060
+#: crates/ubikit-scratchpad/src/window.rs:2043
+#: crates/ubikit-scratchpad/src/window.rs:2083
 msgid "Open folder"
 msgstr ""
 
@@ -4048,7 +4048,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/ubikit-shelf/src/window.rs:493 crates/ubikit-shelf/src/window.rs:613
-#: crates/ubikit-scratchpad/src/window.rs:2400
+#: crates/ubikit-scratchpad/src/window.rs:2423
 msgid "Keep open"
 msgstr ""
 
@@ -4167,110 +4167,110 @@ msgstr ""
 msgid "{} (unsaved copy)"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:390
+#: crates/ubikit-scratchpad/src/window.rs:398
 #: extension/ubikit@furkan.github.io/toggles/toggles-view.js:45
 msgid "Could not complete."
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:740
+#: crates/ubikit-scratchpad/src/window.rs:752
 msgid "Unsaved notes will be lost."
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:746
-#: crates/ubikit-scratchpad/src/window.rs:1400
-#: crates/ubikit-scratchpad/src/window.rs:2023
-#: crates/ubikit-scratchpad/src/window.rs:2139
+#: crates/ubikit-scratchpad/src/window.rs:758
+#: crates/ubikit-scratchpad/src/window.rs:1423
+#: crates/ubikit-scratchpad/src/window.rs:2046
+#: crates/ubikit-scratchpad/src/window.rs:2162
 msgid "Copy all"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:747
+#: crates/ubikit-scratchpad/src/window.rs:759
 msgid "Close anyway"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1023
-#: crates/ubikit-scratchpad/src/window.rs:1905
-#: crates/ubikit-scratchpad/src/window.rs:1917
+#: crates/ubikit-scratchpad/src/window.rs:1044
+#: crates/ubikit-scratchpad/src/window.rs:1928
+#: crates/ubikit-scratchpad/src/window.rs:1940
 msgid "Rename scratchpad"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1126
+#: crates/ubikit-scratchpad/src/window.rs:1148
 msgid "Delete “{}” and everything in it?"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1134
+#: crates/ubikit-scratchpad/src/window.rs:1156
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:251
 #: extension/ubikit@furkan.github.io/history/quick-window.js:817
 msgid "Delete"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1241
+#: crates/ubikit-scratchpad/src/window.rs:1264
 msgid "Scratchpad is not installed"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1283
+#: crates/ubikit-scratchpad/src/window.rs:1306
 msgid "You can keep up to {} scratchpad"
 msgid_plural "You can keep up to {} scratchpads"
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1290
-#: crates/ubikit-scratchpad/src/window.rs:1904
-#: crates/ubikit-scratchpad/src/window.rs:1972
+#: crates/ubikit-scratchpad/src/window.rs:1313
+#: crates/ubikit-scratchpad/src/window.rs:1927
+#: crates/ubikit-scratchpad/src/window.rs:1995
 msgid "New scratchpad"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1325
+#: crates/ubikit-scratchpad/src/window.rs:1348
 msgid "Edit text"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1327
-#: crates/ubikit-scratchpad/src/window.rs:2135
+#: crates/ubikit-scratchpad/src/window.rs:1350
+#: crates/ubikit-scratchpad/src/window.rs:2158
 msgid "Show formatting"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1390
+#: crates/ubikit-scratchpad/src/window.rs:1413
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:250
 msgid "Copied"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1565
+#: crates/ubikit-scratchpad/src/window.rs:1588
 msgid ""
 "The unreadable file is kept as pads.json.bad-<time> and the scratchpads in "
 "this window are saved to a new file."
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1569
+#: crates/ubikit-scratchpad/src/window.rs:1592
 msgid ""
 "The unreadable file is kept as pads.json.bad-<time> and you start with an "
 "empty scratchpad."
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1573
-#: crates/ubikit-scratchpad/src/window.rs:1580
-#: crates/ubikit-scratchpad/src/window.rs:2021
-#: crates/ubikit-scratchpad/src/window.rs:2061
+#: crates/ubikit-scratchpad/src/window.rs:1596
+#: crates/ubikit-scratchpad/src/window.rs:1603
+#: crates/ubikit-scratchpad/src/window.rs:2044
+#: crates/ubikit-scratchpad/src/window.rs:2084
 msgid "Set aside and start over"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1906
-#: crates/ubikit-scratchpad/src/window.rs:1918
+#: crates/ubikit-scratchpad/src/window.rs:1929
+#: crates/ubikit-scratchpad/src/window.rs:1941
 msgid "Close scratchpad"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1909
-#: crates/ubikit-scratchpad/src/window.rs:2140
+#: crates/ubikit-scratchpad/src/window.rs:1932
+#: crates/ubikit-scratchpad/src/window.rs:2163
 #: crates/ubikit-scratchpad/src/export.rs:19
 msgid "Save as file"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:1910
+#: crates/ubikit-scratchpad/src/window.rs:1933
 #: extension/ubikit@furkan.github.io/toggles/toggles-view.js:134
 msgid "Settings"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:2019
-#: crates/ubikit-scratchpad/src/window.rs:2059
-#: crates/ubikit-scratchpad/src/window.rs:2093
+#: crates/ubikit-scratchpad/src/window.rs:2042
+#: crates/ubikit-scratchpad/src/window.rs:2082
+#: crates/ubikit-scratchpad/src/window.rs:2116
 #: extension/ubikit@furkan.github.io/panel/indicator.js:530
 #: extension/ubikit@furkan.github.io/panel/indicator.js:563
 #: extension/ubikit@furkan.github.io/panel/mixer.js:158
@@ -4281,11 +4281,11 @@ msgstr ""
 msgid "Try again"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:2130
+#: crates/ubikit-scratchpad/src/window.rs:2153
 msgid "Formatting"
 msgstr ""
 
-#: crates/ubikit-scratchpad/src/window.rs:2162
+#: crates/ubikit-scratchpad/src/window.rs:2185
 #: extension/ubikit@furkan.github.io/panel/scratchpad-card.js:23
 msgctxt "tool"
 msgid "Scratchpad"
