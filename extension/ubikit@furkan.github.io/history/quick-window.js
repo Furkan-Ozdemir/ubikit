@@ -17,6 +17,8 @@ import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/a
 import {sameAccelerator} from '../clipboard/paste-model.js';
 import {MULTI_MIME, writeClipboard} from '../clipboard/source.js';
 import {showOnAllMonitors} from '../panel/model.js';
+import {ModalSurface} from '../ui/modal-surface.js';
+import {accelOf, keyName, shellModalEnv} from '../ui/shell-env.js';
 import {batchImagesSkipped, keyAction, moveHighlight, nowParts, nthBadges, PAGE_SIZE, payloadForWrite, placeWindow,
     matchDesktopId, rangeSelect, sections, shouldLoadMore, storedSize, timeLabel, windowSize} from './quick-model.js';
 import {FooterBar, HistoryRow, PreviewPane} from './widgets.js';
@@ -25,34 +27,6 @@ const ID = 'clipboard_history';
 const SEARCH_DELAY_MS = 60;
 const HOVER_DELAY_MS = 250;
 const MAX_REFRESH = 200;
-
-const KEY_NAMES = new Map([
-    [Clutter.KEY_Up, 'Up'], [Clutter.KEY_Down, 'Down'], [Clutter.KEY_Return, 'Return'],
-    [Clutter.KEY_KP_Enter, 'KP_Enter'], [Clutter.KEY_Escape, 'Escape'], [Clutter.KEY_BackSpace, 'BackSpace'],
-    [Clutter.KEY_space, 'space'], [Clutter.KEY_Menu, 'Menu'],
-]);
-
-function keyName(keyval) {
-    const named = KEY_NAMES.get(keyval);
-    if (named)
-        return named;
-    const u = Clutter.keysym_to_unicode(keyval);
-    return u ? String.fromCodePoint(u).toLowerCase() : Clutter.keyval_name(keyval) ?? '';
-}
-
-function accelOf(event) {
-    const state = event.get_state();
-    let mods = '';
-    if (state & Clutter.ModifierType.CONTROL_MASK)
-        mods += '<Control>';
-    if (state & Clutter.ModifierType.SHIFT_MASK)
-        mods += '<Shift>';
-    if (state & Clutter.ModifierType.MOD1_MASK)
-        mods += '<Alt>';
-    if (state & (Clutter.ModifierType.SUPER_MASK | Clutter.ModifierType.MOD4_MASK))
-        mods += '<Super>';
-    return `${mods}${keyName(event.get_key_symbol())}`;
-}
 
 function bell() {
     global.display.get_sound_player().play_from_theme('bell', _('Cannot paste here'), null);
@@ -69,6 +43,7 @@ export class QuickWindow {
         this._client = client;
         this._paster = paster;
         this._getState = getState;
+        this._env = shellModalEnv();
         this._open = false;
         this._seq = 0;
         this._fetchSeq = 0;
@@ -103,10 +78,9 @@ export class QuickWindow {
         this._hoverId = 0;
         this._renderId = 0;
         this._refreshId = 0;
-        this._overviewId = 0;
         this._focusId = 0;
         this._focusIdleId = 0;
-        this._grab = null;
+        this._surface = null;
         this._menu = null;
         this._resize = null;
         // app_id → Shell.App|null for this opening (misses too).
@@ -150,25 +124,31 @@ export class QuickWindow {
         this._seq++;
         this._preview = state.quick_preview === true;
         this._build(state);
-        this._grab = Main.pushModal(this._root, {actionMode: Shell.ActionMode.SYSTEM_MODAL});
-        if ((this._grab.get_seat_state() & Clutter.GrabState.KEYBOARD) === 0) {
+        // The surface adds the root to the UI, holds the modal and closes on
+        // the overview and the screen lock; its onClosed runs _teardown().
+        const env = this._env;
+        this._surface = new ModalSurface({env, actionMode: env.actionModes.SYSTEM_MODAL,
+            onOutsideClick: () => this.close(), onClosed: () => this._teardown()});
+        if (!this._surface.open(this._root, this._window)) {
+            // The surface already released the modal and destroyed the root.
             this._teardown();
             return;
         }
         this._open = true;
         global.stage.set_key_focus(this._search.clutter_text);
-        this._overviewId = Main.overview.connect('showing', () => this.close());
         this._focusId = global.stage.connect('notify::key-focus', () => this._onKeyFocus());
         this._updateBand(state);
         this._fetch(true);
     }
 
+    // Always through the surface (preflight F24): it pops the modal and
+    // destroys the root once, then its onClosed runs _teardown().
     close() {
-        if (!this._open && !this._root)
-            return;
-        this._teardown();
+        this._surface?.close('closed');
     }
 
+    // The window's own resources; the surface has already popped the modal
+    // and destroyed the root.
     _teardown() {
         this._open = false;
         this._seq++;
@@ -183,14 +163,9 @@ export class QuickWindow {
         for (const id of this._sources)
             GLib.source_remove(id);
         this._sources.clear();
-        if (this._overviewId)
-            Main.overview.disconnect(this._overviewId);
         if (this._focusId)
             global.stage.disconnect(this._focusId);
         this._resize?.grab.dismiss();
-        if (this._grab)
-            Main.popModal(this._grab);
-        this._root?.destroy();
         this._root = null;
         this._reset();
     }
@@ -288,7 +263,6 @@ export class QuickWindow {
 
         this._size = null;
         this._place(state);
-        Main.uiGroup.add_child(this._root);
     }
 
     // GNOME 46 has `vadjustment`; the scroll bar's adjustment is the older spelling.
