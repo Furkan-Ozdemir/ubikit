@@ -180,6 +180,7 @@ pub fn has_page(id: &str) -> bool {
             | "cleaning_mode"
             | "quick_toggles"
             | "scratchpad"
+            | "quick_launcher"
     ) || id == MONITOR_PAGE
         || is_monitor(id)
 }
@@ -330,6 +331,7 @@ mod tests {
             "cleaning_mode",
             "quick_toggles",
             "scratchpad",
+            "quick_launcher",
         ] {
             assert!(has_page(id), "{id}");
         }

@@ -989,6 +989,53 @@ pub const ENTRIES: &[SearchEntry] = &[
         ),
         keywords: n_("clean, keyboard, lock, wipe"),
     },
+    // Quick Panel
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-open",
+        title: n_("Open quick panel"),
+        subtitle: n_(
+            "A floating panel with your favorite tools, summoned by a shortcut from anywhere.",
+        ),
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-edit-hint",
+        title: n_("Arrange tools"),
+        subtitle: n_(
+            "Use the tune button to choose, hide and drag the tools around.",
+        ),
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-shortcut-enabled",
+        title: n_("Quick panel shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("launcher, tools, grid, palette"),
+    },
     // Quick Toggles
     SearchEntry {
         page: "quick_toggles",
@@ -1477,6 +1524,7 @@ mod tests {
             "package_installer" => include_str!("package_installer.rs").to_string(),
             "shelf" => include_str!("shelf.rs").to_string(),
             "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
+            "quick_launcher" => include_str!("quick_launcher.rs").to_string(),
             "quick_toggles" => include_str!("quick_toggles.rs").to_string(),
             "scratchpad" => include_str!("scratchpad.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),

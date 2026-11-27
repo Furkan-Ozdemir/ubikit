@@ -24,6 +24,7 @@ mod package_installer;
 mod paste_plain;
 mod plain;
 mod preset_offer;
+mod quick_launcher;
 mod quick_toggles;
 mod request;
 mod schemas;
