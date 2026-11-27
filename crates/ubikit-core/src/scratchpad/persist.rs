@@ -99,9 +99,9 @@ fn parse_pad(v: &Value) -> Option<Pad> {
     })
 }
 
-fn parse(bytes: Vec<u8>) -> Result<Option<Document>, Unreadable> {
-    let text = String::from_utf8(bytes).map_err(|_| Unreadable::Utf8)?;
-    let doc: Value = serde_json::from_str(&text).map_err(|_| Unreadable::Json)?;
+fn parse(bytes: &[u8]) -> Result<Option<Document>, Unreadable> {
+    let text = std::str::from_utf8(bytes).map_err(|_| Unreadable::Utf8)?;
+    let doc: Value = serde_json::from_str(text).map_err(|_| Unreadable::Json)?;
     if doc.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return Err(Unreadable::Format);
     }
@@ -136,26 +136,66 @@ fn parse(bytes: Vec<u8>) -> Result<Option<Document>, Unreadable> {
 /// Reads `<dir>/pads.json` without following links or blocking (§10.6).
 /// Names are cleaned in memory; the file is never written here.
 pub fn load(dir: &Path) -> Loaded {
+    load_raw(dir).0
+}
+
+/// `load`, with the bytes the file holds (`None`: no file, or one that
+/// could not be read): what a later `write_checked` must find unchanged.
+pub fn load_raw(dir: &Path) -> (Loaded, Option<Vec<u8>>) {
+    let bytes = match current(dir) {
+        Ok(None) => return (Loaded::Empty, None),
+        Ok(Some(bytes)) => bytes,
+        Err(why) => return (Loaded::Unreadable(why), None),
+    };
+    match parse(&bytes) {
+        Ok(Some(doc)) => (Loaded::Doc(doc), Some(bytes)),
+        Ok(None) => (Loaded::Empty, Some(bytes)),
+        Err(why) => (Loaded::Unreadable(why), None),
+    }
+}
+
+/// The bytes `<dir>/pads.json` holds now: `None` when there is no file,
+/// `Err` when it is a link, not a plain file, too large or unreadable.
+fn current(dir: &Path) -> Result<Option<Vec<u8>>, Unreadable> {
     let path = dir.join(FILE);
     match fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Loaded::Empty,
-        Err(e) => return Loaded::Unreadable(Unreadable::Io(e.kind())),
-        Ok(m) if m.file_type().is_symlink() => return Loaded::Unreadable(Unreadable::Link),
-        Ok(m) if !m.file_type().is_file() => return Loaded::Unreadable(Unreadable::NotRegular),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(Unreadable::Io(e.kind())),
+        Ok(m) if m.file_type().is_symlink() => return Err(Unreadable::Link),
+        Ok(m) if !m.file_type().is_file() => return Err(Unreadable::NotRegular),
         Ok(_) => {}
     }
-    let bytes = match read_private(&path, MAX_DOC_BYTES as u64) {
-        PrivateRead::Bytes(b) => b,
+    match read_private(&path, MAX_DOC_BYTES as u64) {
+        PrivateRead::Bytes(b) => Ok(Some(b)),
         // Gone or turned into a link since the check above.
-        PrivateRead::Missing => return Loaded::Unreadable(Unreadable::Link),
-        PrivateRead::NotRegular => return Loaded::Unreadable(Unreadable::NotRegular),
-        PrivateRead::TooLarge => return Loaded::Unreadable(Unreadable::TooLarge),
-        PrivateRead::Failed(e) => return Loaded::Unreadable(Unreadable::Io(e.kind())),
-    };
-    match parse(bytes) {
-        Ok(Some(doc)) => Loaded::Doc(doc),
-        Ok(None) => Loaded::Empty,
-        Err(why) => Loaded::Unreadable(why),
+        PrivateRead::Missing => Err(Unreadable::Link),
+        PrivateRead::NotRegular => Err(Unreadable::NotRegular),
+        PrivateRead::TooLarge => Err(Unreadable::TooLarge),
+        PrivateRead::Failed(e) => Err(Unreadable::Io(e.kind())),
+    }
+}
+
+/// Why `write_checked` did not write.
+#[derive(Debug)]
+pub enum WriteError {
+    /// pads.json no longer holds what this process last read or wrote:
+    /// another process (a second service, a sync tool, a hand edit) changed
+    /// it, and memory is never written over its work.
+    Changed,
+    Io(io::Error),
+}
+
+/// `write`, only if `<dir>/pads.json` still holds `known` (`None`: there is
+/// no file). A file that differs, appeared, went away, became a link or
+/// grew past the limit is left exactly as it is and `Changed` says so; an
+/// I/O failure of the check is `Io`, like one of the write (§10.6, final
+/// review R3).
+pub fn write_checked(dir: &Path, bytes: &[u8], known: Option<&[u8]>) -> Result<(), WriteError> {
+    match current(dir) {
+        Ok(now) if now.as_deref() == known => write(dir, bytes).map_err(WriteError::Io),
+        Ok(_) => Err(WriteError::Changed),
+        Err(Unreadable::Io(kind)) => Err(WriteError::Io(io::Error::from(kind))),
+        Err(_) => Err(WriteError::Changed),
     }
 }
 
@@ -325,6 +365,90 @@ mod tests {
         write(&dir, &to_bytes(&d)).unwrap();
         assert_eq!(mode(&dir.join(FILE)), 0o600);
         assert_eq!(mode(&dir), 0o700);
+    }
+
+    #[test]
+    fn load_raw_returns_the_bytes_the_file_holds() {
+        let root = temp("load-raw");
+        let dir = root.join("scratchpad");
+        assert_eq!(load_raw(&dir), (Loaded::Empty, None));
+        fs::create_dir_all(&dir).unwrap();
+        // A hand-formatted file: its bytes differ from `to_bytes`.
+        let pretty = br#"{
+  "format": "ubikit-scratchpad",
+  "version": 1,
+  "selected_id": "a",
+  "pads": [{"id": "a", "name": "A", "text": "t", "modified_at": null}]
+}
+"#;
+        fs::write(dir.join(FILE), pretty).unwrap();
+        let (loaded, bytes) = load_raw(&dir);
+        assert!(matches!(loaded, Loaded::Doc(_)));
+        assert_eq!(bytes.as_deref(), Some(&pretty[..]));
+        // A file with no pads is empty, but it is there.
+        let none = br#"{"format": "ubikit-scratchpad", "version": 1, "pads": []}"#;
+        fs::write(dir.join(FILE), none).unwrap();
+        assert_eq!(load_raw(&dir), (Loaded::Empty, Some(none.to_vec())));
+        fs::write(dir.join(FILE), b"{garbage").unwrap();
+        assert_eq!(load_raw(&dir), (Loaded::Unreadable(Unreadable::Json), None));
+    }
+
+    #[test]
+    fn write_checked_never_overwrites_a_file_changed_underneath() {
+        // Final review R3: `known` is what this process last read or wrote
+        // (`None`: no file); anything else on disk is someone else's.
+        let root = temp("write-checked");
+        let dir = root.join("scratchpad");
+        let a = to_bytes(&sample());
+        let mut other = sample();
+        other.pads[0].text = "theirs".into();
+        let theirs = to_bytes(&other);
+        let mut mine = sample();
+        mine.pads[0].text = "mine".into();
+        let b = to_bytes(&mine);
+        // No file yet, none known: the first write lands.
+        write_checked(&dir, &a, None).unwrap();
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), a);
+        // Unchanged since: the next write lands too.
+        write_checked(&dir, &b, Some(&a)).unwrap();
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), b);
+        // Changed underneath: refused, the other side's bytes stay.
+        fs::write(dir.join(FILE), &theirs).unwrap();
+        assert!(matches!(
+            write_checked(&dir, &a, Some(&b)),
+            Err(WriteError::Changed)
+        ));
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), theirs);
+        // A file appeared where none was known.
+        assert!(matches!(
+            write_checked(&dir, &a, None),
+            Err(WriteError::Changed)
+        ));
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), theirs);
+        // The file went away (or is no longer a plain file): refused as well.
+        fs::remove_file(dir.join(FILE)).unwrap();
+        assert!(matches!(
+            write_checked(&dir, &a, Some(&theirs)),
+            Err(WriteError::Changed)
+        ));
+        assert!(!dir.join(FILE).exists());
+        fs::create_dir(dir.join(FILE)).unwrap();
+        assert!(matches!(
+            write_checked(&dir, &a, None),
+            Err(WriteError::Changed)
+        ));
+        fs::remove_dir(dir.join(FILE)).unwrap();
+        // Back in step: writes again, and an I/O failure is still `Io`.
+        write_checked(&dir, &theirs, None).unwrap();
+        if !is_root() {
+            let before = fs::read(dir.join(FILE)).unwrap();
+            // The folder cannot be reached: the check itself fails to read.
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).unwrap();
+            let result = write_checked(&dir, &a, Some(&theirs));
+            fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(matches!(result, Err(WriteError::Io(_))), "{result:?}");
+            assert_eq!(fs::read(dir.join(FILE)).unwrap(), before);
+        }
     }
 
     #[test]
