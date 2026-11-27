@@ -216,8 +216,9 @@ fn opens(s: &[char], from: usize) -> bool {
     s.get(from).is_some_and(|c| !c.is_whitespace())
 }
 
-/// Closing `want` stars (1 italic, 2 bold) for content starting at `from`: the last `want` stars of a run
-/// after non-blank content. Italic only closes on an odd run, so `**` inside italic stays bold.
+/// Closing `want` stars (1 italic, 2 bold) for content starting at `from`, on a run after non-blank content.
+/// Italic closes on the last star of an odd run, so `**` inside italic stays bold. Bold closes on the first two
+/// stars of an even run (`**a****b**` is two bold runs) and on the last two of an odd one (`***x***`).
 fn close_stars(s: &[char], from: usize, want: usize) -> Option<usize> {
     let mut j = from;
     while j < s.len() {
@@ -225,7 +226,7 @@ fn close_stars(s: &[char], from: usize, want: usize) -> Option<usize> {
             let k = stars(s, j);
             let fits = if want == 1 { k % 2 == 1 } else { k >= 2 };
             if fits && j > from && !s[j - 1].is_whitespace() {
-                return Some(j + k - want);
+                return Some(if want == 1 { j + k - 1 } else { j + k % 2 });
             }
             j += k;
         } else {
@@ -516,6 +517,29 @@ mod tests {
                     style: Style::Strike
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn adjacent_bold_runs_stay_two_runs() {
+        // What the format bar stores after bolding "Ubi" and then "kit" in "Ubikit".
+        assert_eq!(
+            inline("**Ubi****kit**"),
+            Inline {
+                text: "Ubikit".into(),
+                runs: vec![
+                    Run {
+                        start: 0,
+                        end: 3,
+                        style: Style::Bold
+                    },
+                    Run {
+                        start: 3,
+                        end: 6,
+                        style: Style::Bold
+                    },
+                ],
+            }
         );
     }
 
