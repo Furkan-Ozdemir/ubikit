@@ -150,6 +150,8 @@ struct Disk {
     pending: Option<Vec<u8>>,
     /// What pads.json holds as far as this service knows (read or written).
     written: Option<Vec<u8>>,
+    /// The feature's generation: a job spawned before a stop writes nothing.
+    gen: u64,
 }
 
 /// Karalama defteri, spec §10.
@@ -287,7 +289,14 @@ impl Scratchpad {
         );
         self.spawner.spawn(Box::pin(async move {
             // The latest bytes at the time the job runs.
-            let pending = disk.borrow_mut().pending.take();
+            let pending = {
+                let mut disk = disk.borrow_mut();
+                if disk.gen == gen {
+                    disk.pending.take()
+                } else {
+                    None
+                }
+            };
             let args = match pending {
                 None => json!({"gen": gen, "ok": true, "skipped": true}),
                 Some(bytes) => match write_notes(&dir, &bytes) {
@@ -413,6 +422,7 @@ impl Feature for Scratchpad {
     async fn start(&mut self, ctx: &FeatureCtx<'_>) -> Result<(), String> {
         self.gen += 1;
         self.busy = false;
+        self.disk.borrow_mut().gen = self.gen;
         self.prefs = Some(ScratchpadPrefs::read(ctx.settings));
         self.shortcut_error = None;
         self.activation_error = None;
@@ -428,7 +438,10 @@ impl Feature for Scratchpad {
         self.gen += 1;
         self.busy = false;
         self.doc = None;
-        *self.disk.borrow_mut() = Disk::default();
+        *self.disk.borrow_mut() = Disk {
+            gen: self.gen,
+            ..Disk::default()
+        };
         self.visible = false;
     }
 
@@ -1096,6 +1109,31 @@ mod tests {
         assert!(!b.file().exists());
         block_on(b.f.stop());
         assert_eq!(b.file_doc().pads[0].text, "pending text");
+    }
+
+    #[test]
+    fn a_job_from_before_a_restart_writes_nothing() {
+        let mut b = Bench::new("restart-job");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "one"})).unwrap();
+        block_on(b.f.stop());
+        assert_eq!(b.file_doc().pads[0].text, "one");
+        b.start();
+        b.call("save", json!({"id": id, "text": "two"})).unwrap();
+        // The old job runs first: it must leave "two" to the new job,
+        // whose result alone updates the state.
+        b.spawner.run();
+        let posted = b.post.take();
+        assert_eq!(posted.len(), 2);
+        assert_eq!(posted[0].1["skipped"], true);
+        assert_eq!(posted[1].1["ok"], true);
+        assert_ne!(posted[1].1.get("skipped"), Some(&json!(true)));
+        for (action, args) in posted {
+            b.call(action, args).unwrap();
+        }
+        assert_eq!(b.file_doc().pads[0].text, "two");
+        assert_eq!(b.state()["save_error"], false);
     }
 
     #[test]
