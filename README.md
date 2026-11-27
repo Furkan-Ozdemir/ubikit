@@ -76,10 +76,16 @@ sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libcla
 make build
 ```
 
-The Scratchpad editor uses GtkSourceView 5 (`libgtksourceview-5-dev`). `make build` and `make install` use
-it; `make install` stops and names the package if it is missing. Without it, the Scratchpad still builds
-with a plain GTK text view: `cargo build --release -p ubikit-scratchpad --no-default-features`, and the rest
-with `cargo build --release --workspace --exclude ubikit-scratchpad`.
+The Scratchpad editor uses GtkSourceView 5 (`libgtksourceview-5-dev`); `make build` and `make install` need
+it. Without it, the Scratchpad can use a plain GTK text view instead. Build and install by hand then, since
+`make install` rebuilds with the default features (`packaging/install.sh` accepts either build):
+
+```bash
+cargo build --release --workspace --exclude ubikit-scratchpad
+cargo build --release -p ubikit-scratchpad --no-default-features
+make locale
+./packaging/install.sh
+```
 
 At runtime the sound features need PipeWire with pipewire-pulse and WirePlumber (Ubuntu's default)
 and `pw-metadata` from `pipewire-bin`.
