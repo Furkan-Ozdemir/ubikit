@@ -32,8 +32,8 @@ Aşama 6, `tools` grubundaki dört özelliği kurulabilir hâle getirir:
 | `cleaning_mode` | `cleaningMode` | Klavyeyi (medya/ses/parlaklık tuşları dahil) Shell modal kapmasıyla kilitler; tam siyah ekran ya da "Ekranı görünür tut" (ekran görünür, tıklamalar engelli); "Kilidi aç" düğmesi, Esc×5 ve güvenlik amaçlı süreli otomatik açılma |
 | `scratchpad` | `scratchpad` | Ayrı GTK4 penceresinde (`ubikit-scratchpad`, D-Bus etkinleştirmeli) en çok 12 sekmeli, kendiliğinden kaydedilen düz metin + Markdown işaretli not defteri; isteğe bağlı kendiliğinden temizleme |
 
-Ayrıca bu aşamada: **yol haritası ve katalog görünürlüğü değişikliği** (§2: Aşama 3 ve 10 bırakıldı; Aşama 6'nın üç
-özelliği yapılmayacak; desteklenmeyen girdiler de gizlenir), iki **prototip kapısı** ve bir derleme kontrolü (§4),
+Ayrıca bu aşamada: **yol haritası ve katalog görünürlüğü değişikliği** (§2: Aşama 3 bırakıldı, Dynamic Island
+kaldırıldı; Aşama 6'nın üç özelliği yapılmayacak; desteklenmeyen girdiler de gizlenir), iki **prototip kapısı** ve bir derleme kontrolü (§4),
 Shell eklentisinde ortak **modal yüzey** modülü (§6), yeni `ubikit-scratchpad` ikilisi ve ayarlar uygulamasında dört
 sayfa.
 
@@ -47,8 +47,9 @@ sayfa.
   Klavye ışığı, Mikrofonu sustur (Aşama 1 `mic_mute` var), Ekranı kilitle, Ekranı kapat, Ekran koruyucu, Masaüstü
   simgeleri (ding eklentisini kapatıp açmak), Gece ışığı, Rahatsız etmeyin, Wi-Fi, Bluetooth (R§11.3, D3). GNOME Hızlı
   Ayarlar menüsüne ayrı bir "Ubikit" düğmesi eklenmez (D4).
-- `quick_launcher`'da Island içinde açılma dalı (R§0.7) ve Vorssaint'te panel içinde barındırılan ama Ubikit'te henüz
-  olmayan araçlar (Homebrew/paket yöneticisi, medya, kaldırıcı, temizleyici; Aşama 7/8 geldikçe katılır, §7.2).
+- `quick_launcher`'da Vorssaint'in Island içinde açılma dalı (R§0.7) ve Vorssaint'te panel içinde barındırılan ama
+  Ubikit'te henüz olmayan araçlar (Homebrew/paket yöneticisi, medya, kaldırıcı, temizleyici; Aşama 7/8 geldikçe
+  katılır, §7.2).
 - `cleaning_mode` için Ctrl+Alt+F1…F12 (VT değiştirme) ve güç düğmesinin engellenmesi: Shell bunları göremez; dürüst
   not gösterilir, `power-button-action`'a dokunulmaz (§9.6, D12).
 - `scratchpad` için zengin metin, eşzamanlı çok pencere, bulut/eşitleme, ayar dışa aktarımına not içeriğinin

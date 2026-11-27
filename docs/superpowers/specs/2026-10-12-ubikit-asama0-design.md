@@ -76,7 +76,7 @@ Gerekçeler:
 
 > **Karar (2026-10-14):** Aşama 4 (Klavye/Fare) yapılmayacak; sıra 5 → 3 → 6 → 7 → 8 → 9 → 10. `mouse_keyboard` grubundaki Aşama 4 girdileri katalogda uygulanmamış kalır ve Özellik Merkezi'nde "Planlanmadı" rozetiyle gösterilir (ayrıntı: [Aşama 5 spec'i §2](2026-10-14-ubikit-asama5-pano-dosyalar-design.md)).
 
-> **Karar (2026-10-28):** Aşama 3 ve 10 yapılmayacak; Aşama 6'da yalnız `quick_launcher`, `quick_toggles`, `cleaning_mode` ve `scratchpad` yapılır (`radial_menu`, `command_bar`, `wallpaper` yapılmayacak); sıra 6 → 7 → 8 → 9. Planlanmayan ve `support = none` girdiler katalogda saklı kimlik olarak kalır ama hiçbir kullanıcı yüzeyinde gösterilmez; "Planlanmadı" rozeti kalkar (ayrıntı: [Aşama 6 spec'i §2](2026-10-28-ubikit-asama6-gunluk-araclar-design.md)).
+> **Karar (2026-10-28):** Aşama 3 ve 10 yapılmayacak (Aşama 10 sonradan tamamen kaldırıldı, 2026-11-27); Aşama 6'da yalnız `quick_launcher`, `quick_toggles`, `cleaning_mode` ve `scratchpad` yapılır (`radial_menu`, `command_bar`, `wallpaper` yapılmayacak); sıra 6 → 7 → 8 → 9. Planlanmayan ve `support = none` girdiler katalogda saklı kimlik olarak kalır ama hiçbir kullanıcı yüzeyinde gösterilmez; "Planlanmadı" rozeti kalkar (ayrıntı: [Aşama 6 spec'i §2](2026-10-28-ubikit-asama6-gunluk-araclar-design.md)).
 
 **Ubuntu'da olmayanlar:** Music engelleyici, XDR ekstra parlaklık, sabit Space sırası (GNOME'da
 zaten sabit), Finder F2 (Nautilus'ta yerleşik), yeşil düğmeyle tam ekran (GNOME maximize zaten
