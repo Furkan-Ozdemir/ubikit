@@ -293,6 +293,11 @@ impl ScratchpadUi {
         if !self.is_visible() {
             return;
         }
+        if running && !was_running {
+            // A feature that starts (again) begins with `visible: false`,
+            // also inside the same ubikitd process: tell it the window is up.
+            self.send("report_visible", json!({"visible": true}));
+        }
         let unsaved = self.queue.borrow().has_unsaved();
         if self.busy.get() {
             // The running load may already be past the document: merge
