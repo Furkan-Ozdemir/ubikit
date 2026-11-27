@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ubikit-core", "crates/ubikitd", "crates/ubikit-settings", "crates/ubikit-helper", "crates/ubikit-shelf"]
+members = ["crates/ubikit-core", "crates/ubikitd", "crates/ubikit-settings", "crates/ubikit-helper", "crates/ubikit-shelf", "crates/ubikit-scratchpad"]
 
 [workspace.package]
 version = "0.1.0"
@@ -25,6 +25,7 @@ glib = "0.22"
 glib-unix = "0.22"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+sourceview5 = { version = "0.11.2", features = ["v5_12", "gtk_v4_14"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-journald = "0.3"

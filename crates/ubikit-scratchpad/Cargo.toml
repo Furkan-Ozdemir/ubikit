@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "ubikit-scratchpad"
+description = "Ubikit Scratchpad: a quick tabbed notes window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = ["sourceview"]
+sourceview = ["dep:sourceview5"]
+
+[dependencies]
+adw.workspace = true
+futures-util.workspace = true
+gettext-rs.workspace = true
+gio.workspace = true
+glib.workspace = true
+glib-unix.workspace = true
+gtk.workspace = true
+serde_json.workspace = true
+sourceview5 = { workspace = true, optional = true }
+ubikit-core.workspace = true
+zbus.workspace = true
