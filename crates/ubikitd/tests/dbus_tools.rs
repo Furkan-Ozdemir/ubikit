@@ -133,6 +133,66 @@ fn cleaning_mode_requests_and_reports_over_dbus() {
     );
 }
 
+#[test]
+fn quick_launcher_layout_and_open_over_dbus() {
+    guard!();
+    let home = FakeHome::new("tools-launcher");
+    let (_daemon, conn) = start_tools(&home, "{}");
+    let p = proxy(&conn);
+    assert_eq!(feature(&catalog(&p), "quick_launcher")["implemented"], true);
+    install(&p, "quick_launcher");
+    let s = state(&p, "quick_launcher");
+    for key in [
+        "status",
+        "shortcut_enabled",
+        "shortcut",
+        "shortcut_ready",
+        "shortcut_error",
+        "show_in_panel",
+        "open_seq",
+        "order",
+        "hidden",
+    ] {
+        assert!(s.get(key).is_some(), "{key}");
+    }
+    assert_eq!(s["shortcut"], "<Control><Super>v");
+    assert_eq!(s["shortcut_ready"], true);
+    assert_eq!(s["open_seq"], 0);
+    // `keep_awake` after `shelf` keeps `shelf` first (core
+    // `unknown_and_repeated_ids_are_dropped`).
+    let s = invoke(
+        &p,
+        "quick_launcher",
+        "set_layout",
+        json!({"order": ["shelf", "keep_awake", "nope"], "hidden": ["mic_mute", "nope"]}),
+    );
+    let order = s["order"].as_array().unwrap();
+    assert_eq!((order.len(), order[0].as_str()), (17, Some("shelf")));
+    assert_eq!(s["hidden"], json!(["mic_mute"]));
+    let keys = &parse(p.export_settings().unwrap())["keys"];
+    assert_eq!(
+        keys["io.github.furkan.Ubikit.quick-launcher/item-order"],
+        s["order"]
+    );
+    assert_eq!(
+        keys["io.github.furkan.Ubikit.quick-launcher/hidden-items"],
+        json!(["mic_mute"])
+    );
+    assert_eq!(
+        error_name(
+            p.invoke(
+                "quick_launcher",
+                "set_layout",
+                r#"{"order": "x", "hidden": []}"#
+            )
+            .unwrap_err()
+        ),
+        format!("{ERR}.InvalidArgs")
+    );
+    let s = invoke(&p, "quick_launcher", "open", json!({}));
+    assert_eq!(s["open_seq"], 1);
+}
+
 /// Unit-test system (quick_toggles.rs): a fixed root, a USB drive with two
 /// volumes and a second USB drive whose eject fails.
 const TOGGLES_SYSTEM: &str = r#"{
@@ -440,8 +500,20 @@ fn phase_six_states_internal_actions_and_exports() {
     let home = FakeHome::new("tools-phase-six");
     let (_daemon, conn) = start_tools(&home, TOGGLES_SYSTEM);
     let p = proxy(&conn);
-    // quick_launcher has no service side yet (Task 20 adds it).
-    let fields: [(&str, &[&str]); 3] = [
+    let fields: [(&str, &[&str]); 4] = [
+        (
+            "quick_launcher",
+            &[
+                "shortcut_enabled",
+                "shortcut",
+                "shortcut_ready",
+                "shortcut_error",
+                "show_in_panel",
+                "open_seq",
+                "order",
+                "hidden",
+            ],
+        ),
         (
             "quick_toggles",
             &[
