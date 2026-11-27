@@ -409,9 +409,58 @@ impl Unwritten {
     }
 }
 
-/// Focus left the window: hide unless pinned or one of our dialogs has it.
-pub fn should_hide(pinned: bool, dialog_open: bool, active: bool) -> bool {
-    !active && !pinned && !dialog_open
+/// Focus left the window: hide unless pinned, one of our dialogs has it, or
+/// the compositor is moving or resizing the window (`grabbed`).
+pub fn should_hide(pinned: bool, dialog_open: bool, grabbed: bool, active: bool) -> bool {
+    !active && !pinned && !dialog_open && !grabbed
+}
+
+/// What a focus or grab change does to the hide-on-focus-loss wait.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settle {
+    /// Start (or restart) the wait; `FocusHold::should_hide` decides at its end.
+    Start,
+    /// Drop a running wait.
+    Cancel,
+    /// Leave the wait as it is.
+    Keep,
+}
+
+/// Holds the hide while the compositor's move or resize grab lasts. On
+/// Wayland the grab takes the keyboard focus away exactly as a click outside
+/// would, and the window cannot tell the two apart; the extension sees the
+/// grab and reports it through the daemon state (`grabbed`, §10.2).
+#[derive(Debug, Default)]
+pub struct FocusHold {
+    grabbed: bool,
+}
+
+impl FocusHold {
+    /// `is-active` changed.
+    pub fn focus_changed(&self, active: bool) -> Settle {
+        if active || self.grabbed {
+            Settle::Cancel
+        } else {
+            Settle::Start
+        }
+    }
+
+    /// The state's `grabbed` arrived; `active` is the window's focus now.
+    /// A grab that ends while the focus is still away gets the usual wait,
+    /// so a focus that comes back a moment later still keeps the window.
+    pub fn grab_changed(&mut self, grabbed: bool, active: bool) -> Settle {
+        let was = std::mem::replace(&mut self.grabbed, grabbed);
+        match (was, grabbed) {
+            (false, true) => Settle::Cancel,
+            (true, false) if !active => Settle::Start,
+            _ => Settle::Keep,
+        }
+    }
+
+    /// The wait ended.
+    pub fn should_hide(&self, pinned: bool, dialog_open: bool, active: bool) -> bool {
+        should_hide(pinned, dialog_open, self.grabbed, active)
+    }
 }
 
 /// Suggested file name for "Save as file": "<name> yyyy-MM-dd.txt".
@@ -882,12 +931,36 @@ mod tests {
     }
 
     #[test]
+    fn a_move_or_resize_grab_never_counts_as_outside() {
+        let mut h = FocusHold::default();
+        // No grab: focus loss starts the settle wait, and the wait hides.
+        assert_eq!(h.focus_changed(false), Settle::Start);
+        assert_eq!(h.focus_changed(true), Settle::Cancel);
+        assert!(h.should_hide(false, false, false));
+        // The compositor took the focus for its grab: hold.
+        assert_eq!(h.grab_changed(true, false), Settle::Cancel);
+        assert_eq!(h.focus_changed(false), Settle::Cancel);
+        assert!(!h.should_hide(false, false, false));
+        assert_eq!(h.grab_changed(true, false), Settle::Keep);
+        // The grab ended and the focus came back: nothing to do.
+        assert_eq!(h.grab_changed(false, true), Settle::Keep);
+        // Grab, then its end while the focus is still away: the usual wait, then hide.
+        assert_eq!(h.grab_changed(true, false), Settle::Cancel);
+        assert_eq!(h.grab_changed(false, false), Settle::Start);
+        assert!(h.should_hide(false, false, false));
+        // Pin and dialogs still hold, and the focus coming back cancels.
+        assert!(!h.should_hide(true, false, false) && !h.should_hide(false, true, false));
+        assert!(!h.should_hide(false, false, true));
+    }
+
+    #[test]
     fn small_rules() {
-        assert!(should_hide(false, false, false));
+        assert!(should_hide(false, false, false, false));
         assert!(
-            !should_hide(true, false, false)
-                && !should_hide(false, true, false)
-                && !should_hide(false, false, true)
+            !should_hide(true, false, false, false)
+                && !should_hide(false, true, false, false)
+                && !should_hide(false, false, true, false)
+                && !should_hide(false, false, false, true)
         );
         assert_eq!(
             export_name("Alışveriş", (2026, 10, 28)),

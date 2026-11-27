@@ -23,8 +23,8 @@ use crate::export;
 use crate::format_bar;
 use crate::i18n::fill;
 use crate::logic::{
-    after_flush, band, discard_confirmed, hide_request, merge, opacity_alpha, should_hide,
-    tab_title, Band, BandAction, HideStep, PadAction, SaveQueue, Unwritten, WindowPad, COPIED_MS,
+    after_flush, band, discard_confirmed, hide_request, merge, opacity_alpha, tab_title, Band,
+    BandAction, FocusHold, HideStep, PadAction, SaveQueue, Settle, Unwritten, WindowPad, COPIED_MS,
 };
 use crate::preview::Preview;
 
@@ -164,6 +164,8 @@ pub struct ScratchpadUi {
     save_timer: RefCell<Option<glib::SourceId>>,
     copied_timer: RefCell<Option<glib::SourceId>>,
     focus_timer: RefCell<Option<glib::SourceId>>,
+    /// The compositor's move/resize grab, as the daemon state reports it.
+    focus_hold: RefCell<FocusHold>,
 }
 
 impl ScratchpadUi {
@@ -196,6 +198,7 @@ impl ScratchpadUi {
             save_timer: RefCell::new(None),
             copied_timer: RefCell::new(None),
             focus_timer: RefCell::new(None),
+            focus_hold: RefCell::new(FocusHold::default()),
         })
     }
 
@@ -293,6 +296,8 @@ impl ScratchpadUi {
         if !self.is_visible() {
             return;
         }
+        let grabbed = self.state.borrow()["grabbed"] == true;
+        self.grab_changed(grabbed);
         if running && !was_running {
             // A feature that starts (again) begins with `visible: false`,
             // also inside the same ubikitd process: tell it the window is up.
@@ -787,6 +792,7 @@ impl ScratchpadUi {
         *self.save_notice.borrow_mut() = None;
         self.mode.set(Mode::Loading);
         self.dialogs.set(0);
+        *self.focus_hold.borrow_mut() = FocusHold::default();
         self.send("report_visible", json!({"visible": false}));
         w.window.destroy();
     }
@@ -832,10 +838,29 @@ impl ScratchpadUi {
     /// `is-active` changed. Opening or closing a menu flips it for a moment
     /// on Wayland, so the hiding rule is applied once it settles.
     fn focus_lost(&self, active: bool) {
+        let settle = self.focus_hold.borrow().focus_changed(active);
+        self.settle(settle);
+    }
+
+    /// The daemon state's `grabbed`: the compositor is moving or resizing
+    /// the window (it takes the focus away meanwhile), or has finished.
+    fn grab_changed(&self, grabbed: bool) {
+        let Some(w) = self.widgets() else { return };
+        let settle = self
+            .focus_hold
+            .borrow_mut()
+            .grab_changed(grabbed, w.window.is_active());
+        self.settle(settle);
+    }
+
+    fn settle(&self, settle: Settle) {
+        if settle == Settle::Keep {
+            return;
+        }
         if let Some(id) = self.focus_timer.borrow_mut().take() {
             id.remove();
         }
-        if active {
+        if settle == Settle::Cancel {
             return;
         }
         let weak = self.me.clone();
@@ -845,7 +870,11 @@ impl ScratchpadUi {
             let Some(w) = ui.widgets() else { return };
             // An open menu (ours, the tab menu, the editor's) counts as a dialog.
             let dialog_open = ui.dialogs.get() > 0 || popover_open(w.window.upcast_ref());
-            if should_hide(ui.pinned(), dialog_open, w.window.is_active()) {
+            let hide =
+                ui.focus_hold
+                    .borrow()
+                    .should_hide(ui.pinned(), dialog_open, w.window.is_active());
+            if hide {
                 ui.request_hide(false);
             }
         });
