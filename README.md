@@ -71,9 +71,15 @@ Phase 6 (Daily Tools) is in progress; Phases 7, 8 and 9 come next. Phase 3 is no
 ## Build
 
 ```bash
-sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libclang-dev gettext libpulse-dev
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libclang-dev gettext libpulse-dev \
+    libgtksourceview-5-dev
 make build
 ```
+
+The Scratchpad editor uses GtkSourceView 5 (`libgtksourceview-5-dev`). `make build` and `make install` use
+it; `make install` stops and names the package if it is missing. Without it, the Scratchpad still builds
+with a plain GTK text view: `cargo build --release -p ubikit-scratchpad --no-default-features`, and the rest
+with `cargo build --release --workspace --exclude ubikit-scratchpad`.
 
 At runtime the sound features need PipeWire with pipewire-pulse and WirePlumber (Ubuntu's default)
 and `pw-metadata` from `pipewire-bin`.
@@ -89,7 +95,7 @@ make install
 ```
 
 Log out and back in once so GNOME Shell loads the extension, then open the Ubikit icon in the top bar.
-Remove it with `make uninstall` (`./packaging/uninstall.sh --purge` also deletes settings).
+Remove it with `make uninstall` (`./packaging/uninstall.sh --purge` also deletes settings and Scratchpad notes).
 
 ## Optional packages (you install them)
 
