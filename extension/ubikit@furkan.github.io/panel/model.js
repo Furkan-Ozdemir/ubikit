@@ -66,6 +66,8 @@ export const KEYBINDINGS = [
         modes: ['NORMAL', 'OVERVIEW']},
     {feature: 'scratchpad', key: 'ubikit-scratchpad-shortcut', schema: 'io.github.furkan.Ubikit.scratchpad',
         modes: ['NORMAL', 'OVERVIEW']},
+    {feature: 'quick_launcher', key: 'ubikit-quick-launcher-shortcut', schema: 'io.github.furkan.Ubikit.quick-launcher',
+        modes: ['NORMAL', 'OVERVIEW']},
 ];
 
 /**
@@ -92,6 +94,7 @@ const ACTIVATIONS = {
     paste_plain: 'paste-plain',
     shelf: 'shelf',
     scratchpad: 'scratchpad',
+    quick_launcher: 'launcher',
 };
 
 /** What a feature's shortcut does. */
