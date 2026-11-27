@@ -2,6 +2,8 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {CleaningMode} from './cleaning/cleaning-mode.js';
+import {shellCleaningEnv} from './cleaning/shell-env.js';
 import {ClipboardCore} from './clipboard/core.js';
 import {UbikitIndicator} from './panel/indicator.js';
 import {ShelfShell} from './shelf/shelf-shell.js';
@@ -24,9 +26,20 @@ export default class UbikitExtension extends Extension {
             indicatorAnchor: () => this._indicator?.anchorPoint() ?? {x: 0, y: 0},
         });
         this._shelfShell.enable();
+        // The lock is local to this Shell (D33): a new CleaningMode never carries one.
+        this._cleaning = new CleaningMode({
+            client,
+            env: shellCleaningEnv({closeMenu: () => this._indicator?.menu.close()}),
+        });
+        this._cleaningListener = client.addStatesListener(states => this._cleaning?.onStates(states));
     }
 
     disable() {
+        // First: a running lock ends synchronously, before anything else goes (spec §9.2).
+        this._cleaning?.destroy();
+        this._cleaning = null;
+        this._indicator?.client?.removeStatesListener(this._cleaningListener);
+        this._cleaningListener = 0;
         this._shelfShell?.disable();
         this._shelfShell = null;
         this._indicator?.client?.removeStatesListener(this._shelfListener);

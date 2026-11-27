@@ -15,19 +15,18 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {UbikitClient} from '../dbus/client.js';
 import {activeShelfShell} from '../shelf/shelf-shell.js';
 import {clipboardCore, ShortcutManager, showMicOutcome} from '../shortcuts.js';
-import {ClipboardCard} from './clipboard-card.js';
 import {HistoryStore} from './graph-model.js';
 import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
 import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender, visibleFeatures} from './model.js';
 import {ReadoutView} from './readouts.js';
-import {ShelfCard, shelfIcon} from './shelf-card.js';
+import {shelfIcon} from './shelf-card.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 import {SystemView} from './system.js';
 import {monitorPrefs} from './system-model.js';
 import {ShelfButton, TopbarExtras} from './topbar-extras.js';
+import {hasToolCard, toolCardFactory} from './tool-cards.js';
 import {visibleToolCards} from './tools-model.js';
-import {UrlCard} from './url-card.js';
 
 // Shared System Monitor settings (spec §5.1); the extension only reads them.
 const MONITOR_SCHEMA = 'io.github.furkan.Ubikit.monitor';
@@ -39,21 +38,6 @@ const TAB_LABELS = {
     controls: () => _('Controls'),
     tools: () => _('Tools'),
 };
-
-// Tools tab cards, created while the tab is shown (spec §16.3–16.5).
-// factory({client, extensionPath, getStates, closeMenu}) → {actor, update(), onMenuOpen(), onMenuClose(), destroy()}
-const TOOL_FACTORIES = new Map();
-
-export function registerToolCard(id, factory) {
-    TOOL_FACTORIES.set(id, factory);
-}
-
-registerToolCard('clipboard', ({client, extensionPath, getStates}) =>
-    new ClipboardCard({client, extensionPath, getState: () => getStates().get('clipboard_history') ?? null}));
-registerToolCard('url', ({client, extensionPath, getStates}) =>
-    new UrlCard({client, extensionPath, getState: () => getStates().get('url_cleaner') ?? null}));
-registerToolCard('shelf', ({client, extensionPath, getStates, closeMenu}) =>
-    new ShelfCard({client, extensionPath, closeMenu, getState: () => getStates().get('shelf') ?? null}));
 
 const DURATIONS = [
     [15, () => _('For 15 minutes')],
@@ -382,7 +366,7 @@ class UbikitIndicator extends PanelMenu.Button {
     _toolCardIds() {
         const installed = new Set((this._catalog?.features ?? [])
             .filter(f => f.installed && f.implemented).map(f => f.id));
-        return visibleToolCards(this._states, installed).filter(id => TOOL_FACTORIES.has(id));
+        return visibleToolCards(this._states, installed).filter(id => hasToolCard(id));
     }
 
     // Runs from _render (an idle), never inside a card's own handler.
@@ -393,7 +377,7 @@ class UbikitIndicator extends PanelMenu.Button {
             this._dropToolCards();
             this._toolOrder = order;
             for (const id of ids) {
-                const card = TOOL_FACTORIES.get(id)({client: this._client, extensionPath: this._extensionPath,
+                const card = toolCardFactory(id)({client: this._client, extensionPath: this._extensionPath,
                     getStates: () => this._states, closeMenu: () => this.menu.close()});
                 const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
                     style_class: 'ubikit-tool-item'});
