@@ -50,10 +50,6 @@ impl Hub {
                     &feature.description,
                 );
                 match availability(feature) {
-                    Availability::Unsupported => {
-                        row.set_sensitive(false);
-                        row.add_suffix(&badge(&gettext("Not available on Ubuntu"), "dim-label"));
-                    }
                     Availability::Installable => {
                         row.add_suffix(&badges(feature));
                         let switch = gtk::Switch::builder().valign(gtk::Align::Center).build();
@@ -61,11 +57,6 @@ impl Hub {
                         row.add_suffix(&switch);
                         row.set_activatable_widget(Some(&switch));
                         rows.insert(feature.id.clone(), (row.clone(), switch));
-                    }
-                    // Sensitive, so the description stays readable; no switch.
-                    Availability::NotPlanned => {
-                        row.add_suffix(&badges(feature));
-                        row.add_suffix(&badge(&labels::unplanned(), "dim-label"));
                     }
                     Availability::ComingSoon(phase) => {
                         row.add_suffix(&badges(feature));
@@ -113,19 +104,14 @@ impl Hub {
 /// What a hub row offers for a catalog entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Availability {
-    Unsupported,
     Installable,
-    NotPlanned,
     ComingSoon(u8),
 }
 
+/// Hidden entries never reach the hub: `Catalog::parse` drops them.
 fn availability(feature: &FeatureInfo) -> Availability {
-    if feature.support == "none" {
-        Availability::Unsupported
-    } else if feature.implemented {
+    if feature.implemented {
         Availability::Installable
-    } else if !feature.planned {
-        Availability::NotPlanned
     } else {
         Availability::ComingSoon(feature.phase)
     }
@@ -241,27 +227,14 @@ mod tests {
     }
 
     #[test]
-    fn rows_show_install_coming_soon_not_planned_or_unsupported() {
-        assert_eq!(
-            availability(&feature("none", false, true, 5)),
-            Availability::Unsupported
-        );
+    fn rows_show_install_or_coming_soon() {
         assert_eq!(
             availability(&feature("full", true, true, 5)),
             Availability::Installable
         );
         assert_eq!(
-            availability(&feature("partial", false, false, 4)),
-            Availability::NotPlanned
-        );
-        assert_eq!(
-            availability(&feature("partial", false, true, 3)),
-            Availability::ComingSoon(3)
-        );
-        // Unsupported wins even for a dropped phase.
-        assert_eq!(
-            availability(&feature("none", false, false, 4)),
-            Availability::Unsupported
+            availability(&feature("partial", false, true, 7)),
+            Availability::ComingSoon(7)
         );
     }
 }

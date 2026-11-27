@@ -7,9 +7,10 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
-import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_} from './i18n/gettext.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {activeLauncherPanel} from './launcher/active.js';
 import {actionModeFlags, activationOf, showOnAllMonitors, wantedKeybindings} from './panel/model.js';
 import {activeShelfShell} from './shelf/shelf-shell.js';
 
@@ -203,6 +204,14 @@ export class ShortcutManager {
                 else
                     this._client.invoke('shelf', 'toggle', {reason: 'shortcut', x, y});
             });
+            break;
+        case 'scratchpad':
+            // The daemon shows or hides the window; ScratchpadShell places it.
+            this._afterOverview(() => this._client.invoke('scratchpad', 'toggle'));
+            break;
+        case 'launcher':
+            // The overview closes first (spec §14.1); the panel opens on the pointer's monitor.
+            this._afterOverview(() => activeLauncherPanel()?.toggle());
             break;
         }
     }

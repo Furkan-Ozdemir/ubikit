@@ -106,6 +106,20 @@ impl Api {
         Api { tx }
     }
 
+    /// Restart/Quit answer once the apps have quit (or it was given up).
+    async fn quit_or_restart(
+        &self,
+        make: impl FnOnce(crate::app::QuitReply) -> Msg,
+    ) -> Result<(), ApiError> {
+        let (reply, answer) = oneshot::channel();
+        let closed = || ApiError::Failed(gettext("The service is shutting down"));
+        self.tx.send(make(reply)).await.map_err(|_| closed())?;
+        answer
+            .await
+            .map_err(|_| closed())?
+            .map_err(ApiError::Failed)
+    }
+
     async fn call<T>(&self, make: impl FnOnce(Reply<T>) -> Call) -> Result<T, ApiError> {
         let (reply, response) = oneshot::channel();
         let closed = || ApiError::Failed(gettext("The service is shutting down"));
@@ -190,6 +204,22 @@ impl Api {
 
     async fn import_settings(&self, json: String) -> Result<String, ApiError> {
         self.call(|reply| Call::Import { text: json, reply }).await
+    }
+
+    /// Restarts the service after the scratchpad and the shelf have quit
+    /// with their saves, so every Ubikit process picks up a new language
+    /// (spec §27). Answers once they quit, then the service leaves; fails
+    /// (and the service runs on) when one of them does not.
+    async fn restart(&self) -> Result<(), ApiError> {
+        self.quit_or_restart(Msg::Restart).await
+    }
+
+    /// Stops the service until it is started again (spec §28): the
+    /// scratchpad and the shelf quit with their saves, every feature stops
+    /// and systemd does not restart it. Answers once the apps quit; fails (and
+    /// the service runs on) when one of them does not.
+    async fn quit(&self) -> Result<(), ApiError> {
+        self.quit_or_restart(Msg::Quit).await
     }
 
     #[zbus(property)]

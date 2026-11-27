@@ -19,7 +19,7 @@ use ubikit_core::monitor::alerts::Cooldown;
 use ubikit_core::monitor::cpu::{parse_proc_stat, topology_groups, CoreGroup, CoreMeter, CpuMeter};
 use ubikit_core::monitor::disk::{
     build_volumes, merge_smart, parse_diskstats, parse_mountinfo, BlockInfo, DiskCounters, IoMeter,
-    SmartView, VolumeNames,
+    SmartView, VolumeNames, VolumeView,
 };
 use ubikit_core::monitor::gpu::{
     display_name, primary_gpu, usage_source, FdinfoMeter, GpuInfo, GpuView, UsageSource,
@@ -193,6 +193,28 @@ pub struct MetricsHub {
     cooldown: RefCell<Cooldown>,
     warned: RefCell<BTreeMap<String, Mono>>,
     names: RefCell<BTreeMap<String, Option<String>>>,
+}
+
+/// The mounted volumes as the disk monitor lists them; `None` when
+/// mountinfo cannot be read. Also used by quick_toggles (Phase 6 §8.2).
+pub fn current_volumes(sys: &dyn SystemSource) -> Option<Vec<VolumeView>> {
+    let text = sys.mountinfo().ok()?;
+    let blocks: BTreeMap<String, BlockInfo> = sys
+        .block_devices()
+        .into_iter()
+        .map(|b| (b.name.clone(), b))
+        .collect();
+    let (root, home) = (gettext("System"), gettext("Home"));
+    let stat = |m: &str| sys.statvfs(m).ok();
+    Some(build_volumes(
+        &parse_mountinfo(&text),
+        &blocks,
+        &stat,
+        &VolumeNames {
+            root: &root,
+            home: &home,
+        },
+    ))
 }
 
 fn mark(fresh: &mut Fresh, f: Family, k: Kind) {
@@ -1173,23 +1195,8 @@ impl MetricsHub {
         let need_volumes = has(Kind::DiskUsage)
             || ((has(Kind::DiskIo) || has(Kind::Smart)) && r.disk.volumes.is_empty());
         if need_volumes {
-            if let Ok(text) = sys.mountinfo() {
-                let blocks: BTreeMap<String, BlockInfo> = sys
-                    .block_devices()
-                    .into_iter()
-                    .map(|b| (b.name.clone(), b))
-                    .collect();
-                let (root, home) = (gettext("System"), gettext("Home"));
-                let stat = |m: &str| sys.statvfs(m).ok();
-                r.disk.volumes = build_volumes(
-                    &parse_mountinfo(&text),
-                    &blocks,
-                    &stat,
-                    &VolumeNames {
-                        root: &root,
-                        home: &home,
-                    },
-                );
+            if let Some(volumes) = current_volumes(&**sys) {
+                r.disk.volumes = volumes;
                 r.disk.usage_at = Some(now);
                 mark(fresh, Family::Disk, Kind::DiskUsage);
             }

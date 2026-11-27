@@ -43,6 +43,20 @@ pub const ENTRIES: &[SearchEntry] = &[
     // General
     SearchEntry {
         page: "general",
+        row: "language",
+        title: n_("Language"),
+        subtitle: "",
+        keywords: n_("language, dil, türkçe, english"),
+    },
+    SearchEntry {
+        page: "general",
+        row: "language-restart",
+        title: n_("Restart Ubikit to apply"),
+        subtitle: "",
+        keywords: "",
+    },
+    SearchEntry {
+        page: "general",
         row: "general-backup",
         title: n_("Back Up Settings"),
         subtitle: n_("Move your Ubikit setup to another computer or restore it later."),
@@ -929,6 +943,230 @@ pub const ENTRIES: &[SearchEntry] = &[
         ),
         keywords: n_("drag, drop, files"),
     },
+    // Cleaning Mode
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-lock-now",
+        title: n_("Lock keyboard now"),
+        subtitle: n_(
+            "Press Escape 5 times or click Unlock to unlock.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-keep-visible",
+        title: n_("Keep screen visible"),
+        subtitle: n_(
+            "Shows a discreet indicator in the corner of the screen instead of blacking out content. Clicks stay blocked.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-visible-note",
+        title: n_("Keep screen visible"),
+        subtitle: n_(
+            "On GNOME 46 clicks can't be blocked safely while the screen stays visible, so the screen goes dark while you clean.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-auto-unlock",
+        title: n_("Unlock automatically after"),
+        subtitle: n_(
+            "A safety net in case the keyboard and mouse both stop responding.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    SearchEntry {
+        page: "cleaning_mode",
+        row: "cleaning-mode-limits",
+        title: n_("What can't be blocked"),
+        subtitle: n_(
+            "Ctrl+Alt+F1–F12 (console switching) and the power button can't be blocked. Switching to a console ends cleaning mode.",
+        ),
+        keywords: n_("clean, keyboard, lock, wipe"),
+    },
+    // Quick Panel
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-open",
+        title: n_("Open quick panel"),
+        subtitle: n_(
+            "A floating panel with your favorite tools, summoned by a shortcut from anywhere.",
+        ),
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-edit-hint",
+        title: n_("Arrange tools"),
+        subtitle: n_(
+            "Use the tune button to choose, hide and drag the tools around.",
+        ),
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-shortcut-enabled",
+        title: n_("Quick panel shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "quick_launcher",
+        row: "quick-launcher-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("launcher, tools, grid, palette"),
+    },
+    // Quick Toggles
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-enabled",
+        title: n_("Enabled"),
+        subtitle: n_(
+            "One-click actions that GNOME's quick settings don't have, in the Controls tab and the quick panel.",
+        ),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-show-empty-trash",
+        title: n_("Empty the Trash"),
+        subtitle: n_("Always asks first. This can't be undone."),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-show-eject",
+        title: n_("Eject all disks"),
+        subtitle: "",
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-show-hidden-files",
+        title: n_("Show or hide hidden files"),
+        subtitle: n_("Files and file dialogs follow it right away."),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    SearchEntry {
+        page: "quick_toggles",
+        row: "quick-toggles-eject-excluded",
+        title: n_("Excluded Drives"),
+        subtitle: n_("Drives on this list are never ejected by Eject All."),
+        keywords: n_("trash, eject, disk, USB, hidden files, dotfiles"),
+    },
+    // Scratchpad
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-open",
+        title: n_("Open scratchpad"),
+        subtitle: n_(
+            "Floating pads for short-lived notes.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-shortcut-enabled",
+        title: n_("Scratchpad shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-shortcut",
+        title: n_("Shortcut"),
+        subtitle: "",
+        keywords: n_("keyboard, hotkey"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-retention",
+        title: n_("Clear on its own"),
+        subtitle: n_(
+            "Empties a pad's text, not the pad, when it opens.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-close-outside",
+        title: n_("Close when I click outside"),
+        subtitle: n_(
+            "The pin button changes this until the scratchpad closes.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-opacity",
+        title: n_("Background"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-text-size",
+        title: n_("Text size"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
+    SearchEntry {
+        page: "scratchpad",
+        row: "scratchpad-storage",
+        title: n_("Storage location"),
+        subtitle: n_(
+            "Not encrypted; only your account can read it. Not included in settings export.",
+        ),
+        keywords: n_("notes, notepad, memo, markdown, text"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1299,6 +1537,10 @@ mod tests {
             "nautilus_cut_paste" => include_str!("nautilus_cut_paste.rs").to_string(),
             "package_installer" => include_str!("package_installer.rs").to_string(),
             "shelf" => include_str!("shelf.rs").to_string(),
+            "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
+            "quick_launcher" => include_str!("quick_launcher.rs").to_string(),
+            "quick_toggles" => include_str!("quick_toggles.rs").to_string(),
+            "scratchpad" => include_str!("scratchpad.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),
             "monitor" => [
                 include_str!("monitor/mod.rs"),
@@ -1483,6 +1725,19 @@ mod tests {
         assert!(super::items(None)
             .iter()
             .all(|i| i.page == "hub" || i.page == "general"));
+        for hidden in [
+            "window_layout",
+            "super_key",
+            "wallpaper",
+            "nautilus_rename",
+            "extra_brightness",
+        ] {
+            let row = format!("feature:{hidden}");
+            assert!(
+                !items.iter().any(|i| i.row.as_deref() == Some(row.as_str())),
+                "{hidden}"
+            );
+        }
     }
 
     #[test]

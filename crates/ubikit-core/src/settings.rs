@@ -10,6 +10,9 @@ use crate::catalog::{self, ROOT_SCHEMA};
 pub const KEY_INSTALLED: &str = "installed-features";
 pub const KEY_HAS_ONBOARDED: &str = "has-onboarded";
 pub const KEY_LAST_PRESET: &str = "last-preset";
+/// The app-level language: `system`, `tr` or `en` (spec §27).
+pub const KEY_LANGUAGE: &str = "language";
+pub const LANGUAGES: &[&str] = &["system", "tr", "en"];
 pub const KEY_ENABLED: &str = "enabled";
 pub const KEEP_AWAKE_DURATION: &str = "default-duration-minutes";
 pub const KEEP_AWAKE_PREVENT_IDLE: &str = "prevent-idle";
@@ -123,6 +126,24 @@ pub const SH_CLOSE_AFTER_DROP: &str = "close-after-drop";
 pub const SH_CLEAR_ON_CLOSE: &str = "clear-on-close";
 pub const PI_WATCH_DOWNLOADS: &str = "watch-downloads";
 pub const PI_TRASH_AFTER_INSTALL: &str = "trash-after-install";
+pub const QL_SHORTCUT_ENABLED: &str = "shortcut-enabled";
+pub const QL_SHORTCUT: &str = "ubikit-quick-launcher-shortcut";
+pub const QL_ITEM_ORDER: &str = "item-order";
+pub const QL_HIDDEN_ITEMS: &str = "hidden-items";
+pub const QL_SHOW_IN_PANEL: &str = "show-in-panel";
+pub const QT_SHOW_EMPTY_TRASH: &str = "show-empty-trash";
+pub const QT_SHOW_EJECT_DISKS: &str = "show-eject-disks";
+pub const QT_SHOW_HIDDEN_FILES: &str = "show-hidden-files";
+pub const CM_KEEP_SCREEN_VISIBLE: &str = "keep-screen-visible";
+pub const CM_AUTO_UNLOCK_MINUTES: &str = "auto-unlock-minutes";
+pub const CM_SHOW_IN_PANEL: &str = "show-in-panel";
+pub const SP_SHORTCUT_ENABLED: &str = "shortcut-enabled";
+pub const SP_SHORTCUT: &str = "ubikit-scratchpad-shortcut";
+pub const SP_RETENTION: &str = "retention";
+pub const SP_CLOSE_ON_CLICK_OUTSIDE: &str = "close-on-click-outside";
+pub const SP_BACKGROUND_OPACITY: &str = "background-opacity";
+pub const SP_TEXT_SIZE: &str = "text-size";
+pub const SP_SHOW_IN_PANEL: &str = "show-in-panel";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingValue {
@@ -236,6 +257,7 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
             vec![
                 (KEY_HAS_ONBOARDED, SettingValue::Bool(false)),
                 (KEY_INSTALLED, list(&[])),
+                (KEY_LANGUAGE, s("system")),
                 (KEY_LAST_PRESET, s("")),
                 (KEY_PRESET_OFFERED, list(&[])),
             ],
@@ -490,6 +512,48 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
                 (PI_TRASH_AFTER_INSTALL, SettingValue::Bool(true)),
             ],
         ),
+        (
+            catalog::schema_id("quick_launcher"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (QL_SHORTCUT_ENABLED, SettingValue::Bool(true)),
+                (QL_SHORTCUT, list(&["<Control><Super>v"])),
+                (QL_ITEM_ORDER, list(&[])),
+                (QL_HIDDEN_ITEMS, list(&[])),
+                (QL_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("quick_toggles"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (QT_SHOW_EMPTY_TRASH, SettingValue::Bool(true)),
+                (QT_SHOW_EJECT_DISKS, SettingValue::Bool(true)),
+                (QT_SHOW_HIDDEN_FILES, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("cleaning_mode"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (CM_KEEP_SCREEN_VISIBLE, SettingValue::Bool(false)),
+                (CM_AUTO_UNLOCK_MINUTES, SettingValue::U32(5)),
+                (CM_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("scratchpad"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (SP_SHORTCUT_ENABLED, SettingValue::Bool(false)),
+                (SP_SHORTCUT, list(&["<Control><Alt><Super>n"])),
+                (SP_RETENTION, s("never")),
+                (SP_CLOSE_ON_CLICK_OUTSIDE, SettingValue::Bool(true)),
+                (SP_BACKGROUND_OPACITY, SettingValue::U32(0)),
+                (SP_TEXT_SIZE, SettingValue::U32(13)),
+                (SP_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
     ]
 }
 
@@ -537,13 +601,29 @@ pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
             _ => {}
         }
     }
+    if schema == catalog::schema_id("cleaning_mode") && key == CM_AUTO_UNLOCK_MINUTES {
+        return Some((1, 60));
+    }
+    if schema == catalog::schema_id("scratchpad") {
+        match key {
+            SP_BACKGROUND_OPACITY => return Some((0, 100)),
+            SP_TEXT_SIZE => return Some((10, 22)),
+            _ => {}
+        }
+    }
     None
 }
 
 /// The `<choices>` of a string key, if the schema declares them (§5.3).
 pub fn str_choices(schema: &str, key: &str) -> Option<&'static [&'static str]> {
+    if schema == ROOT_SCHEMA && key == KEY_LANGUAGE {
+        return Some(LANGUAGES);
+    }
     if schema == catalog::schema_id("shelf") && key == SH_DROP_ZONE_PLACEMENT {
         return Some(&["indicator", "top-center"]);
+    }
+    if schema == catalog::schema_id("scratchpad") && key == SP_RETENTION {
+        return Some(&["never", "day", "week", "month"]);
     }
     if schema != MONITOR_SCHEMA {
         return None;
@@ -730,6 +810,10 @@ mod tests {
                 catalog::schema_id("shelf"),
                 catalog::schema_id("nautilus_cut_paste"),
                 catalog::schema_id("package_installer"),
+                catalog::schema_id("quick_launcher"),
+                catalog::schema_id("quick_toggles"),
+                catalog::schema_id("cleaning_mode"),
+                catalog::schema_id("scratchpad"),
             ]
         );
         assert_eq!(
@@ -737,13 +821,57 @@ mod tests {
             vec![
                 "has-onboarded",
                 "installed-features",
+                "language",
                 "last-preset",
                 "preset-offered"
             ]
         );
+        assert_eq!(
+            get_str(&b, ROOT_SCHEMA, KEY_LANGUAGE),
+            Some("system".into())
+        );
+        assert_eq!(
+            str_choices(ROOT_SCHEMA, KEY_LANGUAGE),
+            Some(&["system", "tr", "en"][..])
+        );
+        assert!(!b.range_check(ROOT_SCHEMA, KEY_LANGUAGE, &SettingValue::Str("de".into())));
         let total: usize = b.schemas().iter().map(|s| b.keys(s).len()).sum();
-        assert_eq!(total, 125);
+        assert_eq!(total, 148);
         assert_eq!(b.keys(MONITOR_SCHEMA).len(), 34);
+    }
+
+    #[test]
+    fn phase_six_schemas_have_their_ranges_and_choices() {
+        let id = catalog::schema_id;
+        assert_eq!(
+            u32_range(&id("cleaning_mode"), CM_AUTO_UNLOCK_MINUTES),
+            Some((1, 60))
+        );
+        assert_eq!(
+            u32_range(&id("scratchpad"), SP_BACKGROUND_OPACITY),
+            Some((0, 100))
+        );
+        assert_eq!(u32_range(&id("scratchpad"), SP_TEXT_SIZE), Some((10, 22)));
+        assert_eq!(
+            str_choices(&id("scratchpad"), SP_RETENTION),
+            Some(&["never", "day", "week", "month"][..])
+        );
+        let defaults = schema_defaults();
+        let keys = |f: &str| {
+            defaults
+                .iter()
+                .find(|(s, _)| *s == id(f))
+                .map(|(_, k)| k.len())
+        };
+        assert_eq!(
+            (
+                keys("quick_launcher"),
+                keys("quick_toggles"),
+                keys("cleaning_mode"),
+                keys("scratchpad")
+            ),
+            (Some(6), Some(4), Some(4), Some(8))
+        );
     }
 
     #[test]

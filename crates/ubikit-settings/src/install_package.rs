@@ -477,7 +477,9 @@ impl Ui {
             };
             match app_for_desktop_file(&file) {
                 Some(info) => {
-                    if let Err(e) = info.launch(&[], None::<&gio::AppLaunchContext>) {
+                    if let Err(e) =
+                        info.launch(&[], Some(&ubikit_core::language::launch::context()))
+                    {
                         ui.show_reason(&e.to_string());
                     }
                 }

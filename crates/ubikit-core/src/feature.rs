@@ -69,4 +69,10 @@ pub trait Feature {
     async fn settings_changed(&mut self, _ctx: &FeatureCtx<'_>) {}
     /// Feature-specific state fields; the runtime adds `status` and `message`.
     fn state(&self) -> Map<String, Value>;
+    /// Fields published while the feature is not running (stopped or in
+    /// error), such as a final save that failed on the way down. Empty by
+    /// default; `status` and `message` stay the runtime's.
+    fn stopped_state(&self) -> Map<String, Value> {
+        Map::new()
+    }
 }

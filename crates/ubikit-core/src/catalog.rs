@@ -23,19 +23,17 @@ pub enum Group {
     Sound,
     EnergyDisplay,
     Tools,
-    DynamicIsland,
     Monitor,
 }
 
 impl Group {
-    pub const ALL: [Group; 8] = [
+    pub const ALL: [Group; 7] = [
         Group::WindowsDock,
         Group::MouseKeyboard,
         Group::ClipboardFiles,
         Group::Sound,
         Group::EnergyDisplay,
         Group::Tools,
-        Group::DynamicIsland,
         Group::Monitor,
     ];
 
@@ -48,7 +46,6 @@ impl Group {
             Group::Sound => n_("Sound"),
             Group::EnergyDisplay => n_("Energy and Display"),
             Group::Tools => n_("Tools"),
-            Group::DynamicIsland => n_("Dynamic Island"),
             Group::Monitor => n_("System Monitor"),
         }
     }
@@ -105,10 +102,27 @@ pub enum PanelTab {
     Tools,
 }
 
-/// Roadmap phases the user decided not to build (Phase 5 spec §2). Their
-/// entries stay in the catalog (IDs are permanent) and the hub shows them
-/// as "Not planned".
-pub const DROPPED_PHASES: &[u8] = &[4];
+/// Roadmap phases the user decided not to build (Phase 5 spec §2, Phase 6 spec §2).
+pub const DROPPED_PHASES: &[u8] = &[3, 4];
+/// Single features dropped from a phase that is still built (Phase 6 spec §2).
+pub const DROPPED_IDS: &[&str] = &["radial_menu", "command_bar", "wallpaper"];
+/// Ids removed from the catalog for good (Dynamic Island, the old Phase 10,
+/// removed 2026-11-27). Settings may still name them; they are never reused.
+pub const RETIRED_IDS: &[&str] = &[
+    "island",
+    "island_calendar",
+    "island_notifications",
+    "island_gestures",
+    "island_timer",
+    "island_accessories",
+    "island_lyrics",
+    "island_queue",
+    "island_live_equalizer",
+    "island_downloads",
+    "island_agents",
+    "island_watch",
+    "island_mascot",
+];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Entry {
@@ -133,10 +147,20 @@ impl Entry {
         }
     }
 
-    /// Whether the feature is still on the roadmap (its phase was not dropped).
+    /// Still on the roadmap: neither its phase nor the feature itself was dropped.
     pub fn planned(&self) -> bool {
-        !DROPPED_PHASES.contains(&self.phase)
+        !DROPPED_PHASES.contains(&self.phase) && !DROPPED_IDS.contains(&self.id)
     }
+
+    /// Shown to the user anywhere: planned and supported on Ubuntu.
+    pub fn visible(&self) -> bool {
+        self.planned() && self.support != Support::None
+    }
+}
+
+/// The entries every user-facing surface lists, in catalog order.
+pub fn visible() -> impl Iterator<Item = &'static Entry> {
+    CATALOG.iter().filter(|e| e.visible())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -173,7 +197,6 @@ const CF: Group = Group::ClipboardFiles;
 const SO: Group = Group::Sound;
 const ED: Group = Group::EnergyDisplay;
 const TO: Group = Group::Tools;
-const DI: Group = Group::DynamicIsland;
 const MO: Group = Group::Monitor;
 
 const SHELL: Side = Side::Shell;
@@ -668,27 +691,29 @@ pub static CATALOG: &[Entry] = &[
     f(
         "quick_launcher",
         TO,
-        SHELL,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
         6,
         T_TOOLS,
         n_("Quick Panel"),
-        n_("Open a floating palette of favorite tools with a shortcut."),
-    ),
+        n_("A floating panel with your favorite tools, summoned by a shortcut from anywhere."),
+    )
+    .done(),
     f(
         "quick_toggles",
         TO,
         BOTH,
         IDLE,
         NO_PERM,
-        FULL,
+        PARTIAL,
         6,
         T_CONTROLS,
         n_("Quick Toggles"),
-        n_("Switch dark mode, hide desktop icons, eject disks, empty the trash and more."),
-    ),
+        n_("One-click actions like emptying the Trash and ejecting disks."),
+    )
+    .done(),
     f(
         "color_picker",
         TO,
@@ -716,15 +741,16 @@ pub static CATALOG: &[Entry] = &[
     f(
         "cleaning_mode",
         TO,
-        SHELL,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
         6,
         T_TOOLS,
         n_("Cleaning Mode"),
-        n_("Lock keyboard input while you clean the screen and keyboard."),
-    ),
+        n_("Locks the keyboard so you can clean safely."),
+    )
+    .done(),
     f(
         "media_tools",
         TO,
@@ -831,8 +857,9 @@ pub static CATALOG: &[Entry] = &[
         6,
         T_TOOLS,
         n_("Scratchpad"),
-        n_("Keep autosaved notes in tabs with Markdown preview."),
-    ),
+        n_("Floating pads for short-lived notes."),
+    )
+    .done(),
     f(
         "command_bar",
         TO,
@@ -892,163 +919,6 @@ pub static CATALOG: &[Entry] = &[
         T_TOOLS,
         n_("Port Manager"),
         n_("Find processes listening on network ports and stop them."),
-    ),
-    // Dynamic Island
-    f(
-        "island",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        PARTIAL,
-        10,
-        T_NONE,
-        n_("Dynamic Island"),
-        n_("Show music, notifications, timers and controls in a pill at the top center."),
-    ),
-    f(
-        "island_calendar",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Calendar"),
-        n_("Show upcoming events in the Dynamic Island."),
-    ),
-    f(
-        "island_notifications",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Notifications"),
-        n_("Show incoming notifications in the Dynamic Island."),
-    ),
-    f(
-        "island_gestures",
-        DI,
-        SHELL,
-        POINTER,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Gestures"),
-        n_("Swipe and scroll on the Dynamic Island to control media and volume."),
-    ),
-    f(
-        "island_timer",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Timer"),
-        n_("Run timers and a stopwatch in the Dynamic Island."),
-    ),
-    f(
-        "island_accessories",
-        DI,
-        BOTH,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Accessories"),
-        n_("Show battery levels of connected Bluetooth devices."),
-    ),
-    f(
-        "island_lyrics",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Lyrics"),
-        n_("Show synced lyrics for the playing song."),
-    ),
-    f(
-        "island_queue",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        PARTIAL,
-        10,
-        T_NONE,
-        n_("Island Queue"),
-        n_("Show what plays next when the player shares it."),
-    ),
-    f(
-        "island_live_equalizer",
-        DI,
-        BOTH,
-        CAPTURE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Live Equalizer"),
-        n_("Animate the Dynamic Island with the music's levels."),
-    ),
-    f(
-        "island_downloads",
-        DI,
-        BOTH,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Downloads"),
-        n_("Track finished downloads in the Dynamic Island."),
-    ),
-    f(
-        "island_agents",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("AI Agents"),
-        n_("Follow Claude, Codex, OpenCode and Copilot usage and limits."),
-    ),
-    f(
-        "island_watch",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Watch"),
-        n_("Watch a screen area and get notified when it changes."),
-    ),
-    f(
-        "island_mascot",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Mascot"),
-        n_("A small animated companion that lives in the Dynamic Island."),
     ),
     // System Monitor
     f(
@@ -1184,7 +1054,7 @@ mod tests {
                 e.id
             );
         }
-        assert_eq!(CATALOG.len(), 77);
+        assert_eq!(CATALOG.len(), 64);
     }
 
     #[test]
@@ -1197,7 +1067,7 @@ mod tests {
     #[test]
     fn entries_are_consistent() {
         for e in CATALOG {
-            assert!(e.phase <= 10, "{} phase", e.id);
+            assert!(e.phase <= 9, "{} phase", e.id);
             assert!(
                 !e.name.is_empty() && !e.description.is_empty(),
                 "{} text",
@@ -1218,18 +1088,32 @@ mod tests {
     }
 
     #[test]
-    fn dynamic_island_is_the_last_phase() {
-        for e in CATALOG {
-            if e.group == Group::DynamicIsland {
-                assert_eq!(e.phase, 10, "{} must be phase 10", e.id);
-            } else {
-                assert_ne!(e.phase, 10, "{} must not be phase 10", e.id);
-            }
+    fn retired_ids_are_never_reused() {
+        assert_eq!(
+            RETIRED_IDS,
+            &[
+                "island",
+                "island_calendar",
+                "island_notifications",
+                "island_gestures",
+                "island_timer",
+                "island_accessories",
+                "island_lyrics",
+                "island_queue",
+                "island_live_equalizer",
+                "island_downloads",
+                "island_agents",
+                "island_watch",
+                "island_mascot",
+            ]
+        );
+        for id in RETIRED_IDS {
+            assert!(find(id).is_none(), "{id} is retired");
         }
     }
 
     #[test]
-    fn implemented_set_matches_phase_five() {
+    fn implemented_set_matches_phase_six() {
         let implemented: Vec<_> = CATALOG
             .iter()
             .filter(|e| e.implemented)
@@ -1249,6 +1133,10 @@ mod tests {
                 "audio_priority",
                 "mic_mute",
                 "keep_awake",
+                "quick_launcher",
+                "quick_toggles",
+                "cleaning_mode",
+                "scratchpad",
                 "monitor_cpu",
                 "monitor_gpu",
                 "monitor_memory",
@@ -1374,7 +1262,16 @@ mod tests {
         assert_eq!(serde_json::to_value(Support::None).unwrap(), "none");
     }
 
-    const PHASE_FOUR: [&str; 13] = [
+    /// §2.1, every reason group in table order.
+    const HIDDEN: [&str; 27] = [
+        "switcher",
+        "dock_preview",
+        "dock_click",
+        "window_maximizer",
+        "window_layout",
+        "auto_quit",
+        "spaces_order",
+        "quit_window_protection",
         "scroll_inverter",
         "scroll_horizontal",
         "focus_follows_mouse",
@@ -1388,27 +1285,84 @@ mod tests {
         "keyboard_debounce",
         "text_snippets",
         "super_key",
+        "radial_menu",
+        "command_bar",
+        "wallpaper",
+        "nautilus_rename",
+        "music_block",
+        "extra_brightness",
     ];
 
     #[test]
-    fn phase_four_is_not_planned() {
-        assert_eq!(DROPPED_PHASES, &[4]);
-        let unplanned: Vec<_> = CATALOG
+    fn hidden_entries_are_reserved() {
+        assert_eq!(DROPPED_PHASES, &[3, 4]);
+        assert_eq!(DROPPED_IDS, &["radial_menu", "command_bar", "wallpaper"]);
+        let mut hidden: Vec<_> = CATALOG
             .iter()
-            .filter(|e| !e.planned())
+            .filter(|e| !e.visible())
             .map(|e| e.id)
             .collect();
-        assert_eq!(unplanned, PHASE_FOUR);
-        for id in PHASE_FOUR {
-            let e = find(id).unwrap();
-            assert_eq!(e.phase, 4, "{id}");
-            assert!(!e.implemented, "{id}");
+        let mut expected = HIDDEN.to_vec();
+        hidden.sort();
+        expected.sort();
+        assert_eq!(hidden, expected);
+        for id in HIDDEN {
+            assert!(!find(id).unwrap().implemented, "{id}");
         }
-        assert!(find("quit_window_protection").unwrap().planned());
+        assert_eq!(visible().count(), 37);
         for preset in crate::presets::PRESETS {
             for id in preset.features {
-                assert!(find(id).unwrap().planned(), "{} lists {id}", preset.id);
+                assert!(find(id).unwrap().visible(), "{} lists {id}", preset.id);
             }
+        }
+    }
+
+    #[test]
+    fn tools_entries_match_phase_six() {
+        let expected = [
+            (
+                "quick_launcher",
+                Side::Both,
+                Support::Full,
+                Some(PanelTab::Tools),
+                "Quick Panel",
+                "A floating panel with your favorite tools, summoned by a shortcut from anywhere.",
+            ),
+            (
+                "quick_toggles",
+                Side::Both,
+                Support::Partial,
+                Some(PanelTab::Controls),
+                "Quick Toggles",
+                "One-click actions like emptying the Trash and ejecting disks.",
+            ),
+            (
+                "cleaning_mode",
+                Side::Both,
+                Support::Full,
+                Some(PanelTab::Tools),
+                "Cleaning Mode",
+                "Locks the keyboard so you can clean safely.",
+            ),
+            (
+                "scratchpad",
+                Side::Both,
+                Support::Full,
+                Some(PanelTab::Tools),
+                "Scratchpad",
+                "Floating pads for short-lived notes.",
+            ),
+        ];
+        for (id, side, support, tab, name, description) in expected {
+            let e = find(id).unwrap();
+            assert_eq!(
+                (e.side, e.energy, e.support, e.panel_tab),
+                (side, Energy::Idle, support, tab),
+                "{id}"
+            );
+            assert!(e.permissions.is_empty(), "{id}");
+            assert_eq!((e.name, e.description), (name, description), "{id}");
+            assert!(e.visible() && e.implemented && e.phase == 6, "{id}");
         }
     }
 

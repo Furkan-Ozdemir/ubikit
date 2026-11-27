@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # xgettext reads our Rust sources with its C lexer (gettext 0.21 has no Rust
 # parser), so a lexer desync could silently drop a msgid. Verify that every
-# gettext("...") / n_("...") / ngettext("...") literal in the Rust files of
-# po/POTFILES, and the _("...") / ngettext("...") literals in the Python
-# files, made it into po/ubikit.pot.
+# gettext("...") / n_("...") / ngettext("...") literal and every
+# pgettext("context", "...") pair in the Rust files of po/POTFILES, and the
+# _("...") / ngettext("...") literals in the Python files, made it into
+# po/ubikit.pot.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -31,21 +32,40 @@ lines = [line.strip() for line in open(potfiles, encoding="utf-8") if line.strip
 rust_sources = [p for p in lines if p.endswith(".rs")]
 python_sources = [p for p in lines if p.endswith(".py")]
 
+
+def join(parts):
+    return "".join(unescape(part.strip()[1:-1]) for part in parts)
+
+
 msgids = set()
+contexts = set()
+context = None
 current = None
 for line in open(pot, encoding="utf-8"):
     line = line.rstrip("\n")
-    if line.startswith("msgid "):
+    if line.startswith("msgctxt "):
+        context = [line[8:]]
+        current = None
+    elif line.startswith("msgid "):
         current = [line[6:]]
-    elif current is not None and line.startswith('"'):
-        current.append(line)
+    elif line.startswith('"'):
+        if current is not None:
+            current.append(line)
+        elif context is not None:
+            context.append(line)
     elif current is not None:
-        msgids.add("".join(unescape(part.strip()[1:-1]) for part in current))
+        msgids.add(join(current))
+        if context is not None:
+            contexts.add((join(context), join(current)))
+        context = None
         current = None
 if current is not None:
-    msgids.add("".join(unescape(part.strip()[1:-1]) for part in current))
+    msgids.add(join(current))
+    if context is not None:
+        contexts.add((join(context), join(current)))
 
 rust_literal = re.compile(r'\b(?:gettext|n_|ngettext)\(\s*"((?:[^"\\]|\\.)*)"')
+rust_context = re.compile(r'\bpgettext\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"')
 python_literal = re.compile(r'(?<![A-Za-z0-9_.])(?:_|ngettext)\(\s*"((?:[^"\\]|\\.)*)"')
 missing = []
 count = 0
@@ -58,6 +78,14 @@ for sources, literal in ((rust_sources, rust_literal), (python_sources, python_l
             if value not in msgids:
                 line_no = text.count("\n", 0, match.start()) + 1
                 missing.append(f"{path}:{line_no}: {value!r}")
+for path in rust_sources:
+    text = open(path, encoding="utf-8").read()
+    for match in rust_context.finditer(text):
+        count += 1
+        pair = (unescape(match.group(1)), unescape(match.group(2)))
+        if pair not in contexts:
+            line_no = text.count("\n", 0, match.start()) + 1
+            missing.append(f"{path}:{line_no}: {pair[1]!r} (context {pair[0]!r})")
 
 if missing:
     print("check-extraction: strings missing from po/ubikit.pot:", file=sys.stderr)

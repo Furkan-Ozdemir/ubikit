@@ -210,3 +210,193 @@
     font-feature-settings: "tnum";
     padding-left: 2px;
 }
+
+/* Cleaning mode (Phase 6, spec §9.3) */
+.ubikit-cleaning-root {
+    background-color: #000000;
+}
+
+.ubikit-cleaning-root-visible {
+    /* Not 0: an actor with no opacity is not picked and clicks would go through (spec §4.2). */
+    background-color: rgba(0, 0, 0, 0.01);
+}
+
+.ubikit-cleaning-monitor {
+    background-color: #000000;
+}
+
+.ubikit-cleaning-box {
+    spacing: 14px;
+    max-width: 36em;
+    color: #ffffff;
+}
+
+.ubikit-cleaning-icon {
+    color: #ffffff;
+    padding-bottom: 6px;
+}
+
+.ubikit-cleaning-title {
+    font-size: 1.6em;
+    font-weight: bold;
+    color: #ffffff;
+    text-align: center;
+}
+
+.ubikit-cleaning-subtitle {
+    font-size: 1.1em;
+    color: rgba(255, 255, 255, 0.8);
+    text-align: center;
+}
+
+.ubikit-cleaning-hint {
+    font-size: 0.9em;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+}
+
+.ubikit-cleaning-dots {
+    spacing: 10px;
+    padding: 4px 0;
+}
+
+.ubikit-cleaning-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
+.ubikit-cleaning-dot-on {
+    background-color: #ffffff;
+}
+
+.ubikit-cleaning-unlock {
+    padding: 8px 32px;
+    border-radius: 999px;
+    background-color: #ffffff;
+    color: #000000;
+    font-weight: bold;
+}
+
+.ubikit-cleaning-unlock:hover {
+    background-color: rgba(255, 255, 255, 0.85);
+}
+
+.ubikit-cleaning-unlock:active {
+    background-color: rgba(255, 255, 255, 0.7);
+}
+
+.ubikit-cleaning-hud {
+    padding: 14px;
+    spacing: 8px;
+    border-radius: 14px;
+    background-color: rgba(0, 0, 0, 0.82);
+    color: #ffffff;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-title {
+    font-size: 1em;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-subtitle {
+    font-size: 0.9em;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-dots {
+    spacing: 6px;
+    padding: 2px 0;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+}
+
+.ubikit-cleaning-hud .ubikit-cleaning-unlock {
+    padding: 6px 20px;
+}
+
+/* Quick toggles (Phase 6, spec §8.4, §14.2) */
+.ubikit-toggle-heading { font-weight: bold; }
+.ubikit-toggle-item { padding: 0 12px 4px; }
+.ubikit-toggle-view { spacing: 2px; min-width: 22em; }
+.ubikit-toggle-row { padding: 6px 8px; border-radius: 6px; text-align: left; }
+.ubikit-toggle-row:hover,
+.ubikit-toggle-row:focus { background-color: rgba(255, 255, 255, 0.08); }
+.ubikit-toggle-row:insensitive { color: rgba(255, 255, 255, 0.45); }
+.ubikit-toggle-row:insensitive:hover { background-color: transparent; }
+.ubikit-toggle-row-box { spacing: 10px; }
+.ubikit-toggle-subtitle { font-size: 0.9em; }
+.ubikit-toggle-confirm {
+    spacing: 6px;
+    padding: 8px;
+    margin: 2px 0 4px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.ubikit-toggle-confirm-title { font-weight: bold; }
+.ubikit-toggle-confirm-buttons { spacing: 6px; }
+.ubikit-toggle-destructive { background-color: #c01c28; color: #ffffff; }
+.ubikit-toggle-destructive:hover,
+.ubikit-toggle-destructive:focus { background-color: #e01b24; }
+.ubikit-toggle-destructive:active { background-color: #a51d2d; }
+.ubikit-toggle-hidden-note { spacing: 6px; padding: 4px 8px; }
+
+/* Quick panel (Phase 6, spec §7.3–7.6). The width (420 px) is set in code. */
+.ubikit-launcher {
+    background-color: rgba(30, 30, 30, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 22px;
+    padding: 12px 14px;
+    spacing: 10px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.ubikit-launcher-header { spacing: 8px; }
+.ubikit-launcher-title-box { spacing: 6px; }
+.ubikit-launcher-title { font-weight: bold; }
+.ubikit-launcher-edit:checked { background-color: rgba(53, 132, 228, 0.5); }
+.ubikit-launcher-body { spacing: 8px; }
+.ubikit-launcher-tile {
+    padding: 10px 4px 8px;
+    border-radius: 14px;
+    border-left: 3px solid transparent;
+    border-right: 3px solid transparent;
+}
+.ubikit-launcher-tile:hover { background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-launcher-tile-selected,
+.ubikit-launcher-tile-selected:hover { background-color: rgba(53, 132, 228, 0.28); }
+.ubikit-launcher-drop-before { border-left-color: #3584e4; }
+.ubikit-launcher-drop-after { border-right-color: #3584e4; }
+.ubikit-launcher-tile-box { spacing: 6px; }
+.ubikit-launcher-icon { width: 46px; height: 46px; border-radius: 23px; background-color: rgba(255, 255, 255, 0.1); }
+.ubikit-launcher-name { height: 2.5em; padding: 0 12px; font-size: 0.9em; text-align: center; }
+.ubikit-launcher-hint { padding: 0 12px; font-size: 0.8em; text-align: center; color: #ff7b63; }
+.ubikit-launcher-badge { font-size: 0.75em; font-feature-settings: "tnum"; color: rgba(255, 255, 255, 0.55); }
+.ubikit-launcher-dot { width: 8px; height: 8px; border-radius: 4px; margin: 2px 6px; background-color: #33d17a; }
+.ubikit-launcher-hide {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border-radius: 9px;
+    background-color: #c01c28;
+    color: #ffffff;
+}
+.ubikit-launcher-hide:hover { background-color: #e01b24; }
+.ubikit-launcher-options {
+    spacing: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.ubikit-launcher-options-title { font-weight: bold; }
+.ubikit-launcher-options-row { spacing: 8px; }
+.ubikit-launcher-option { padding: 4px 8px; font-size: 0.9em; }
+.ubikit-launcher-section { font-size: 0.85em; font-weight: bold; color: rgba(255, 255, 255, 0.6); }
+.ubikit-launcher-chip { padding: 4px 10px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.1); }
+.ubikit-launcher-chip:hover { background-color: rgba(255, 255, 255, 0.16); }
+.ubikit-launcher-chip-box { spacing: 6px; }
+.ubikit-launcher-empty { padding: 12px; text-align: center; color: rgba(255, 255, 255, 0.6); }
+.ubikit-launcher-footer { spacing: 6px; font-size: 0.85em; color: rgba(255, 255, 255, 0.55); }
+.ubikit-launcher-key { padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px; }

@@ -5,6 +5,8 @@ use gettextrs::{bind_textdomain_codeset, bindtextdomain, setlocale, textdomain, 
 pub const DOMAIN: &str = "ubikit";
 
 pub fn init() {
+    // First, before gettext is bound and before any string is translated.
+    ubikit_core::language::apply(language_key().as_deref());
     let exe = std::env::current_exe().ok();
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let dir = ubikit_core::paths::locale_dir(
@@ -12,13 +14,29 @@ pub fn init() {
         home.as_deref(),
         std::env::var_os("UBIKIT_LOCALEDIR"),
     );
-    // SAFETY: called first thing in main, before any other thread exists.
+    // SAFETY: called once at start-up, before any thread of ours. Reading the
+    // `language` key may have started dconf's worker thread, which reads the
+    // environment (the bus address) while `apply` and setlocale run; glibc
+    // keeps the arrays a concurrent reader walks valid, so this is benign.
     unsafe { setlocale(LocaleCategory::LcAll, "") };
     if let Err(e) = bindtextdomain(DOMAIN, dir) {
         eprintln!("ubikit-shelf: cannot bind translations: {e}");
     }
     let _ = bind_textdomain_codeset(DOMAIN, "UTF-8");
     let _ = textdomain(DOMAIN);
+}
+
+/// The root `language` key (spec §27); `None` without the schema or the key,
+/// which `language::apply` treats as `system`. GSettings may start dconf's
+/// worker thread here (see the SAFETY note in `init`).
+fn language_key() -> Option<String> {
+    use ubikit_core::{catalog::ROOT_SCHEMA, settings::KEY_LANGUAGE};
+    let schema = gio::SettingsSchemaSource::default()?.lookup(ROOT_SCHEMA, true)?;
+    if !schema.has_key(KEY_LANGUAGE) {
+        return None;
+    }
+    let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
+    Some(gio::prelude::SettingsExt::string(&settings, KEY_LANGUAGE).to_string())
 }
 
 /// Replaces each `{}` in a translated template with the next argument. One

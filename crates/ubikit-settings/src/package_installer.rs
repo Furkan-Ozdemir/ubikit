@@ -163,17 +163,14 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     open_dir.connect_clicked(move |button| {
         let dir: PathBuf = glib::home_dir().join("Applications");
         let target = if dir.is_dir() { dir } else { glib::home_dir() };
-        let window = button.root().and_downcast::<gtk::Window>();
         let toast = launch_toast.clone();
-        gtk::FileLauncher::new(Some(&gio::File::for_path(target))).launch(
-            window.as_ref(),
-            None::<&gio::Cancellable>,
+        // Not gtk::FileLauncher: the folder opens in the session's language (§27).
+        ubikit_core::language::launch::open_uri(
+            &gio::File::for_path(target).uri(),
+            &button.display().app_launch_context(),
             move |result| {
                 if let (Err(e), Some(overlay)) = (result, toast.upgrade()) {
-                    // Dismissing an app chooser is not an error to report.
-                    if !e.matches(gtk::DialogError::Dismissed) {
-                        live::toast(&overlay, &e.to_string());
-                    }
+                    live::toast(&overlay, &e.to_string());
                 }
             },
         );

@@ -3,6 +3,10 @@
 //! object applies `desk_*` ops; `calls()` returns (and forgets) what the
 //! features asked the desktop to do.
 //!
+//! The fake trash holds `item-1`…`item-N` (`desk_trash`); `show-hidden` is a
+//! value that `desk_show_hidden` changes from outside (like Ctrl+H in
+//! Nautilus) and `desk_show_hidden_fail` makes the next write fail.
+//!
 //! Two clocks, like the real desktop: timers run on a fake monotonic clock
 //! that only `desk_advance` moves (GLib timers ignore suspend and wall
 //! changes), while `desk_wall` sets just the wall clock (`WallClock::now`).
@@ -19,9 +23,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 
+use super::filechooser::{GTK3_SCHEMA, GTK4_SCHEMA};
 use super::{
-    ActionNotifier, DesktopLauncher, EnvProbe, ForeignKeybindings, PackageKit, PkEvent,
-    SessionEvent, SessionEvents, SessionWants, ShelfApp, WallClock, WatchHandle,
+    ActionNotifier, AppActivator, DesktopLauncher, EnvProbe, FileChooserPrefs, ForeignKeybindings,
+    PackageKit, PkEvent, ServiceUnit, SessionEvent, SessionEvents, SessionWants, Trash,
+    TrashEmptied, TrashError, WallClock, WatchHandle,
 };
 use crate::metrics::{TickHandle, Ticker};
 
@@ -41,6 +47,16 @@ struct Timer {
 type Timers = Rc<RefCell<BTreeMap<u64, Timer>>>;
 type SessionSinks = Rc<RefCell<BTreeMap<u64, (SessionWants, Rc<dyn Fn(SessionEvent)>)>>>;
 type ActionSinks = Rc<RefCell<BTreeMap<u64, Rc<dyn Fn(u32, String)>>>>;
+type HiddenSinks = Rc<RefCell<BTreeMap<u64, Rc<dyn Fn(bool)>>>>;
+
+/// The fake trash: items named `item-1`…`item-N`, the names that cannot be
+/// deleted, and whether trash:/// exists at all.
+#[derive(Default)]
+struct FakeTrash {
+    items: Vec<String>,
+    fail: BTreeSet<String>,
+    unavailable: bool,
+}
 
 #[derive(Clone, Copy)]
 struct Env {
@@ -63,7 +79,14 @@ pub struct FakeDesktop {
     pk_available: Cell<bool>,
     next_notification: Cell<u32>,
     env: Cell<Env>,
+    trash: RefCell<FakeTrash>,
+    show_hidden: Cell<bool>,
+    /// The error the next `set_show_hidden` fails with.
+    show_hidden_fail: RefCell<Option<String>>,
+    hidden_sinks: HiddenSinks,
     calls: RefCell<Vec<Value>>,
+    unit_stoppable: Cell<bool>,
+    quit_refused: RefCell<Vec<String>>,
 }
 
 impl FakeDesktop {
@@ -87,8 +110,26 @@ impl FakeDesktop {
                 unsquashfs: true,
                 python_nautilus: false,
             }),
+            trash: RefCell::default(),
+            show_hidden: Cell::new(false),
+            show_hidden_fail: RefCell::new(None),
+            hidden_sinks: Rc::default(),
             calls: RefCell::new(Vec::new()),
+            unit_stoppable: Cell::new(false),
+            quit_refused: RefCell::new(Vec::new()),
         })
+    }
+
+    /// `quit(app_id)` fails, as for a scratchpad that keeps unsaved notes.
+    #[cfg(test)]
+    pub fn fail_quit(&self, app_id: &str) {
+        self.quit_refused.borrow_mut().push(app_id.to_string());
+    }
+
+    /// Whether `stop_own_unit` finds the process running as its unit.
+    #[cfg(test)]
+    pub fn set_unit_stoppable(&self, stoppable: bool) {
+        self.unit_stoppable.set(stoppable);
     }
 
     fn id(&self) -> u64 {
@@ -111,6 +152,11 @@ impl FakeDesktop {
             "wall": self.wall.get(),
             "keybindings": *self.keybindings.borrow(),
             "pk_available": self.pk_available.get(),
+            "trash": {
+                "count": self.trash.borrow().items.len(),
+                "available": !self.trash.borrow().unavailable,
+            },
+            "show_hidden": self.show_hidden.get(),
         })
     }
 
@@ -177,6 +223,15 @@ impl FakeDesktop {
         }
     }
 
+    /// Sets `show-hidden` and tells every watcher, like GSettings `changed`.
+    fn put_show_hidden(&self, value: bool) {
+        self.show_hidden.set(value);
+        let sinks: Vec<_> = self.hidden_sinks.borrow().values().cloned().collect();
+        for sink in sinks {
+            sink(value);
+        }
+    }
+
     pub fn apply(&self, op: &Value) -> Result<(), String> {
         let name = op["op"].as_str().unwrap_or_default();
         let missing = |field: &str| format!("{name} needs {field}");
@@ -234,6 +289,54 @@ impl FakeDesktop {
                 flag("unsquashfs", &mut env.unsquashfs);
                 flag("python_nautilus", &mut env.python_nautilus);
                 self.env.set(env);
+            }
+            "desk_trash" => {
+                let count = match &op["count"] {
+                    Value::Null => None,
+                    v => Some(v.as_u64().ok_or_else(|| missing("a count"))?),
+                };
+                let fail = match &op["fail"] {
+                    Value::Null => None,
+                    v => Some(
+                        v.as_array()
+                            .and_then(|a| {
+                                a.iter()
+                                    .map(|n| n.as_str().map(str::to_string))
+                                    .collect::<Option<BTreeSet<_>>>()
+                            })
+                            .ok_or_else(|| missing("a string list fail"))?,
+                    ),
+                };
+                let available = match &op["available"] {
+                    Value::Null => None,
+                    v => Some(v.as_bool().ok_or_else(|| missing("a boolean available"))?),
+                };
+                let mut trash = self.trash.borrow_mut();
+                if let Some(n) = count {
+                    trash.items = (1..=n).map(|i| format!("item-{i}")).collect();
+                }
+                if let Some(fail) = fail {
+                    trash.fail = fail;
+                }
+                if let Some(available) = available {
+                    trash.unavailable = !available;
+                }
+            }
+            "desk_show_hidden" => self.put_show_hidden(
+                op["value"]
+                    .as_bool()
+                    .ok_or_else(|| missing("a boolean value"))?,
+            ),
+            "desk_show_hidden_fail" => {
+                let error = match &op["error"] {
+                    Value::Null => None,
+                    v => Some(
+                        v.as_str()
+                            .ok_or_else(|| missing("a string or null error"))?
+                            .to_string(),
+                    ),
+                };
+                *self.show_hidden_fail.borrow_mut() = error;
             }
             other => return Err(format!("unknown desktop op {other:?}")),
         }
@@ -395,15 +498,89 @@ impl DesktopLauncher for FakeDesktop {
 }
 
 #[async_trait(?Send)]
-impl ShelfApp for FakeDesktop {
+impl Trash for FakeDesktop {
+    async fn item_count(&self) -> Result<u64, TrashError> {
+        let trash = self.trash.borrow();
+        if trash.unavailable {
+            return Err(TrashError::Unavailable);
+        }
+        Ok(trash.items.len() as u64)
+    }
+
+    async fn empty(&self) -> Result<TrashEmptied, TrashError> {
+        let (removed, failed): (Vec<String>, Vec<String>) = {
+            let mut trash = self.trash.borrow_mut();
+            if trash.unavailable {
+                return Err(TrashError::Unavailable);
+            }
+            let items = std::mem::take(&mut trash.items);
+            let (failed, removed) = items.into_iter().partition(|n| trash.fail.contains(n));
+            trash.items = failed;
+            (removed, trash.items.clone())
+        };
+        self.record(json!({"call": "trash_empty", "removed": removed, "failed": failed}));
+        Ok(TrashEmptied {
+            removed: removed.len() as u32,
+            failed: failed.len() as u32,
+        })
+    }
+}
+
+impl FileChooserPrefs for FakeDesktop {
+    fn show_hidden(&self) -> Result<bool, String> {
+        Ok(self.show_hidden.get())
+    }
+
+    fn set_show_hidden(&self, value: bool) -> Result<(), String> {
+        if let Some(error) = self.show_hidden_fail.take() {
+            return Err(error);
+        }
+        for schema in [GTK4_SCHEMA, GTK3_SCHEMA] {
+            self.record(json!({"call": "show_hidden_write", "schema": schema, "value": value}));
+        }
+        self.put_show_hidden(value);
+        Ok(())
+    }
+
+    fn watch(&self, sink: Rc<dyn Fn(bool)>) -> WatchHandle {
+        let id = self.id();
+        self.hidden_sinks.borrow_mut().insert(id, sink);
+        let sinks = self.hidden_sinks.clone();
+        WatchHandle::new(move || {
+            sinks.borrow_mut().remove(&id);
+        })
+    }
+}
+
+#[async_trait(?Send)]
+impl AppActivator for FakeDesktop {
     async fn activate(
         &self,
+        app_id: &str,
         action: &str,
         param: Option<(String, i32, i32)>,
     ) -> Result<(), String> {
         let param = param.map(|(reason, x, y)| json!([reason, x, y]));
-        self.record(json!({"call": "shelf_activate", "action": action, "param": param}));
+        self.record(
+            json!({"call": "app_activate", "app": app_id, "action": action, "param": param}),
+        );
         Ok(())
+    }
+
+    async fn quit(&self, app_id: &str) -> Result<bool, String> {
+        self.record(json!({"call": "app_quit", "app": app_id}));
+        if self.quit_refused.borrow().iter().any(|a| a == app_id) {
+            return Err(format!("{app_id} did not quit"));
+        }
+        Ok(true)
+    }
+}
+
+#[async_trait(?Send)]
+impl ServiceUnit for FakeDesktop {
+    async fn stop_own_unit(&self) -> Result<bool, String> {
+        self.record(json!({"call": "unit_stop"}));
+        Ok(self.unit_stoppable.get())
     }
 }
 
@@ -432,6 +609,7 @@ impl EnvProbe for FakeDesktop {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
     use futures_executor::block_on;
     use serde_json::json;
     use std::cell::RefCell;
@@ -529,7 +707,8 @@ mod tests {
         let d = FakeDesktop::new();
         let seen = Rc::new(RefCell::new(Vec::new()));
         let s = seen.clone();
-        let handle = d.watch(
+        let handle = SessionEvents::watch(
+            &*d,
             SessionWants {
                 lock: true,
                 ..SessionWants::default()
@@ -656,22 +835,84 @@ mod tests {
         d.install_package_window(Path::new("/d/a.deb")).unwrap();
         d.trash(Path::new("/d/a.deb")).unwrap();
         d.launch_desktop_file(Path::new("/h/x.desktop")).unwrap();
-        block_on(d.activate("show", Some(("shortcut".into(), 10, 20)))).unwrap();
-        block_on(d.activate("hide", None)).unwrap();
+        block_on(d.activate(SHELF_APP_ID, "show", Some(("shortcut".into(), 10, 20)))).unwrap();
+        block_on(d.activate(SHELF_APP_ID, "hide", None)).unwrap();
         assert_eq!(
             d.calls(),
             vec![
                 json!({"call": "install_package_window", "path": "/d/a.deb"}),
                 json!({"call": "trash", "path": "/d/a.deb"}),
                 json!({"call": "launch_desktop_file", "path": "/h/x.desktop"}),
-                json!({"call": "shelf_activate", "action": "show", "param": ["shortcut", 10, 20]}),
-                json!({"call": "shelf_activate", "action": "hide", "param": null}),
+                json!({"call": "app_activate", "app": SHELF_APP_ID, "action": "show", "param": ["shortcut", 10, 20]}),
+                json!({"call": "app_activate", "app": SHELF_APP_ID, "action": "hide", "param": null}),
             ]
         );
         assert!(!d.fuse2() && d.userns_restricted() && d.unsquashfs() && !d.python_nautilus());
         d.apply(&json!({"op": "desk_env", "fuse2": true, "python_nautilus": true}))
             .unwrap();
         assert!(d.fuse2() && d.python_nautilus() && d.userns_restricted());
+    }
+
+    #[test]
+    fn fake_trash_counts_empties_and_keeps_what_fails() {
+        let d = FakeDesktop::new();
+        d.apply(&json!({"op": "desk_trash", "count": 3, "fail": ["item-2"]}))
+            .unwrap();
+        assert_eq!(block_on(d.item_count()), Ok(3));
+        assert_eq!(
+            block_on(d.empty()),
+            Ok(TrashEmptied {
+                removed: 2,
+                failed: 1
+            })
+        );
+        assert_eq!(block_on(d.item_count()), Ok(1));
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "trash_empty", "removed": ["item-1", "item-3"], "failed": ["item-2"]})
+            ]
+        );
+        d.apply(&json!({"op": "desk_trash", "available": false}))
+            .unwrap();
+        assert_eq!(block_on(d.item_count()), Err(TrashError::Unavailable));
+        assert_eq!(block_on(d.empty()), Err(TrashError::Unavailable));
+    }
+
+    #[test]
+    fn fake_show_hidden_writes_both_schemas_and_reports_changes() {
+        let d = FakeDesktop::new();
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let sink = seen.clone();
+        let _watch = FileChooserPrefs::watch(&*d, Rc::new(move |v| sink.borrow_mut().push(v)));
+        assert_eq!(d.show_hidden(), Ok(false));
+        d.set_show_hidden(true).unwrap();
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "show_hidden_write", "schema": "org.gtk.gtk4.Settings.FileChooser", "value": true}),
+                json!({"call": "show_hidden_write", "schema": "org.gtk.Settings.FileChooser", "value": true}),
+            ]
+        );
+        d.apply(&json!({"op": "desk_show_hidden", "value": false}))
+            .unwrap();
+        assert_eq!(*seen.borrow(), vec![true, false]);
+        d.apply(&json!({"op": "desk_show_hidden_fail", "error": "read-only"}))
+            .unwrap();
+        assert_eq!(d.set_show_hidden(true), Err("read-only".to_string()));
+        assert_eq!(d.set_show_hidden(true), Ok(()));
+    }
+
+    #[test]
+    fn fake_app_activator_records_the_app() {
+        let d = FakeDesktop::new();
+        block_on(d.activate(SCRATCHPAD_APP_ID, "toggle", None)).unwrap();
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "app_activate", "app": SCRATCHPAD_APP_ID, "action": "toggle", "param": null})
+            ]
+        );
     }
 
     #[test]

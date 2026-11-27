@@ -31,7 +31,7 @@ Hibrit yapı: GNOME Shell eklentisi + Rust servis + ayrı Rust ayarlar uygulamas
 ┌──────────────── GNOME Shell (gnome-shell süreci) ────────────────┐
 │ ubikit@furkan.github.io  (GJS, ESM)                              │
 │  • üst bar ikonu + sekmeli panel                                 │
-│  • Shell tarafı özellikler (pencere, Island, kısayol… Aşama 3+)  │
+│  • Shell tarafı özellikler (pencere, kısayol… Aşama 3+)          │
 └───────────────┬──────────────────────────────────┬───────────────┘
                 │ D-Bus (session)                  │ GSettings (kısayol, Aşama 1+)
 ┌───────────────▼──────────────┐   ┌───────────────▼───────────────┐
@@ -71,11 +71,12 @@ Gerekçeler:
 | **7. Yakalama** | Ekran görüntüsü + editör, kayıt, kamera, OCR/QR, renk seçici, medya araçları | Portal/Shell Screenshot, GStreamer, tesseract, zbar, ffmpeg |
 | **8. Uygulama yönetimi** | Güncellemeler, temizleyici, mesajlaşma indirmeleri, kaldırıcı, paket yöneticisi, port yöneticisi, süreç sonlandırma | PackageKit, apt/snap/flatpak, `ss` |
 | **9. Enerji/Ekran** | Ekran başına parlaklık, uykuda Bluetooth; **deneysel** fan kontrolü | logind, ddcutil, BlueZ, hwmon pwm + polkit |
-| **10. Dynamic Island** | Dynamic Island + tüm uzantıları (`island*`), AI ajan takibi (`island_agents`) | MPRIS, Shell UI |
 
-> **Karar (2026-10-13):** Dynamic Island özellikleri en sona bırakıldı; Aşama 6 Dynamic Island'sız ilerler, Island ve AI ajan takibi yeni Aşama 10'dur.
+> **Karar (2026-11-27):** Dynamic Island (eski Aşama 10, `island*`) tamamen kaldırıldı; kimlikler emekliye ayrıldı ve yeniden kullanılmaz.
 
 > **Karar (2026-10-14):** Aşama 4 (Klavye/Fare) yapılmayacak; sıra 5 → 3 → 6 → 7 → 8 → 9 → 10. `mouse_keyboard` grubundaki Aşama 4 girdileri katalogda uygulanmamış kalır ve Özellik Merkezi'nde "Planlanmadı" rozetiyle gösterilir (ayrıntı: [Aşama 5 spec'i §2](2026-10-14-ubikit-asama5-pano-dosyalar-design.md)).
+
+> **Karar (2026-10-28):** Aşama 3 ve 10 yapılmayacak (Aşama 10 sonradan tamamen kaldırıldı, 2026-11-27); Aşama 6'da yalnız `quick_launcher`, `quick_toggles`, `cleaning_mode` ve `scratchpad` yapılır (`radial_menu`, `command_bar`, `wallpaper` yapılmayacak); sıra 6 → 7 → 8 → 9. Planlanmayan ve `support = none` girdiler katalogda saklı kimlik olarak kalır ama hiçbir kullanıcı yüzeyinde gösterilmez; "Planlanmadı" rozeti kalkar (ayrıntı: [Aşama 6 spec'i §2](2026-10-28-ubikit-asama6-gunluk-araclar-design.md)).
 
 **Ubuntu'da olmayanlar:** Music engelleyici, XDR ekstra parlaklık, sabit Space sırası (GNOME'da
 zaten sabit), Finder F2 (Nautilus'ta yerleşik), yeşil düğmeyle tam ekran (GNOME maximize zaten
@@ -96,12 +97,12 @@ Her girdi şu alanları taşır:
 | `energy` | enum | `idle`, `polling`, `input`, `pointer`, `capture` — açıkken neyi canlı tuttuğu (statik, ölçüm değil) |
 | `permissions` | liste | `input_group`, `uinput`, `i2c`, `polkit`, `portal_screencast`, `camera` |
 | `support` | `full` \| `partial` \| `none` | Ubuntu'daki karşılık düzeyi |
-| `phase` | 0–10 | Uygulanacağı aşama |
+| `phase` | 0–9 | Uygulanacağı aşama |
 | `implemented` | bool | Bu sürümde kurulabilir mi |
 | `panel_tab` | `mixer` \| `system` \| `controls` \| `tools` \| yok | Paneldeki yeri |
 
 Gruplar (hub sırası): `windows_dock`, `mouse_keyboard`, `clipboard_files`, `sound`,
-`energy_display`, `tools`, `dynamic_island`, `monitor`.
+`energy_display`, `tools`, `monitor`.
 
 Tam katalog:
 
@@ -113,7 +114,6 @@ Tam katalog:
 | sound | `mixer`→1 · `sound_output_switcher`→1 · `audio_priority`→1 · `mic_mute`→1 · `music_block` (none) |
 | energy_display | `keep_awake`→**0** · `brightness`→9 · `extra_brightness` (none) · `bluetooth_sleep`→9 |
 | tools | `quick_launcher`→6 · `quick_toggles`→6 · `color_picker`→7 · `screen_ocr`→7 · `cleaning_mode`→6 · `media_tools`→7 · `cleaner`→8 · `uninstaller`→8 · `package_manager`→8 · `app_updates`→8 · `screenshot`→7 · `camera_preview`→7 · `radial_menu`→6 · `scratchpad`→6 · `command_bar`→6 · `screen_recorder`→7 · `wallpaper`→6 · `kill_process`→8 · `port_manager`→8 |
-| dynamic_island | `island`→10 (partial: çentik yok, üst-orta simülasyon) · `island_calendar`→10 · `island_notifications`→10 · `island_gestures`→10 · `island_timer`→10 · `island_accessories`→10 · `island_lyrics`→10 · `island_queue`→10 (partial) · `island_live_equalizer`→10 · `island_downloads`→10 · `island_agents`→10 · `island_watch`→10 · `island_mascot`→10 |
 | monitor | `monitor_cpu`→2 · `monitor_gpu`→2 (partial) · `monitor_memory`→2 · `monitor_network`→2 · `monitor_disk`→2 · `monitor_power`→2 · `connected_devices`→2 · `fan_control`→9 (partial, deneysel) |
 
 Belirtilmeyen destek düzeyi `full`'dur. Aşama 0'da yalnızca `keep_awake` için `implemented = true`.

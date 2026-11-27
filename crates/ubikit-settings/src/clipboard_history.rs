@@ -14,7 +14,7 @@ use ubikit_core::settings::{
     CH_AUTO_CLEAR_ON_SCREEN_OFF, CH_AUTO_CLEAR_ON_SLEEP, CH_IGNORED_APPS, CH_INCLUDE_IMAGES_FILES,
     CH_LIMIT, CH_SAVE_HISTORY, CH_SHORTCUT, CH_SHORTCUT_ENABLED, CH_SHOW_IN_PANEL,
     CH_SKIP_SENSITIVE, CH_TOPBAR_PREVIEW, CH_TOPBAR_PREVIEW_LENGTH, MIC_SHORTCUT, PP_SHORTCUT,
-    SH_SHORTCUT, SWITCHER_SHORTCUT,
+    QL_SHORTCUT, SH_SHORTCUT, SP_SHORTCUT, SWITCHER_SHORTCUT,
 };
 
 use crate::app_picker::{app_display, pick_app};
@@ -43,6 +43,14 @@ const OTHERS: &[Other] = &[
     Other {
         schema: "shelf",
         key: SH_SHORTCUT,
+    },
+    Other {
+        schema: "scratchpad",
+        key: SP_SHORTCUT,
+    },
+    Other {
+        schema: "quick_launcher",
+        key: QL_SHORTCUT,
     },
 ];
 
@@ -471,11 +479,11 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         .build();
     let open_toast = shell.root.downgrade();
     open.connect_clicked(move |button| {
-        let window = button.root().and_downcast::<gtk::Window>();
         let toast = open_toast.clone();
-        gtk::FileLauncher::new(Some(&gio::File::for_path(storage_dir()))).launch(
-            window.as_ref(),
-            gio::Cancellable::NONE,
+        // Not gtk::FileLauncher: the folder opens in the session's language (§27).
+        ubikit_core::language::launch::open_uri(
+            &gio::File::for_path(storage_dir()).uri(),
+            &button.display().app_launch_context(),
             move |result| {
                 if let (Err(e), Some(overlay)) = (result, toast.upgrade()) {
                     live::toast(&overlay, &e.to_string());

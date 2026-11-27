@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::catalog::{self, Group, CATALOG, ROOT_SCHEMA};
 use crate::feature::{Feature, FeatureCtx, InvokeError, SettingWrite};
@@ -141,7 +141,7 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
         let mut map = if slot.status == Status::Running {
             slot.feature.state()
         } else {
-            Map::new()
+            slot.feature.stopped_state()
         };
         map.insert("status".into(), json!(slot.status.as_str()));
         if let Some(message) = &slot.message {
@@ -384,14 +384,14 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
         let installed = settings::installed(&self.backend);
         let groups: Vec<Value> = Group::ALL
             .iter()
+            .filter(|g| catalog::visible().any(|e| e.group == **g))
             .map(|g| json!({ "id": g, "name": tr(g.name()) }))
             .collect();
         let presets: Vec<Value> = PRESETS
             .iter()
             .map(|p| json!({ "id": p.id, "name": tr(p.name), "description": tr(p.description), "features": p.features }))
             .collect();
-        let features: Vec<Value> = CATALOG
-            .iter()
+        let features: Vec<Value> = catalog::visible()
             .map(|e| {
                 json!({
                     "id": e.id,
@@ -412,7 +412,14 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
                 })
             })
             .collect();
-        json!({ "groups": groups, "presets": presets, "features": features })
+        // `language`: the choice this service runs in (§27), so the settings
+        // app can tell when "Apply now" is still needed.
+        json!({
+            "groups": groups,
+            "presets": presets,
+            "features": features,
+            "language": crate::language::started(),
+        })
     }
 
     pub async fn stop_all(&mut self) -> Vec<Event> {
@@ -433,6 +440,7 @@ mod tests {
     use super::*;
     use crate::settings::{self, MemoryBackend, KEY_ENABLED};
     use futures_executor::block_on;
+    use serde_json::Map;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
@@ -442,6 +450,8 @@ mod tests {
         fail_start: Cell<bool>,
         /// State a feature reads from outside itself (like the sound hub).
         outside: Cell<u32>,
+        /// Set: the feature reports `{"left": true}` while not running.
+        left: Cell<bool>,
     }
 
     struct Fake {
@@ -499,6 +509,13 @@ mod tests {
         }
         async fn settings_changed(&mut self, _ctx: &FeatureCtx<'_>) {
             self.probe.log.borrow_mut().push("settings".into());
+        }
+        fn stopped_state(&self) -> Map<String, Value> {
+            let mut m = Map::new();
+            if self.probe.left.get() {
+                m.insert("left".into(), json!(true));
+            }
+            m
         }
         fn state(&self) -> Map<String, Value> {
             let mut m = Map::new();
@@ -745,14 +762,14 @@ mod tests {
         block_on(rt.set_installed("keep_awake", true)).unwrap();
         let tr = |s: &str| format!("tr:{s}");
         let c = rt.catalog_json(&tr);
-        assert_eq!(c["groups"].as_array().unwrap().len(), 8);
+        assert_eq!(c["groups"].as_array().unwrap().len(), 5);
         assert_eq!(
             c["groups"][0],
-            json!({"id": "windows_dock", "name": "tr:Windows and Dock"})
+            json!({"id": "clipboard_files", "name": "tr:Clipboard and Files"})
         );
-        assert_eq!(c["presets"].as_array().unwrap().len(), 3);
+        assert_eq!(c["presets"].as_array().unwrap().len(), 2);
         let features = c["features"].as_array().unwrap();
-        assert_eq!(features.len(), crate::catalog::CATALOG.len());
+        assert_eq!(features.len(), crate::catalog::visible().count());
         let ka = features.iter().find(|f| f["id"] == "keep_awake").unwrap();
         assert_eq!(ka["implemented"], true);
         assert_eq!(ka["installed"], true);
@@ -760,30 +777,100 @@ mod tests {
         assert_eq!(ka["panel_tab"], "controls");
         assert_eq!(ka["name"], "tr:Keep Awake");
         assert_eq!(ka["state"]["status"], "running");
-        let mixer = features
-            .iter()
-            .find(|f| f["id"] == "window_layout")
-            .unwrap();
-        assert_eq!(mixer["implemented"], false);
-        assert_eq!(mixer["state"], json!({"status": "stopped"}));
-        let maximizer = features
-            .iter()
-            .find(|f| f["id"] == "window_maximizer")
-            .unwrap();
-        assert_eq!(maximizer["support"], "none");
-        assert_eq!(maximizer["panel_tab"], Value::Null);
         assert_eq!(ka["planned"], true);
-        let scroll = features
+        for hidden in [
+            "window_layout",
+            "window_maximizer",
+            "scroll_inverter",
+            "quit_window_protection",
+        ] {
+            assert!(
+                !features.iter().any(|f| f["id"] == hidden),
+                "{hidden} is listed"
+            );
+        }
+    }
+
+    #[test]
+    fn catalog_json_lists_only_visible_entries_and_groups() {
+        let (rt, _) = runtime();
+        let c = rt.catalog_json(&|s: &str| s.to_string());
+        let ids: Vec<&str> = c["features"]
+            .as_array()
+            .unwrap()
             .iter()
-            .find(|f| f["id"] == "scroll_inverter")
-            .unwrap();
-        assert_eq!(scroll["planned"], false);
-        assert_eq!(scroll["implemented"], false);
-        let quit = features
+            .map(|f| f["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids.len(), 37);
+        for hidden in [
+            "window_layout",
+            "super_key",
+            "wallpaper",
+            "nautilus_rename",
+            "scroll_inverter",
+        ] {
+            assert!(!ids.contains(&hidden), "{hidden}");
+        }
+        let groups: Vec<&str> = c["groups"]
+            .as_array()
+            .unwrap()
             .iter()
-            .find(|f| f["id"] == "quit_window_protection")
-            .unwrap();
-        assert_eq!(quit["planned"], true);
+            .map(|g| g["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                "clipboard_files",
+                "sound",
+                "energy_display",
+                "tools",
+                "monitor"
+            ]
+        );
+        assert!(c["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["planned"] == true));
+        let presets: Vec<&str> = c["presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(presets, ["essential", "battery"]);
+    }
+
+    #[test]
+    fn reserved_ids_are_not_implemented() {
+        let (mut rt, _) = runtime();
+        assert_eq!(
+            block_on(rt.set_installed("wallpaper", true)),
+            Err(RuntimeError::NotImplemented("wallpaper".into()))
+        );
+        assert_eq!(
+            block_on(rt.invoke("window_layout", "toggle", json!({}))).map(|_| ()),
+            Err(RuntimeError::NotImplemented("window_layout".into()))
+        );
+    }
+
+    #[test]
+    fn retired_ids_are_unknown() {
+        let (mut rt, _) = runtime();
+        for id in catalog::RETIRED_IDS {
+            assert_eq!(
+                block_on(rt.set_installed(id, true)),
+                Err(RuntimeError::UnknownFeature(id.to_string()))
+            );
+            assert_eq!(
+                block_on(rt.invoke(id, "toggle", json!({}))).map(|_| ()),
+                Err(RuntimeError::UnknownFeature(id.to_string()))
+            );
+            assert_eq!(
+                rt.state(id),
+                Err(RuntimeError::UnknownFeature(id.to_string()))
+            );
+        }
     }
 
     #[test]
@@ -794,6 +881,42 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(status(&rt, "keep_awake"), "stopped");
         assert_eq!(*probe.log.borrow(), vec!["start", "shutdown"]);
+    }
+
+    #[test]
+    fn stopped_states_carry_what_the_feature_leaves_behind() {
+        let (mut rt, probe) = runtime();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        probe.left.set(true);
+        // Only while not running.
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "running", "count": 0})
+        );
+        let events = block_on(rt.set_installed("keep_awake", false)).unwrap();
+        assert!(events.contains(&Event::StateChanged {
+            feature: "keep_awake".into(),
+            state: json!({"status": "stopped", "left": true})
+        }));
+        // Shutting the daemon down publishes it too, it is not cleared.
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        let events = block_on(rt.stop_all());
+        assert_eq!(
+            events,
+            vec![Event::StateChanged {
+                feature: "keep_awake".into(),
+                state: json!({"status": "stopped", "left": true})
+            }]
+        );
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "stopped", "left": true})
+        );
+        probe.left.set(false);
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "stopped"})
+        );
     }
 
     #[test]
@@ -820,7 +943,7 @@ mod tests {
         block_on(rt.set_installed("keep_awake", false)).unwrap();
 
         let (report, events) = block_on(rt.import(&exported)).unwrap();
-        assert_eq!(report.applied, 125);
+        assert_eq!(report.applied, 148);
         assert!(report.skipped.is_empty());
         assert_eq!(events.last(), Some(&Event::CatalogChanged));
         assert_eq!(status(&rt, "keep_awake"), "running");

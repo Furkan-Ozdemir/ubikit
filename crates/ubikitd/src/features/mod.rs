@@ -4,6 +4,7 @@
 pub mod appimage_install;
 pub mod args;
 pub mod audio_priority;
+pub mod cleaning_mode;
 pub mod clipboard_history;
 pub mod connected_devices;
 pub mod downloads;
@@ -23,6 +24,9 @@ pub mod nautilus_cut_paste;
 pub mod output_switcher;
 pub mod package_installer;
 pub mod paste_plain;
+pub mod quick_launcher;
+pub mod quick_toggles;
+pub mod scratchpad;
 pub mod shelf;
 pub mod state_file;
 #[cfg(test)]
@@ -63,6 +67,12 @@ pub struct Built {
     pub monitor: Rc<MetricsHub>,
     /// Set when `UBIKIT_DESKTOP_FAKE=1` (§15.8): Testing drives it.
     pub desktop_fake: Option<Rc<FakeDesktop>>,
+    /// Activation of Ubikit's own apps, for `Restart` (spec §27).
+    pub apps: Rc<dyn crate::desktop::AppActivator>,
+    /// The service's own systemd unit, for `Quit` (spec §28).
+    pub unit: Rc<dyn crate::desktop::ServiceUnit>,
+    /// Set by Quit before the service stops; marks the stopped states (§28).
+    pub quitting: Rc<std::cell::Cell<bool>>,
 }
 
 /// Real system sources, or the JSON-driven fake for D-Bus tests (§6.3).
@@ -141,6 +151,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         Box::new(connected_devices::ConnectedDevices::new(monitor.clone())),
     ]);
     let (desktop, desktop_fake) = desktop_from_env(conn);
+    let quitting = Rc::new(std::cell::Cell::new(false));
     let post = |id: &'static str| -> Rc<dyn Post> { Rc::new(ChannelPost::new(tx.clone(), id)) };
     let data = glib::user_data_dir().join("ubikit");
     // Leftovers of a crashed session (§5.6: swept when the service starts).
@@ -168,12 +179,34 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             desktop.clone(),
             post(package_installer::ID),
         )),
+        Box::new(quick_launcher::QuickLauncher::new()),
+        Box::new(cleaning_mode::CleaningMode::new(
+            desktop.clock.clone(),
+            quitting.clone(),
+        )),
+        Box::new(quick_toggles::QuickToggles::new(
+            desktop.clone(),
+            monitor.clone(),
+            post(quick_toggles::ID),
+        )),
+        Box::new(scratchpad::Scratchpad::new(
+            desktop.clone(),
+            post(scratchpad::ID),
+            data.join("scratchpad"),
+            ubikit_core::paths::state_dir(
+                std::env::var_os("XDG_STATE_HOME"),
+                Some(&glib::home_dir()),
+            ),
+        )),
     ]);
     Built {
         features,
         fake,
         system_fake,
         monitor,
+        apps: desktop.apps.clone(),
+        unit: desktop.unit.clone(),
+        quitting,
         desktop_fake,
     }
 }

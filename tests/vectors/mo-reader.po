@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Source of the .mo that tests/extension/mo-reader.test.js compiles with
+# msgfmt at test time. The plural rule (three forms) exercises the parser.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: xx\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Language"
+msgstr "Dil"
+
+msgid "Copied"
+msgstr "Kopyalandı"
+
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] "%d öğe (bir)"
+msgstr[1] "%d öğe (birkaç)"
+msgstr[2] "%d öğe (çok)"
+
+msgctxt "tool"
+msgid "Scratchpad"
+msgstr "Karalama Defteri"
+
+msgid "Scratchpad"
+msgstr "Karalama defteri"
+
+msgid "Untranslated"
+msgstr ""

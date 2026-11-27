@@ -3,6 +3,7 @@
 
 mod app_picker;
 mod audio_priority;
+mod cleaning_mode;
 mod client;
 mod clipboard_history;
 mod device_list;
@@ -23,8 +24,11 @@ mod package_installer;
 mod paste_plain;
 mod plain;
 mod preset_offer;
+mod quick_launcher;
+mod quick_toggles;
 mod request;
 mod schemas;
+mod scratchpad;
 mod search;
 mod shelf;
 mod shortcut_conflicts;

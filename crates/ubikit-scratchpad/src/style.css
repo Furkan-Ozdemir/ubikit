@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The background colour and the text size come from the settings (window.rs). */
+window.ubikit-scratchpad {
+    border-radius: 12px;
+}
+
+.ubikit-scratchpad-header {
+    padding: 2px 4px 0 4px;
+}
+
+.ubikit-scratchpad tabbar .box {
+    background: none;
+    box-shadow: none;
+}
+
+.ubikit-scratchpad textview,
+.ubikit-scratchpad textview text,
+.ubikit-scratchpad scrolledwindow {
+    background-color: transparent;
+}
+
+.ubikit-scratchpad-band {
+    margin: 4px 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: alpha(@warning_bg_color, 0.25);
+}
+
+.ubikit-scratchpad-format-bar {
+    padding: 2px 4px;
+}
+
+.ubikit-scratchpad-footer {
+    padding: 2px 4px 4px 4px;
+}

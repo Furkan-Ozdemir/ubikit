@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(Client::Panel.ttl(), std::time::Duration::from_secs(15));
         assert!(Client::Settings.is_foreground());
         assert!(!Client::Topbar.is_foreground());
-        assert_eq!(Client::parse("island"), None);
+        assert_eq!(Client::parse("nope"), None);
     }
 
     #[test]

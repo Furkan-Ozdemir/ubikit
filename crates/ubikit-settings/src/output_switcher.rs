@@ -8,7 +8,9 @@ use adw::prelude::*;
 use gettextrs::gettext;
 use serde_json::{json, Value};
 use ubikit_core::catalog::schema_id;
-use ubikit_core::settings::{MIC_SHORTCUT, SWITCHER_SHORTCUT, SWITCHER_SHORTCUT_ENABLED};
+use ubikit_core::settings::{
+    MIC_SHORTCUT, QL_SHORTCUT, SP_SHORTCUT, SWITCHER_SHORTCUT, SWITCHER_SHORTCUT_ENABLED,
+};
 
 use crate::client::UbikitProxy;
 use crate::live::{self, is_live};
@@ -18,10 +20,20 @@ use crate::shortcut_row::{shortcut_row, Other};
 
 const ID: &str = "sound_output_switcher";
 
-const OTHERS: &[Other] = &[Other {
-    schema: "mic_mute",
-    key: MIC_SHORTCUT,
-}];
+const OTHERS: &[Other] = &[
+    Other {
+        schema: "mic_mute",
+        key: MIC_SHORTCUT,
+    },
+    Other {
+        schema: "scratchpad",
+        key: SP_SHORTCUT,
+    },
+    Other {
+        schema: "quick_launcher",
+        key: QL_SHORTCUT,
+    },
+];
 
 pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     let Some(settings) = schemas::open(&schema_id(ID)) else {

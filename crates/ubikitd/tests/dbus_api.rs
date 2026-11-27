@@ -33,12 +33,18 @@ fn catalog_and_api_version() {
     let c = catalog(&p);
     assert_eq!(
         c["features"].as_array().unwrap().len(),
-        ubikit_core::catalog::CATALOG.len()
+        ubikit_core::catalog::visible().count()
     );
-    assert_eq!(c["groups"].as_array().unwrap().len(), 8);
-    assert_eq!(c["presets"].as_array().unwrap().len(), 3);
+    assert_eq!(c["groups"].as_array().unwrap().len(), 5);
+    assert_eq!(c["presets"].as_array().unwrap().len(), 2);
+    // GSETTINGS_BACKEND=memory: the default, "system" (§27).
+    assert_eq!(c["language"], "system");
     assert_eq!(feature(&c, "mixer")["implemented"], true);
-    assert_eq!(feature(&c, "switcher")["implemented"], false);
+    assert!(!c["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["id"] == "switcher"));
     assert_eq!(state(&p, "switcher"), json!({"status": "stopped"}));
 }
 
@@ -88,7 +94,7 @@ fn export_import_round_trip() {
     let mut edited = exported.clone();
     edited["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"] = json!(90);
     let report = parse(p.import_settings(&edited.to_string()).unwrap());
-    assert_eq!(report["applied"], 125);
+    assert_eq!(report["applied"], 148);
     assert_eq!(report["skipped"], json!([]));
 
     let again = parse(p.export_settings().unwrap());
@@ -96,6 +102,216 @@ fn export_import_round_trip() {
         again["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
         90
     );
+}
+
+#[test]
+fn restart_leaves_cleanly_when_no_app_runs() {
+    guard!();
+    let (mut daemon, conn) = start();
+    proxy(&conn).restart().unwrap();
+    let status = daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left");
+    assert!(status.success(), "{status}");
+}
+
+/// A stand-in for ubikit-scratchpad: owns its bus name and reports the
+/// GApplication actions it is asked to run.
+struct FakeApp {
+    actions: std::sync::mpsc::Sender<String>,
+}
+
+#[zbus::interface(name = "org.freedesktop.Application")]
+impl FakeApp {
+    fn activate_action(
+        &self,
+        action: String,
+        _params: Vec<zbus::zvariant::OwnedValue>,
+        _platform: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+    ) {
+        let _ = self.actions.send(action);
+    }
+}
+
+#[test]
+fn restart_waits_for_a_running_app_to_quit() {
+    guard!();
+    let (mut daemon, conn) = start();
+    let (tx, actions) = std::sync::mpsc::channel();
+    let app = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("io.github.furkan.Ubikit.Scratchpad")
+        .unwrap()
+        .serve_at(
+            "/io/github/furkan/Ubikit/Scratchpad",
+            FakeApp { actions: tx },
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+    let p = proxy(&conn);
+    // Restart answers once the apps have quit.
+    let restart = in_thread(&conn, |p| p.restart());
+    assert_eq!(
+        actions.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "quit"
+    );
+    // While the app is still saving, the service keeps serving it.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(daemon.child.try_wait().unwrap().is_none(), "left too early");
+    assert_eq!(state(&p, "scratchpad"), json!({"status": "stopped"}));
+    assert!(!restart.is_finished(), "answered before the app quit");
+    drop(app);
+    restart.join().unwrap().unwrap();
+    let status = daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left");
+    assert!(status.success(), "{status}");
+    assert!(actions.try_recv().is_err());
+}
+
+/// Runs a blocking call on its own connection's thread.
+fn in_thread<T: Send + 'static>(
+    conn: &zbus::blocking::Connection,
+    call: impl FnOnce(&UbikitProxyBlocking<'static>) -> zbus::Result<T> + Send + 'static,
+) -> std::thread::JoinHandle<zbus::Result<T>> {
+    let conn = conn.clone();
+    std::thread::spawn(move || call(&proxy(&conn)))
+}
+
+#[test]
+fn an_app_that_does_not_quit_gives_quit_up() {
+    guard!();
+    let (mut daemon, conn) = start();
+    // Like a scratchpad holding notes disk lacks: asked to quit, it stays.
+    let (_app, actions) = fake_scratchpad();
+    let started = Instant::now();
+    let err = proxy(&conn).quit().unwrap_err();
+    assert_eq!(actions.try_recv().unwrap(), "quit");
+    assert_eq!(error_name(err.clone()), format!("{ERR}.Failed"));
+    assert!(
+        err.to_string().contains("The scratchpad has unsaved notes"),
+        "{err}"
+    );
+    assert!(started.elapsed() >= Duration::from_secs(4));
+    // The service runs on, and a later Quit or Restart is not "under way".
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(daemon.child.try_wait().unwrap().is_none());
+    assert_eq!(state(&proxy(&conn), "keep_awake")["status"], "stopped");
+    drop(_app);
+    proxy(&conn).restart().unwrap();
+    assert!(daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left")
+        .success());
+}
+
+/// Serves a FakeApp as ubikit-scratchpad on the private bus.
+fn fake_scratchpad() -> (
+    zbus::blocking::Connection,
+    std::sync::mpsc::Receiver<String>,
+) {
+    let (tx, actions) = std::sync::mpsc::channel();
+    let app = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("io.github.furkan.Ubikit.Scratchpad")
+        .unwrap()
+        .serve_at(
+            "/io/github/furkan/Ubikit/Scratchpad",
+            FakeApp { actions: tx },
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+    (app, actions)
+}
+
+#[test]
+fn quit_without_systemd_leaves_after_the_apps() {
+    guard!();
+    let (mut daemon, conn) = start();
+    let (app, actions) = fake_scratchpad();
+    let quit = in_thread(&conn, |p| p.quit());
+    assert_eq!(
+        actions.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "quit"
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(daemon.child.try_wait().unwrap().is_none(), "left too early");
+    drop(app);
+    quit.join().unwrap().unwrap();
+    let status = daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left");
+    assert!(status.success(), "{status}");
+}
+
+const UNIT_PATH: &str = "/org/freedesktop/systemd1/unit/ubikitd_2eservice";
+
+/// A stand-in for the systemd user manager: ubikitd's pid runs as
+/// ubikitd.service, and StopUnit calls are reported.
+struct FakeManager {
+    pid: u32,
+    stops: std::sync::mpsc::Sender<(String, String)>,
+}
+
+#[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
+impl FakeManager {
+    #[zbus(name = "GetUnitByPID")]
+    fn get_unit_by_pid(&self, pid: u32) -> zbus::fdo::Result<zbus::zvariant::OwnedObjectPath> {
+        if pid != self.pid {
+            return Err(zbus::fdo::Error::Failed(format!("no unit for {pid}")));
+        }
+        Ok(zbus::zvariant::OwnedObjectPath::try_from(UNIT_PATH).unwrap())
+    }
+
+    fn stop_unit(&self, name: String, mode: String) -> zbus::zvariant::OwnedObjectPath {
+        let _ = self.stops.send((name, mode));
+        zbus::zvariant::OwnedObjectPath::try_from("/org/freedesktop/systemd1/job/1").unwrap()
+    }
+}
+
+struct FakeUnit;
+
+#[zbus::interface(name = "org.freedesktop.systemd1.Unit")]
+impl FakeUnit {
+    #[zbus(property)]
+    fn id(&self) -> String {
+        "ubikitd.service".to_string()
+    }
+}
+
+#[test]
+fn quit_has_systemd_stop_the_unit() {
+    guard!();
+    let (mut daemon, conn) = start();
+    let (stops_tx, stops) = std::sync::mpsc::channel();
+    let _systemd = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("org.freedesktop.systemd1")
+        .unwrap()
+        .serve_at(
+            "/org/freedesktop/systemd1",
+            FakeManager {
+                pid: daemon.child.id(),
+                stops: stops_tx,
+            },
+        )
+        .unwrap()
+        .serve_at(UNIT_PATH, FakeUnit)
+        .unwrap()
+        .build()
+        .unwrap();
+    proxy(&conn).quit().unwrap();
+    assert_eq!(
+        stops.recv_timeout(Duration::from_secs(5)).unwrap(),
+        ("ubikitd.service".to_string(), "replace".to_string())
+    );
+    // The service waits for systemd's SIGTERM instead of leaving (and being
+    // restarted by Restart=always).
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(daemon.child.try_wait().unwrap().is_none(), "left by itself");
+    assert!(daemon.terminate().success());
 }
 
 /// Records calls a fake org.gnome.SessionManager receives.

@@ -30,6 +30,39 @@ test('shortcut_ready gates a binding; a missing field counts as ready', () => {
     eq(wantedKeybindings(states).map(k => k.feature), ['mic_mute', 'paste_plain']);
 });
 
+test('the scratchpad shortcut: its key, modes and activation (spec §14.1)', () => {
+    eq(KEYBINDINGS.find(k => k.feature === 'scratchpad'), {feature: 'scratchpad', key: 'ubikit-scratchpad-shortcut',
+        schema: 'io.github.furkan.Ubikit.scratchpad', modes: ['NORMAL', 'OVERVIEW']});
+    eq(activationOf('scratchpad'), 'scratchpad');
+});
+
+test('the scratchpad shortcut is bound only while it is switched on', () => {
+    const states = new Map([['scratchpad', {status: 'running', shortcut_enabled: false, shortcut_ready: true}]]);
+    eq(wantedKeybindings(states).map(k => k.feature), []);
+    states.set('scratchpad', {status: 'running', shortcut_enabled: true, shortcut_ready: true});
+    eq(wantedKeybindings(states).map(k => k.feature), ['scratchpad']);
+    states.set('scratchpad', {status: 'stopped', shortcut_enabled: true, shortcut_ready: true});
+    eq(wantedKeybindings(states).map(k => k.feature), []);
+});
+
+test('the quick panel shortcut: its key, modes and activation (spec §14.1)', () => {
+    eq(KEYBINDINGS.find(k => k.feature === 'quick_launcher'), {feature: 'quick_launcher',
+        key: 'ubikit-quick-launcher-shortcut', schema: 'io.github.furkan.Ubikit.quick-launcher',
+        modes: ['NORMAL', 'OVERVIEW']});
+    eq(activationOf('quick_launcher'), 'launcher');
+});
+
+test('the quick panel shortcut is bound by default and only while it is switched on', () => {
+    // The daemon's default state (spec §13.1): shortcut-enabled is true.
+    const states = new Map([['quick_launcher', {status: 'running', shortcut_enabled: true, shortcut_ready: true,
+        shortcut: '<Control><Super>v'}]]);
+    eq(wantedKeybindings(states).map(k => k.feature), ['quick_launcher']);
+    states.set('quick_launcher', {status: 'running', shortcut_enabled: false, shortcut_ready: true});
+    eq(wantedKeybindings(states).map(k => k.feature), []);
+    states.set('quick_launcher', {status: 'stopped', shortcut_enabled: true, shortcut_ready: true});
+    eq(wantedKeybindings(states).map(k => k.feature), []);
+});
+
 test('action modes combine into Shell.ActionMode flags', () => {
     const table = {NORMAL: 1, OVERVIEW: 2, POPUP: 8};
     eq(actionModeFlags(['NORMAL', 'OVERVIEW'], table), 3);

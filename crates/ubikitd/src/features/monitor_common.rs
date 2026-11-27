@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(ok, (Client::Panel, Needs::from([Need::Usage, Need::Cores])));
         let bad = [
             json!({"needs": ["usage"]}),
-            json!({"client": "island", "needs": []}),
+            json!({"client": "nope", "needs": []}),
             json!({"client": "panel"}),
             json!({"client": "panel", "needs": ["rates"]}),
             json!({"client": "panel", "needs": [1]}),

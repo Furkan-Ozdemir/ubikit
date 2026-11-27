@@ -3,7 +3,7 @@
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 
-import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_} from '../i18n/gettext.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {formatAccelerator} from './model.js';

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Desktop ports of the Phase 5 features (spec §5.4, §15.8, D36): the wall
-//! clock, session events (logind, ScreenSaver, Mutter), GNOME's
+//! Desktop ports of the Phase 5 and Phase 6 features (spec §5.4, §15.8, D36):
+//! the wall clock, session events (logind, ScreenSaver, Mutter), GNOME's
 //! toggle-message-tray, PackageKit, notifications with actions, launchers,
-//! ubikit-shelf activation and environment probes. `UBIKIT_DESKTOP_FAKE=1`
-//! swaps all of them for `fake::FakeDesktop`, which the Testing object drives.
+//! the Trash, the GTK file chooser `show-hidden` preference, activation of
+//! Ubikit's own apps (ubikit-shelf, ubikit-scratchpad; D20) and environment
+//! probes. `UBIKIT_DESKTOP_FAKE=1` swaps all of them for `fake::FakeDesktop`,
+//! which the Testing object drives.
 
 pub mod fake;
+pub mod filechooser;
 pub mod images;
 pub mod keybindings;
 pub mod logind;
@@ -13,6 +16,7 @@ pub mod packagekit;
 pub mod real;
 pub mod screensaver;
 pub mod spool;
+pub mod trash;
 
 use std::path::Path;
 use std::rc::Rc;
@@ -23,6 +27,9 @@ use serde_json::Value;
 use crate::app::Msg;
 use crate::metrics::{GlibTicker, Ticker};
 use fake::FakeDesktop;
+
+pub const SHELF_APP_ID: &str = "io.github.furkan.Ubikit.Shelf";
+pub const SCRATCHPAD_APP_ID: &str = "io.github.furkan.Ubikit.Scratchpad";
 
 /// UNIX time in seconds (fractional). Auto-clear uses it so a delay that
 /// passed while the machine slept is noticed on wake-up (§7.7).
@@ -143,11 +150,59 @@ pub trait DesktopLauncher {
     fn launch_desktop_file(&self, path: &Path) -> Result<(), String>;
 }
 
-/// `org.freedesktop.Application.ActivateAction` on io.github.furkan.Ubikit.Shelf.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TrashError {
+    Unavailable,
+    Failed(String),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrashEmptied {
+    pub removed: u32,
+    pub failed: u32,
+}
+
 #[async_trait(?Send)]
-pub trait ShelfApp {
-    async fn activate(&self, action: &str, param: Option<(String, i32, i32)>)
-        -> Result<(), String>;
+pub trait Trash {
+    /// `trash::item-count` of trash:/// (every mounted volume's trash).
+    async fn item_count(&self) -> Result<u64, TrashError>;
+    /// Deletes each top-level item through trash:///, one after another; a
+    /// failed item is counted and the rest go on.
+    async fn empty(&self) -> Result<TrashEmptied, TrashError>;
+}
+
+pub trait FileChooserPrefs {
+    /// `org.gtk.gtk4.Settings.FileChooser show-hidden`.
+    fn show_hidden(&self) -> Result<bool, String>;
+    /// Writes the GTK 4 key, then the GTK 3 one (D6).
+    fn set_show_hidden(&self, value: bool) -> Result<(), String>;
+    /// `changed::show-hidden` of the GTK 4 key, until the handle drops.
+    fn watch(&self, sink: Rc<dyn Fn(bool)>) -> WatchHandle;
+}
+
+#[async_trait(?Send)]
+pub trait AppActivator {
+    /// org.freedesktop.Application.ActivateAction on `app_id` at its
+    /// derived object path ("/" + dots → slashes).
+    async fn activate(
+        &self,
+        app_id: &str,
+        action: &str,
+        param: Option<(String, i32, i32)>,
+    ) -> Result<(), String>;
+    /// Asks `app_id` to quit (its `quit` action saves first) and waits until
+    /// it has left the bus. Never starts an app that is not running: then
+    /// it returns `Ok(false)` at once.
+    async fn quit(&self, app_id: &str) -> Result<bool, String>;
+}
+
+/// The service's own systemd user unit (spec §28).
+#[async_trait(?Send)]
+pub trait ServiceUnit {
+    /// Asks systemd to stop this process's unit, so `Restart=always` does
+    /// not bring it back. `Ok(false)`: the process does not run as
+    /// `ubikitd.service` (no systemd user manager, or started by hand).
+    async fn stop_own_unit(&self) -> Result<bool, String>;
 }
 
 pub trait EnvProbe {
@@ -235,7 +290,10 @@ pub struct Desktop {
     pub packagekit: Rc<dyn PackageKit>,
     pub notifier: Rc<dyn ActionNotifier>,
     pub launcher: Rc<dyn DesktopLauncher>,
-    pub shelf_app: Rc<dyn ShelfApp>,
+    pub trash: Rc<dyn Trash>,
+    pub file_chooser: Rc<dyn FileChooserPrefs>,
+    pub apps: Rc<dyn AppActivator>,
+    pub unit: Rc<dyn ServiceUnit>,
     pub env: Rc<dyn EnvProbe>,
 }
 
@@ -250,7 +308,10 @@ impl Desktop {
             packagekit: fake.clone(),
             notifier: fake.clone(),
             launcher: fake.clone(),
-            shelf_app: fake.clone(),
+            trash: fake.clone(),
+            file_chooser: fake.clone(),
+            apps: fake.clone(),
+            unit: fake.clone(),
             env: fake.clone(),
         }
     }
@@ -271,7 +332,10 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         packagekit: Rc::new(packagekit::PkClient::new()),
         notifier: Rc::new(crate::metrics::notify::FdoNotifier::default()),
         launcher: Rc::new(real::GioLauncher),
-        shelf_app: Rc::new(real::ZbusShelfApp::new(conn.clone())),
+        trash: Rc::new(trash::GioTrash),
+        file_chooser: Rc::new(filechooser::GioFileChooser::new()),
+        apps: Rc::new(real::ZbusAppActivator::new(conn.clone())),
+        unit: Rc::new(real::SystemdUnit::new(conn.clone())),
         env: Rc::new(real::RealEnv::new("/")),
     };
     (Rc::new(desktop), None)

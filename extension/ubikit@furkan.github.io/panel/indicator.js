@@ -7,7 +7,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
-import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_} from '../i18n/gettext.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
@@ -15,19 +15,19 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {UbikitClient} from '../dbus/client.js';
 import {activeShelfShell} from '../shelf/shelf-shell.js';
 import {clipboardCore, ShortcutManager, showMicOutcome} from '../shortcuts.js';
-import {ClipboardCard} from './clipboard-card.js';
 import {HistoryStore} from './graph-model.js';
 import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
-import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender} from './model.js';
+import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender, visibleFeatures} from './model.js';
 import {ReadoutView} from './readouts.js';
-import {ShelfCard, shelfIcon} from './shelf-card.js';
+import {PressRouter, serviceMenuItem} from './service-menu.js';
+import {shelfIcon} from './shelf-card.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 import {SystemView} from './system.js';
 import {monitorPrefs} from './system-model.js';
 import {ShelfButton, TopbarExtras} from './topbar-extras.js';
+import {hasToolCard, toolCardFactory} from './tool-cards.js';
 import {visibleToolCards} from './tools-model.js';
-import {UrlCard} from './url-card.js';
 
 // Shared System Monitor settings (spec §5.1); the extension only reads them.
 const MONITOR_SCHEMA = 'io.github.furkan.Ubikit.monitor';
@@ -40,27 +40,20 @@ const TAB_LABELS = {
     tools: () => _('Tools'),
 };
 
-// Tools tab cards, created while the tab is shown (spec §16.3–16.5).
-// factory({client, extensionPath, getStates, closeMenu}) → {actor, update(), onMenuOpen(), onMenuClose(), destroy()}
-const TOOL_FACTORIES = new Map();
-
-export function registerToolCard(id, factory) {
-    TOOL_FACTORIES.set(id, factory);
-}
-
-registerToolCard('clipboard', ({client, extensionPath, getStates}) =>
-    new ClipboardCard({client, extensionPath, getState: () => getStates().get('clipboard_history') ?? null}));
-registerToolCard('url', ({client, extensionPath, getStates}) =>
-    new UrlCard({client, extensionPath, getState: () => getStates().get('url_cleaner') ?? null}));
-registerToolCard('shelf', ({client, extensionPath, getStates, closeMenu}) =>
-    new ShelfCard({client, extensionPath, closeMenu, getState: () => getStates().get('shelf') ?? null}));
-
-const DURATIONS = [
+export const DURATIONS = [
     [15, () => _('For 15 minutes')],
     [60, () => _('For 1 hour')],
     [180, () => _('For 3 hours')],
     [0, () => _('Until turned off')],
 ];
+
+// Clutter event types the press router sorts (spec §28).
+const PRESS_TYPES = new Map([
+    [Clutter.EventType.BUTTON_PRESS, 'button-press'],
+    [Clutter.EventType.TOUCH_BEGIN, 'touch-begin'],
+    [Clutter.EventType.TOUCH_END, 'touch-end'],
+    [Clutter.EventType.TOUCH_CANCEL, 'touch-cancel'],
+]);
 
 export const UbikitIndicator = GObject.registerClass(
 class UbikitIndicator extends PanelMenu.Button {
@@ -93,6 +86,12 @@ class UbikitIndicator extends PanelMenu.Button {
         this._content = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._content);
 
+        // The Controls tab's quick toggles (spec §14.2): kept while the tab
+        // shows them, so a re-render of the rows above never rebuilds them.
+        this._togglesSection = new PopupMenu.PopupMenuSection();
+        this.menu.addMenuItem(this._togglesSection);
+        this._toggles = null;
+
         this._mixerSection = new PopupMenu.PopupMenuSection();
         this.menu.addMenuItem(this._mixerSection);
 
@@ -110,8 +109,9 @@ class UbikitIndicator extends PanelMenu.Button {
 
         this._client = new UbikitClient({
             onCatalog: catalog => {
-                this._catalog = catalog;
-                this._states = new Map(catalog.features.map(f => [f.id, f.state]));
+                // Every later consumer sees only the entries the user may see.
+                this._catalog = {...catalog, features: visibleFeatures(catalog)};
+                this._states = new Map(this._catalog.features.map(f => [f.id, f.state]));
                 this._shortcuts?.update(this._states);
                 this._updateMicIcon();
                 // The service may have restarted and lost every lease.
@@ -171,6 +171,7 @@ class UbikitIndicator extends PanelMenu.Button {
             onClick: () => activeShelfShell()?.toggle('panel'),
         }));
         this._shortcuts = new ShortcutManager(extension, this._client);
+        this._buildServiceMenu();
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
                 this._client?.refresh();
@@ -184,6 +185,10 @@ class UbikitIndicator extends PanelMenu.Button {
                 else
                     card.onMenuClose();
             }
+            if (open)
+                this._toggles?.view.onMenuOpen();
+            else
+                this._toggles?.view.onMenuClose();
             this._syncSystemActive();
         });
         this._render();
@@ -303,6 +308,11 @@ class UbikitIndicator extends PanelMenu.Button {
             this._content.removeAll();
         if (!onTools)
             this._dropToolCards();
+        const togglesRow = model.kind === 'ok' && model.tab === 'controls' && !model.empty
+            ? model.rows.find(r => r.id === 'quick_toggles') ?? null : null;
+        if (!togglesRow)
+            this._dropToggles();
+        this._togglesSection.actor.visible = togglesRow !== null;
         this._onSystem = onSystem;
         this._syncSystemActive();
 
@@ -347,9 +357,40 @@ class UbikitIndicator extends PanelMenu.Button {
                 this._renderKeepAwake(row);
             else if (row.id === 'mic_mute')
                 this._renderMicMute(row);
-            else
+            else if (row.id !== 'quick_toggles')
                 this._content.addAction(row.name, () => this._client?.openSettings(row.id));
         }
+        if (togglesRow)
+            this._syncToggles();
+    }
+
+    // Runs from _render (an idle), never inside the view's own handler.
+    _syncToggles() {
+        if (!this._toggles) {
+            const heading = new PopupMenu.PopupMenuItem(_('Quick toggles'), {reactive: false, can_focus: false});
+            heading.label.add_style_class_name('ubikit-toggle-heading');
+            this._togglesSection.addMenuItem(heading);
+            const view = toolCardFactory('toggles')({client: this._client, extensionPath: this._extensionPath,
+                getStates: () => this._states, closeMenu: () => this.menu.close()});
+            const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
+                style_class: 'ubikit-toggle-item'});
+            item.add_child(view.actor);
+            this._togglesSection.addMenuItem(item);
+            this._toggles = {view, heading, item};
+            if (this.menu.isOpen)
+                view.onMenuOpen();
+        }
+        this._toggles.view.update();
+    }
+
+    _dropToggles() {
+        if (!this._toggles)
+            return;
+        const {view, heading, item} = this._toggles;
+        this._toggles = null;
+        view.destroy();
+        item.destroy();
+        heading.destroy();
     }
 
     // The tab buttons are created once and updated in place, so focus and
@@ -381,7 +422,7 @@ class UbikitIndicator extends PanelMenu.Button {
     _toolCardIds() {
         const installed = new Set((this._catalog?.features ?? [])
             .filter(f => f.installed && f.implemented).map(f => f.id));
-        return visibleToolCards(this._states, installed).filter(id => TOOL_FACTORIES.has(id));
+        return visibleToolCards(this._states, installed).filter(id => hasToolCard(id));
     }
 
     // Runs from _render (an idle), never inside a card's own handler.
@@ -392,7 +433,7 @@ class UbikitIndicator extends PanelMenu.Button {
             this._dropToolCards();
             this._toolOrder = order;
             for (const id of ids) {
-                const card = TOOL_FACTORIES.get(id)({client: this._client, extensionPath: this._extensionPath,
+                const card = toolCardFactory(id)({client: this._client, extensionPath: this._extensionPath,
                     getStates: () => this._states, closeMenu: () => this.menu.close()});
                 const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false,
                     style_class: 'ubikit-tool-item'});
@@ -416,11 +457,55 @@ class UbikitIndicator extends PanelMenu.Button {
         this._toolOrder = '';
     }
 
+    /** Right click or long press: "Quit Ubikit" / "Start Ubikit" (spec §28). */
+    _buildServiceMenu() {
+        this._serviceMenu = new PopupMenu.PopupMenu(this, 0.5, St.Side.TOP);
+        this._serviceMenu.actor.add_style_class_name('panel-menu');
+        Main.uiGroup.add_child(this._serviceMenu.actor);
+        this._serviceMenu.actor.hide();
+        this._serviceMenuManager = new PopupMenu.PopupMenuManager(this);
+        this._serviceMenuManager.addMenu(this._serviceMenu);
+        this._press = new PressRouter({
+            timeout: (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                fn();
+                return GLib.SOURCE_REMOVE;
+            }),
+            clearTimeout: id => GLib.source_remove(id),
+            openPanel: () => this.menu.toggle(),
+            openContext: () => this._openServiceMenu(),
+        });
+    }
+
+    _openServiceMenu() {
+        this.menu.close();
+        const item = serviceMenuItem(this._health);
+        this._serviceMenu.removeAll();
+        this._serviceMenu.addAction(item.label, () => {
+            if (item.action === 'quit')
+                this._client?.quitService();
+            else
+                this._client?.startService();
+        });
+        this._serviceMenu.open();
+    }
+
+    vfunc_event(event) {
+        const type = PRESS_TYPES.get(event.type());
+        if (type && this._press?.handle({type, button: type === 'button-press' ? event.get_button() : 0}))
+            return Clutter.EVENT_STOP;
+        return super.vfunc_event(event);
+    }
+
     _addInfo(text) {
         this._content.addMenuItem(new PopupMenu.PopupMenuItem(text, {reactive: false}));
     }
 
     _restartService() {
+        // Quit from the right-click menu: start it the same way it was stopped.
+        if (this._client?.stopped) {
+            this._client.startService();
+            return;
+        }
         try {
             const proc = Gio.Subprocess.new(['systemctl', '--user', 'restart', 'ubikitd.service'],
                 Gio.SubprocessFlags.NONE);
@@ -500,6 +585,13 @@ class UbikitIndicator extends PanelMenu.Button {
     }
 
     destroy() {
+        this._press?.destroy();
+        this._press = null;
+        if (this._serviceMenu) {
+            this._serviceMenuManager.removeMenu(this._serviceMenu);
+            this._serviceMenu.destroy();
+            this._serviceMenu = null;
+        }
         this._shortcuts?.destroy();
         this._shortcuts = null;
         if (this._monitorSettingsId)
@@ -512,6 +604,7 @@ class UbikitIndicator extends PanelMenu.Button {
         }
         // Before the client: the views' last `unwatch` calls still go out.
         this._dropToolCards();
+        this._dropToggles();
         this._topbarExtras?.destroy();
         this._topbarExtras = null;
         this._readouts?.destroy();

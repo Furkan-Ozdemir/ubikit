@@ -1,0 +1,108 @@
+{
+  "constants": {
+    "UNLOCK_PRESSES": 5,
+    "PRESS_WINDOW_MS": 6000,
+    "RELEASE_WAIT_MS": 5000,
+    "AUTO_UNLOCK_MIN": 1,
+    "AUTO_UNLOCK_MAX": 60,
+    "AUTO_UNLOCK_DEFAULT": 5
+  },
+  "capabilities": {
+    "MEDIA_KEYS_BLOCKED": true,
+    "VISIBLE_MODE": true
+  },
+  "cases": [
+    {
+      "name": "five quick escapes unlock",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 1200},
+        {"escape": true, "repeated": false, "t": 1400},
+        {"escape": true, "repeated": false, "t": 1600},
+        {"escape": true, "repeated": false, "t": 1800}
+      ],
+      "counts": [1, 2, 3, 4, 5],
+      "unlocked": [false, false, false, false, true]
+    },
+    {
+      "name": "a 5999 ms gap continues the sequence",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 6999}
+      ],
+      "counts": [1, 2],
+      "unlocked": [false, false]
+    },
+    {
+      "name": "a 6000 ms gap continues the sequence",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 7000}
+      ],
+      "counts": [1, 2],
+      "unlocked": [false, false]
+    },
+    {
+      "name": "a 6001 ms gap starts a new sequence",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 2000},
+        {"escape": true, "repeated": false, "t": 8001}
+      ],
+      "counts": [1, 2, 1],
+      "unlocked": [false, false, false]
+    },
+    {
+      "name": "auto-repeat does not change the count",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 1200},
+        {"escape": true, "repeated": true, "t": 1230},
+        {"escape": true, "repeated": true, "t": 1260},
+        {"escape": false, "repeated": true, "t": 1290},
+        {"escape": true, "repeated": false, "t": 1400}
+      ],
+      "counts": [1, 2, 2, 2, 2, 3],
+      "unlocked": [false, false, false, false, false, false]
+    },
+    {
+      "name": "another key (a) resets the count",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 1200},
+        {"escape": false, "repeated": false, "t": 1300},
+        {"escape": true, "repeated": false, "t": 1400}
+      ],
+      "counts": [1, 2, 0, 1],
+      "unlocked": [false, false, false, false]
+    },
+    {
+      "name": "a modifier (Shift_L) resets the count",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 1200},
+        {"escape": true, "repeated": false, "t": 1400},
+        {"escape": false, "repeated": false, "t": 1500},
+        {"escape": true, "repeated": false, "t": 1600}
+      ],
+      "counts": [1, 2, 3, 0, 1],
+      "unlocked": [false, false, false, false, false]
+    },
+    {
+      "name": "four escapes, a, four escapes do not unlock",
+      "presses": [
+        {"escape": true, "repeated": false, "t": 1000},
+        {"escape": true, "repeated": false, "t": 1100},
+        {"escape": true, "repeated": false, "t": 1200},
+        {"escape": true, "repeated": false, "t": 1300},
+        {"escape": false, "repeated": false, "t": 1400},
+        {"escape": true, "repeated": false, "t": 1500},
+        {"escape": true, "repeated": false, "t": 1600},
+        {"escape": true, "repeated": false, "t": 1700},
+        {"escape": true, "repeated": false, "t": 1800}
+      ],
+      "counts": [1, 2, 3, 4, 0, 1, 2, 3, 4],
+      "unlocked": [false, false, false, false, false, false, false, false, false]
+    }
+  ]
+}

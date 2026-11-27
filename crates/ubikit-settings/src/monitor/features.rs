@@ -16,6 +16,7 @@ use ubikit_core::settings::{DISK_EJECT_EXCLUDED, KEY_ENABLED};
 use super::{access, feature_row, write_list, Ctx};
 use crate::client::MONITOR_IDS;
 use crate::plain;
+use crate::quick_toggles::addable_names;
 use crate::schemas;
 
 /// Runs `f` with the changed key on every change of `settings` until
@@ -60,7 +61,10 @@ fn feature(ctx: &Rc<Ctx>, id: &'static str) -> adw::ExpanderRow {
     // Rows after the access rows; they move down when access rows come.
     let tail: Vec<gtk::Widget> = match (id, &settings) {
         ("monitor_network", _) => vec![speed_test_note().upcast()],
-        ("monitor_disk", Some(settings)) => vec![excluded_drives(ctx, settings).upcast()],
+        ("monitor_disk", _) => excluded_drives(ctx)
+            .into_iter()
+            .map(|r| r.upcast())
+            .collect(),
         _ => Vec::new(),
     };
     for widget in &tail {
@@ -152,16 +156,45 @@ pub fn ejectable_names(state: &Value, excluded: &[String]) -> Vec<String> {
     names
 }
 
+/// The schema of the one exclusion list (`eject-excluded`, spec §8, D7):
+/// the disk monitor's. The Features page and the Quick Toggles page both
+/// open their exclusion group through it.
+pub fn excluded_drives_schema() -> String {
+    schema_id("monitor_disk")
+}
+
+/// The Features page's group: the connected removable drives come from the
+/// disk monitor's state.
+fn excluded_drives(ctx: &Rc<Ctx>) -> Option<adw::ExpanderRow> {
+    let settings = schemas::open(&excluded_drives_schema())?;
+    let weak_ctx = Rc::downgrade(ctx);
+    let candidates = move || {
+        let state = weak_ctx
+            .upgrade()
+            .and_then(|ctx| ctx.states.borrow().get("monitor_disk").cloned())
+            .unwrap_or(Value::Null);
+        ejectable_names(&state, &[])
+    };
+    let row = excluded_drives_group(
+        &settings,
+        &gettext("Excluded Drives"),
+        &gettext("Drives on this list are never ejected by Eject All."),
+        Rc::new(candidates),
+    );
+    row.set_widget_name("monitor-eject-excluded");
+    Some(row)
+}
+
 /// "Excluded Drives": a row per name with Remove, the connected removable
-/// drives in "Add Drive…", and a field for any other name.
-fn excluded_drives(ctx: &Rc<Ctx>, settings: &gio::Settings) -> adw::ExpanderRow {
-    let expander = adw::ExpanderRow::builder()
-        .name("monitor-eject-excluded")
-        .title(gettext("Excluded Drives"))
-        .subtitle(gettext(
-            "Drives on this list are never ejected by Eject All.",
-        ))
-        .build();
+/// drives (from `candidates`, minus the excluded ones) in "Add Drive…", and
+/// a field for any other name. It gives no widget name; each page does.
+pub fn excluded_drives_group(
+    settings: &gio::Settings,
+    title: &str,
+    subtitle: &str,
+    candidates: Rc<dyn Fn() -> Vec<String>>,
+) -> adw::ExpanderRow {
+    let expander = plain::expander(adw::ExpanderRow::new(), title, subtitle);
 
     let actions = gio::SimpleActionGroup::new();
     let add = gio::SimpleAction::new("add", Some(glib::VariantTy::STRING));
@@ -181,19 +214,13 @@ fn excluded_drives(ctx: &Rc<Ctx>, settings: &gio::Settings) -> adw::ExpanderRow 
         .css_classes(["flat"])
         .build();
     menu_button.insert_action_group("excluded", Some(&actions));
-    let (weak_ctx, weak_settings) = (Rc::downgrade(ctx), settings.downgrade());
+    let weak_settings = settings.downgrade();
     menu_button.set_create_popup_func(move |button| {
-        let (Some(ctx), Some(settings)) = (weak_ctx.upgrade(), weak_settings.upgrade()) else {
+        let Some(settings) = weak_settings.upgrade() else {
             return;
         };
-        let state = ctx
-            .states
-            .borrow()
-            .get("monitor_disk")
-            .cloned()
-            .unwrap_or(Value::Null);
         let menu = gio::Menu::new();
-        let names = ejectable_names(&state, &excluded_list(&settings));
+        let names = addable_names(&candidates(), &excluded_list(&settings));
         if names.is_empty() {
             // An item without an action shows greyed out.
             menu.append(Some(&gettext("No removable drives connected")), None);

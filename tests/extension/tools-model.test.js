@@ -7,7 +7,8 @@ import {done, eq, ok, test} from './harness.js';
 
 const all = new Set(['clipboard_history', 'url_cleaner', 'shelf']);
 
-test('fixed card order: clipboard, URL, shelf', () => eq(TOOL_CARDS, ['clipboard', 'url', 'shelf']));
+test('fixed card order: six cards', () =>
+    eq(TOOL_CARDS, ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher']));
 
 test('cards need the feature installed and, except the shelf, show_in_panel', () => {
     const states = new Map([
@@ -22,6 +23,25 @@ test('cards need the feature installed and, except the shelf, show_in_panel', ()
     states.set('clipboard_history', {status: 'stopped'});
     eq(visibleToolCards(states, all), ['shelf']);
     eq(visibleToolCards(new Map(), new Set()), []);
+});
+
+test('the cleaning card needs cleaning_mode installed and show_in_panel', () => {
+    const states = new Map([['cleaning_mode', {status: 'running', show_in_panel: true}]]);
+    eq(visibleToolCards(states, new Set(['cleaning_mode'])), ['cleaning']);
+    eq(visibleToolCards(states, new Set()), []);
+    states.set('cleaning_mode', {status: 'running', show_in_panel: false});
+    eq(visibleToolCards(states, new Set(['cleaning_mode'])), []);
+});
+
+test('the scratchpad and quick panel cards follow their features', () => {
+    const ids = new Set(['scratchpad', 'quick_launcher']);
+    const states = new Map([
+        ['scratchpad', {status: 'running', show_in_panel: true}],
+        ['quick_launcher', {status: 'running', show_in_panel: true}],
+    ]);
+    eq(visibleToolCards(states, ids), ['scratchpad', 'launcher']);
+    states.set('quick_launcher', {status: 'running', show_in_panel: false});
+    eq(visibleToolCards(states, ids), ['scratchpad']);
 });
 
 test('URL card status follows the clean outcome', () => {

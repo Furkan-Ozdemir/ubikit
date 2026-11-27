@@ -19,7 +19,7 @@ use ubikit_core::shelf::{
 use super::args::{bool_arg, invalid, str_arg};
 use super::output_switcher::rejected_shortcut;
 use crate::desktop::spool::{Spool, SpoolError};
-use crate::desktop::{Desktop, Post};
+use crate::desktop::{Desktop, Post, SHELF_APP_ID};
 use crate::metrics::{GlibSpawner, Spawner};
 
 pub const ID: &str = "shelf";
@@ -141,9 +141,9 @@ impl Shelf {
 
     /// Asks ubikit-shelf (D-Bus activated) for `action`; never awaited by the runtime.
     fn activate(&self, action: &'static str, param: Option<(String, i32, i32)>) {
-        let app = self.desktop.shelf_app.clone();
+        let apps = self.desktop.apps.clone();
         self.spawner.spawn(Box::pin(async move {
-            if let Err(e) = app.activate(action, param).await {
+            if let Err(e) = apps.activate(SHELF_APP_ID, action, param).await {
                 tracing::warn!("cannot reach the shelf window ({action}): {e}");
             }
         }));
@@ -711,7 +711,7 @@ mod tests {
             self.fake
                 .calls()
                 .into_iter()
-                .filter(|c| c["call"] == "shelf_activate")
+                .filter(|c| c["call"] == "app_activate")
                 .collect()
         }
 
@@ -735,10 +735,10 @@ mod tests {
         assert_eq!(
             b.activations(),
             vec![
-                json!({"call": "shelf_activate", "action": "show", "param": ["panel", -1, -1]}),
-                json!({"call": "shelf_activate", "action": "toggle", "param": ["shortcut", 100, 200]}),
-                json!({"call": "shelf_activate", "action": "hide", "param": null}),
-                json!({"call": "shelf_activate", "action": "drag-ended", "param": null}),
+                json!({"call": "app_activate", "app": SHELF_APP_ID, "action": "show", "param": ["panel", -1, -1]}),
+                json!({"call": "app_activate", "app": SHELF_APP_ID, "action": "toggle", "param": ["shortcut", 100, 200]}),
+                json!({"call": "app_activate", "app": SHELF_APP_ID, "action": "hide", "param": null}),
+                json!({"call": "app_activate", "app": SHELF_APP_ID, "action": "drag-ended", "param": null}),
             ]
         );
         assert!(matches!(

@@ -10,7 +10,8 @@ use serde_json::{json, Value};
 use ubikit_core::catalog::schema_id;
 use ubikit_core::clipboard::paste_rules::{self, Mode, Rule, RuleSource, PLAIN_PASTE};
 use ubikit_core::settings::{
-    CH_SHORTCUT, MIC_SHORTCUT, PP_APP_RULES, PP_SHORTCUT, SH_SHORTCUT, SWITCHER_SHORTCUT,
+    CH_SHORTCUT, MIC_SHORTCUT, PP_APP_RULES, PP_SHORTCUT, QL_SHORTCUT, SH_SHORTCUT, SP_SHORTCUT,
+    SWITCHER_SHORTCUT,
 };
 
 use crate::app_picker::{app_display, pick_app};
@@ -44,6 +45,14 @@ const OTHERS: &[Other] = &[
     Other {
         schema: "shelf",
         key: SH_SHORTCUT,
+    },
+    Other {
+        schema: "scratchpad",
+        key: SP_SHORTCUT,
+    },
+    Other {
+        schema: "quick_launcher",
+        key: QL_SHORTCUT,
     },
 ];
 

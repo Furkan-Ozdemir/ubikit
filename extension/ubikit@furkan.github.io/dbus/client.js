@@ -21,6 +21,7 @@ const IFACE = `<node>
     </method>
     <method name="GetState"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
     <method name="OpenSettings"><arg type="s" direction="in"/></method>
+    <method name="Quit"/>
     <signal name="FeatureStateChanged"><arg type="s"/><arg type="s"/></signal>
     <signal name="CatalogChanged"/>
     <property name="ApiVersion" type="u" access="read"/>
@@ -28,6 +29,27 @@ const IFACE = `<node>
 </node>`;
 
 const UbikitProxy = Gio.DBusProxy.makeProxyWrapper(IFACE);
+
+// "Quit Ubikit" from the top bar icon (spec §28): until "Start Ubikit", or
+// until something else starts the service, no call may D-Bus-activate it.
+// Module-level, so it outlives the extension's disable/enable (screen lock,
+// a language change); a new login starts without it.
+let stoppedByUser = false;
+
+/** For tests: forget a Quit of an earlier test. */
+export function resetStoppedByUser() {
+    stoppedByUser = false;
+}
+
+const SHELL_PORTS = {
+    // The wrapper builds the proxy asynchronously when given a callback.
+    createProxy: (callback, cancellable) =>
+        new UbikitProxy(Gio.DBus.session, BUS_NAME, OBJECT_PATH, callback, cancellable),
+    // Watching a name never starts its owner.
+    watchName: onChange => Gio.bus_watch_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameWatcherFlags.NONE,
+        () => onChange(true), () => onChange(false)),
+    unwatchName: id => Gio.bus_unwatch_name(id),
+};
 
 // "GDBus.Error:io.github.furkan.Ubikit1.Error.Failed: text" → "text"
 function messageOf(error) {
@@ -37,8 +59,16 @@ function messageOf(error) {
 }
 
 export class UbikitClient {
-    constructor({onCatalog, onState, onHealth, onError}) {
+    /**
+     * @param {object} callbacks {onCatalog, onState, onHealth, onError}
+     * @param {object} [ports] the bus calls (tests pass fakes)
+     */
+    constructor({onCatalog, onState, onHealth, onError}, ports = SHELL_PORTS) {
         this._callbacks = {onCatalog, onState, onHealth, onError};
+        this._ports = ports;
+        this._watchId = 0;
+        this._sawVanish = false;
+        this._pendingSettings = null;
         this._destroyed = false;
         this._proxy = null;
         this._creating = false;
@@ -51,7 +81,79 @@ export class UbikitClient {
         this._statesListeners = new Map();
         this._nextListener = 1;
         this._cancellable = new Gio.Cancellable();
-        this._createProxy();
+        if (stoppedByUser)
+            this._enterStopped();
+        else
+            this._createProxy();
+    }
+
+    /** Whether the user quit Ubikit from the top bar icon (spec §28). */
+    get stopped() {
+        return stoppedByUser;
+    }
+
+    /**
+     * "Quit Ubikit": the service saves, stops and stays stopped; no call of
+     * this or a later client starts it again until startService().
+     */
+    async quitService() {
+        if (this._destroyed || stoppedByUser)
+            return;
+        const proxy = this._proxy;
+        stoppedByUser = true;
+        this._enterStopped();
+        if (!proxy)
+            return;
+        try {
+            await proxy.QuitAsync();
+        } catch (e) {
+            // Given up (the scratchpad keeps unsaved notes, an older service
+            // without Quit): it runs on, so this client, or the next one after
+            // a disable during the wait, talks to it again.
+            this._leaveStopped();
+            if (this._destroyed)
+                return;
+            this._report(messageOf(e));
+            this.refresh();
+        }
+    }
+
+    /** "Start Ubikit": D-Bus-activates the service again (through systemd). */
+    startService() {
+        if (this._destroyed)
+            return;
+        this._leaveStopped();
+        if (this._proxy)
+            this.refresh();
+        else
+            this._createProxy();
+    }
+
+    _enterStopped() {
+        this._setHealth(true, false);
+        if (!this._watchId) {
+            this._sawVanish = false;
+            this._watchId = this._ports.watchName(owned => this._onOwnerWhileStopped(owned));
+        }
+    }
+
+    _leaveStopped() {
+        stoppedByUser = false;
+        if (this._watchId) {
+            this._ports.unwatchName(this._watchId);
+            this._watchId = 0;
+        }
+    }
+
+    // Right after Quit the old service still owns the name: only an owner
+    // after it left means someone (the settings app, a login) started it.
+    _onOwnerWhileStopped(owned) {
+        if (this._destroyed || !stoppedByUser)
+            return;
+        if (!owned)
+            this._sawVanish = true;
+        else if (this._sawVanish)
+            this.startService();
     }
 
     // Starting the proxy D-Bus-activates the service. A failed start is
@@ -61,9 +163,7 @@ export class UbikitClient {
             return;
         this._creating = true;
         try {
-            // The wrapper builds the proxy asynchronously when given a callback.
-            new UbikitProxy(Gio.DBus.session, BUS_NAME, OBJECT_PATH,
-                (proxy, error) => this._onProxy(proxy, error), this._cancellable);
+            this._ports.createProxy((proxy, error) => this._onProxy(proxy, error), this._cancellable);
         } catch (e) {
             this._onProxy(null, e);
         }
@@ -92,11 +192,22 @@ export class UbikitClient {
                 console.warn(`Ubikit: bad state for ${feature}: ${e.message}`);
                 return;
             }
+            // After Quit the leaving service's last states: only the stopped
+            // ones matter (cleaning mode's `quit` marker, §28).
+            if (stoppedByUser && parsed?.status !== 'stopped')
+                return;
             this._callbacks.onState(feature, parsed);
             this._states.set(feature, parsed);
             this._publishStates();
         }));
+        if (this._pendingSettings !== null) {
+            const page = this._pendingSettings;
+            this._pendingSettings = null;
+            this.openSettings(page);
+        }
         this._ownerId = proxy.connect('notify::g-name-owner', () => {
+            if (proxy.g_name_owner && stoppedByUser)
+                return;
             if (proxy.g_name_owner)
                 this.refresh();
             else
@@ -112,7 +223,7 @@ export class UbikitClient {
             this._states = new Map();
             this._publishStates();
         }
-        this._callbacks.onHealth({loading: false, serviceDown, versionMismatch});
+        this._callbacks.onHealth({loading: false, serviceDown, versionMismatch, stopped: stoppedByUser});
     }
 
     _versionMismatch() {
@@ -121,7 +232,8 @@ export class UbikitClient {
     }
 
     async refresh() {
-        if (this._destroyed)
+        // After Quit a call would D-Bus-activate the service again.
+        if (this._destroyed || stoppedByUser)
             return;
         const proxy = this._proxy;
         if (!proxy) {
@@ -175,10 +287,11 @@ export class UbikitClient {
     /**
      * Parsed result, or null after reporting the error. `quiet` calls (lease
      * renewals, history fetches) only log: a feature that just stopped must
-     * not raise an error banner.
+     * not raise an error banner. `onError(message)`, if given, also gets the
+     * service's error text, so a caller can show it in place.
      */
-    async invoke(feature, action, args = {}, {quiet = false} = {}) {
-        if (!this._proxy || this._versionMismatch())
+    async invoke(feature, action, args = {}, {quiet = false, onError = null} = {}) {
+        if (!this._proxy || stoppedByUser || this._versionMismatch())
             return null;
         let json;
         try {
@@ -186,11 +299,17 @@ export class UbikitClient {
         } catch (e) {
             if (this._destroyed)
                 return null;
+            const message = messageOf(e);
+            try {
+                onError?.(message);
+            } catch (err) {
+                console.warn(`Ubikit: ${feature}.${action} error handler failed: ${err.message}`);
+            }
             if (quiet) {
-                console.debug(`Ubikit: ${feature}.${action}: ${messageOf(e)}`);
+                console.debug(`Ubikit: ${feature}.${action}: ${message}`);
                 return null;
             }
-            this._report(messageOf(e));
+            this._report(message);
             this._refreshAfterFailure();
             return null;
         }
@@ -205,7 +324,7 @@ export class UbikitClient {
     }
 
     async getState(feature) {
-        if (!this._proxy || this._versionMismatch())
+        if (!this._proxy || stoppedByUser || this._versionMismatch())
             return null;
         try {
             const [json] = await this._proxy.GetStateAsync(feature);
@@ -238,9 +357,16 @@ export class UbikitClient {
         }
     }
 
+    /** Opens the settings app; after Quit this starts the service again, which the app needs anyway. */
     openSettings(page) {
-        if (!this._proxy)
+        if (this._destroyed)
             return;
+        if (stoppedByUser)
+            this.startService();
+        if (!this._proxy) {
+            this._pendingSettings = page;
+            return;
+        }
         this._proxy.OpenSettingsAsync(page).catch(e => {
             if (!this._destroyed)
                 this._report(messageOf(e));
@@ -249,6 +375,10 @@ export class UbikitClient {
 
     destroy() {
         this._destroyed = true;
+        if (this._watchId) {
+            this._ports.unwatchName(this._watchId);
+            this._watchId = 0;
+        }
         this._statesListeners.clear();
         this._cancellable.cancel();
         if (this._proxy) {

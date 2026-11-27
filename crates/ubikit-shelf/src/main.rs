@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! ubikit-shelf: the Shelf window, D-Bus activated by ubikitd (spec §10.2).
 //! ubikitd calls the GApplication actions show/toggle (s reason, i x, i y),
-//! hide and drag-ended; the extension places the window.
+//! hide, drag-ended and quit (§27); the extension places the window.
 
 mod client;
 mod dnd;
@@ -18,6 +18,10 @@ use window::ShelfUi;
 pub const APP_ID: &str = "io.github.furkan.Ubikit.Shelf";
 /// The process leaves 60 s after its window is gone (§10.2, §21).
 const IDLE_EXIT_MS: u32 = 60_000;
+/// `quit` leaves after the window's fade-out and its last report (§27). It
+/// follows a click on "Apply now" in Settings, so no drag onto the shelf is
+/// in progress; a drop already sent is kept by ubikitd, which is still up.
+const QUIT_DELAY_MS: u64 = 300;
 
 fn main() -> glib::ExitCode {
     i18n::init();
@@ -71,6 +75,21 @@ fn install_actions(app: &adw::Application, ui: &Rc<ShelfUi>) {
         }
     });
     app.add_action(&ended);
+    // ubikitd's Restart (spec §27). The shelf's items live in ubikitd.
+    let quit = gio::SimpleAction::new("quit", None);
+    let (weak, app_weak) = (Rc::downgrade(ui), app.downgrade());
+    quit.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            ui.hide();
+        }
+        let app = app_weak.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(QUIT_DELAY_MS), move || {
+            if let Some(app) = app.upgrade() {
+                app.quit();
+            }
+        });
+    });
+    app.add_action(&quit);
 }
 
 fn load_css() {

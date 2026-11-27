@@ -4,7 +4,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
-import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_, ngettext} from '../i18n/gettext.js';
 
 import {activeShelfShell} from '../shelf/shelf-shell.js';
 import {shelfCardModel} from '../shelf/drag-model.js';

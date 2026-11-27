@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Real desktop ports: the wall clock, launchers, ubikit-shelf activation and
-//! environment probes. Session events, GNOME keybindings and PackageKit live
-//! in `screensaver`, `keybindings` and `packagekit`.
+//! Real desktop ports: the wall clock, launchers, activation of Ubikit's own
+//! apps and environment probes. Session events, GNOME keybindings,
+//! PackageKit, the Trash and the file chooser preference live in
+//! `screensaver`, `keybindings`, `packagekit`, `trash` and `filechooser`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,10 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use gio::prelude::*;
 
-use super::{DesktopLauncher, EnvProbe, ShelfApp, WallClock};
-
-pub const SHELF_BUS_NAME: &str = "io.github.furkan.Ubikit.Shelf";
-pub const SHELF_PATH: &str = "/io/github/furkan/Ubikit/Shelf";
+use super::{AppActivator, DesktopLauncher, EnvProbe, ServiceUnit, WallClock};
 
 pub struct SystemClock;
 
@@ -74,21 +72,29 @@ fn gio_launch(path: &Path) -> Result<(Vec<String>, String), String> {
     Ok((vec!["launch".to_string(), text.to_string()], app_id))
 }
 
-/// D-Bus-activates ubikit-shelf through org.freedesktop.Application.
-pub struct ZbusShelfApp {
+/// The object path GApplication exports `app_id` at: "/" + the id with dots
+/// turned into slashes (and dashes into underscores, as GLib does).
+pub fn app_object_path(app_id: &str) -> String {
+    format!("/{}", app_id.replace('.', "/").replace('-', "_"))
+}
+
+/// D-Bus-activates Ubikit's own apps (ubikit-shelf, ubikit-scratchpad)
+/// through org.freedesktop.Application.
+pub struct ZbusAppActivator {
     conn: zbus::Connection,
 }
 
-impl ZbusShelfApp {
+impl ZbusAppActivator {
     pub fn new(conn: zbus::Connection) -> Self {
-        ZbusShelfApp { conn }
+        ZbusAppActivator { conn }
     }
 }
 
 #[async_trait(?Send)]
-impl ShelfApp for ZbusShelfApp {
+impl AppActivator for ZbusAppActivator {
     async fn activate(
         &self,
+        app_id: &str,
         action: &str,
         param: Option<(String, i32, i32)>,
     ) -> Result<(), String> {
@@ -100,8 +106,8 @@ impl ShelfApp for ZbusShelfApp {
         let platform: HashMap<&str, Value<'_>> = HashMap::new();
         self.conn
             .call_method(
-                Some(SHELF_BUS_NAME),
-                SHELF_PATH,
+                Some(app_id),
+                app_object_path(app_id).as_str(),
                 Some("org.freedesktop.Application"),
                 "ActivateAction",
                 &(action, params, platform),
@@ -109,6 +115,133 @@ impl ShelfApp for ZbusShelfApp {
             .await
             .map(|_| ())
             .map_err(|e| e.to_string())
+    }
+
+    async fn quit(&self, app_id: &str) -> Result<bool, String> {
+        use zbus::proxy::{CacheProperties, MethodFlags};
+        use zbus::zvariant::Value;
+        let text = |e: zbus::Error| e.to_string();
+        let name = zbus::names::BusName::try_from(app_id)
+            .map_err(|e| e.to_string())?
+            .into_owned();
+        let bus = zbus::fdo::DBusProxy::new(&self.conn).await.map_err(text)?;
+        if !has_owner(&bus, &name).await {
+            return Ok(false);
+        }
+        let app = zbus::proxy::Builder::<zbus::Proxy<'_>>::new(&self.conn)
+            .destination(name.clone())
+            .map_err(text)?
+            .path(app_object_path(app_id))
+            .map_err(text)?
+            .interface("org.freedesktop.Application")
+            .map_err(text)?
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+            .map_err(text)?;
+        let platform: HashMap<&str, Value<'_>> = HashMap::new();
+        // NoAutoStart: an app that left in the meantime is not started again.
+        app.call_with_flags::<_, _, ()>(
+            "ActivateAction",
+            MethodFlags::NoAutoStart.into(),
+            &("quit", Vec::<Value<'_>>::new(), platform),
+        )
+        .await
+        .map_err(text)?;
+        for _ in 0..APP_QUIT_WAIT_MS / APP_QUIT_POLL_MS {
+            glib::timeout_future(std::time::Duration::from_millis(APP_QUIT_POLL_MS)).await;
+            if !has_owner(&bus, &name).await {
+                return Ok(true);
+            }
+        }
+        Err(format!(
+            "{app_id} did not quit within {APP_QUIT_WAIT_MS} ms"
+        ))
+    }
+}
+
+async fn has_owner(bus: &zbus::fdo::DBusProxy<'_>, name: &zbus::names::BusName<'static>) -> bool {
+    bus.name_has_owner(name.clone()).await.unwrap_or(false)
+}
+
+/// How long `quit` waits for an app to leave the bus: more than the 3 s the
+/// scratchpad gives its last saves.
+const APP_QUIT_WAIT_MS: u64 = 5000;
+const APP_QUIT_POLL_MS: u64 = 100;
+
+/// The unit ubikitd runs as (data/ubikitd.service.in).
+pub const UNIT_NAME: &str = "ubikitd.service";
+
+/// The systemd user manager on the session bus.
+pub struct SystemdUnit {
+    conn: zbus::Connection,
+}
+
+impl SystemdUnit {
+    pub fn new(conn: zbus::Connection) -> Self {
+        SystemdUnit { conn }
+    }
+
+    async fn proxy(&self, path: &str, interface: &str) -> Result<zbus::Proxy<'static>, String> {
+        use zbus::proxy::CacheProperties;
+        let text = |e: zbus::Error| e.to_string();
+        zbus::proxy::Builder::<zbus::Proxy<'static>>::new(&self.conn)
+            .destination("org.freedesktop.systemd1")
+            .map_err(text)?
+            .path(path.to_string())
+            .map_err(text)?
+            .interface(interface.to_string())
+            .map_err(text)?
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+            .map_err(text)
+    }
+}
+
+#[async_trait(?Send)]
+impl ServiceUnit for SystemdUnit {
+    async fn stop_own_unit(&self) -> Result<bool, String> {
+        use zbus::proxy::MethodFlags;
+        use zbus::zvariant::OwnedObjectPath;
+        let text = |e: zbus::Error| e.to_string();
+        let manager = self
+            .proxy(
+                "/org/freedesktop/systemd1",
+                "org.freedesktop.systemd1.Manager",
+            )
+            .await?;
+        // NoAutoStart: a bus without a systemd user manager (the tests'
+        // private bus) must not try to start one.
+        let path: Option<OwnedObjectPath> = manager
+            .call_with_flags(
+                "GetUnitByPID",
+                MethodFlags::NoAutoStart.into(),
+                &(std::process::id(),),
+            )
+            .await
+            .map_err(text)?;
+        let Some(path) = path else {
+            return Ok(false);
+        };
+        // Started by hand the process is in a scope or another unit: only
+        // ever stop ubikitd.service itself.
+        let unit = self
+            .proxy(path.as_str(), "org.freedesktop.systemd1.Unit")
+            .await?;
+        let id: String = unit.get_property("Id").await.map_err(text)?;
+        if id != UNIT_NAME {
+            return Ok(false);
+        }
+        manager
+            .call_with_flags::<_, _, OwnedObjectPath>(
+                "StopUnit",
+                MethodFlags::NoAutoStart.into(),
+                &(UNIT_NAME, "replace"),
+            )
+            .await
+            .map_err(text)?;
+        Ok(true)
     }
 }
 
@@ -249,6 +382,14 @@ mod tests {
                 ],
                 "ubikit-appimage-x".to_string()
             )
+        );
+    }
+
+    #[test]
+    fn app_object_paths_follow_the_app_id() {
+        assert_eq!(
+            app_object_path("io.github.furkan.Ubikit.Scratchpad"),
+            "/io/github/furkan/Ubikit/Scratchpad"
         );
     }
 
