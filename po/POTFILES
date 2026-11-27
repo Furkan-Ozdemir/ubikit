@@ -75,6 +75,7 @@ crates/ubikit-scratchpad/src/editor.rs
 crates/ubikit-scratchpad/src/format_bar.rs
 crates/ubikit-scratchpad/src/export.rs
 extension/ubikit@furkan.github.io/panel/indicator.js
+extension/ubikit@furkan.github.io/panel/service-menu.js
 extension/ubikit@furkan.github.io/panel/mixer.js
 extension/ubikit@furkan.github.io/panel/priority.js
 extension/ubikit@furkan.github.io/panel/sound-widgets.js
