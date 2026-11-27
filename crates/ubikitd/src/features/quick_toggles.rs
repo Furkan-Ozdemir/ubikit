@@ -718,15 +718,34 @@ mod tests {
 
     #[test]
     fn results_after_restart_are_dropped() {
+        // Only a refresh before the restart: the token is still current,
+        // so the generation alone must drop the old count.
         let mut b = Bench::new();
         b.desk(json!({"op": "desk_trash", "count": 3}));
         b.call("refresh", json!({})).unwrap();
+        block_on(b.f.stop());
+        block_on(b.f.start(&b.h.ctx())).unwrap();
+        b.deliver();
+        assert_eq!(b.f.state()["trash"]["count"], Value::Null);
+    }
+
+    #[test]
+    fn trash_and_eject_results_after_restart_are_dropped() {
+        let mut b = Bench::new();
+        b.desk(json!({"op": "desk_trash", "count": 3}));
+        b.call("empty_trash", json!({"confirmed": true})).unwrap();
+        block_on(b.f.stop());
+        block_on(b.f.start(&b.h.ctx())).unwrap();
+        b.deliver();
+        let s = b.f.state();
+        assert_eq!(s["trash"]["last"], Value::Null);
+        assert_eq!(s["trash"]["busy"], false);
+
         b.call("eject_all", json!({})).unwrap();
         block_on(b.f.stop());
         block_on(b.f.start(&b.h.ctx())).unwrap();
         b.deliver();
         let s = b.f.state();
-        assert_eq!(s["trash"]["count"], Value::Null);
         assert_eq!(s["eject"]["last"], Value::Null);
         assert_eq!(s["eject"]["busy"], false);
     }
