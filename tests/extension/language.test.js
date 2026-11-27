@@ -56,7 +56,7 @@ const TURKISH = new Catalog(new Map([
 
 function setup(language, {busy = false, catalog = TURKISH} = {}) {
     const settings = new FakeSettings(language);
-    const log = {rebuilds: 0, loads: []};
+    const log = {rebuilds: 0, loads: [], warnings: []};
     const state = {busy};
     const controller = new LanguageController({
         settings,
@@ -69,6 +69,7 @@ function setup(language, {busy = false, catalog = TURKISH} = {}) {
         },
         rebuild: () => log.rebuilds++,
         isBusy: () => state.busy,
+        warn: message => log.warnings.push(message),
     });
     return {settings, log, state, controller};
 }
@@ -110,17 +111,10 @@ test('a missing or unreadable catalog shows English', () => {
     const missing = setup('tr', {catalog: null});
     eq(strings(), ['Language', '%d items', 'Scratchpad']);
     missing.controller.destroy();
-    const warnings = [];
-    const warn = console.warn;
-    console.warn = message => warnings.push(message);
-    try {
-        const broken = setup('tr', {catalog: new Error('bad magic number')});
-        eq(strings(), ['Language', '%d items', 'Scratchpad']);
-        broken.controller.destroy();
-    } finally {
-        console.warn = warn;
-    }
-    eq(warnings, ['Ubikit: cannot read the tr translations: bad magic number']);
+    const broken = setup('tr', {catalog: new Error('bad magic number')});
+    eq(strings(), ['Language', '%d items', 'Scratchpad']);
+    eq(broken.log.warnings, ['Ubikit: cannot read the tr translations: bad magic number']);
+    broken.controller.destroy();
 });
 
 test('a change switches the language and asks for one rebuild', () => {

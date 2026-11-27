@@ -23,8 +23,10 @@ export class LanguageController {
      * @param {function(string): object|null} p.loadCatalog language → i18n/mo.js Catalog
      * @param {function(): void} p.rebuild destroys and re-creates the UI
      * @param {function(): boolean} p.isBusy true while cleaning mode is locking or locked
+     * @param {function(string): void} [p.warn] where an unreadable catalog is reported
      */
-    constructor({settings, system, loadCatalog, rebuild, isBusy}) {
+    constructor({settings, system, loadCatalog, rebuild, isBusy, warn = message => console.warn(message)}) {
+        this._warn = warn;
         this._settings = settings;
         this._system = system;
         this._loadCatalog = loadCatalog;
@@ -83,7 +85,7 @@ export class LanguageController {
             try {
                 catalog = this._loadCatalog(language);
             } catch (e) {
-                console.warn(`Ubikit: cannot read the ${language} translations: ${e.message}`);
+                this._warn(`Ubikit: cannot read the ${language} translations: ${e.message}`);
             }
             this._catalogs.set(language, catalog);
         }
