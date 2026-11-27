@@ -20,6 +20,7 @@ import {LeaseManager} from './leases.js';
 import {MixerView} from './mixer.js';
 import {buildPanelModel, DEFAULT_TAB, formatUntil, micRowModel, stateChangeNeedsRender, visibleFeatures} from './model.js';
 import {ReadoutView} from './readouts.js';
+import {PressRouter, serviceMenuItem} from './service-menu.js';
 import {shelfIcon} from './shelf-card.js';
 import {closeOpenPicker, closeOpenStrip} from './sound-widgets.js';
 import {SystemView} from './system.js';
@@ -45,6 +46,14 @@ export const DURATIONS = [
     [180, () => _('For 3 hours')],
     [0, () => _('Until turned off')],
 ];
+
+// Clutter event types the press router sorts (spec §28).
+const PRESS_TYPES = new Map([
+    [Clutter.EventType.BUTTON_PRESS, 'button-press'],
+    [Clutter.EventType.TOUCH_BEGIN, 'touch-begin'],
+    [Clutter.EventType.TOUCH_END, 'touch-end'],
+    [Clutter.EventType.TOUCH_CANCEL, 'touch-cancel'],
+]);
 
 export const UbikitIndicator = GObject.registerClass(
 class UbikitIndicator extends PanelMenu.Button {
@@ -162,6 +171,7 @@ class UbikitIndicator extends PanelMenu.Button {
             onClick: () => activeShelfShell()?.toggle('panel'),
         }));
         this._shortcuts = new ShortcutManager(extension, this._client);
+        this._buildServiceMenu();
         this.menu.connect('open-state-changed', (_menu, open) => {
             if (open) {
                 this._client?.refresh();
@@ -447,11 +457,55 @@ class UbikitIndicator extends PanelMenu.Button {
         this._toolOrder = '';
     }
 
+    /** Right click or long press: "Quit Ubikit" / "Start Ubikit" (spec §28). */
+    _buildServiceMenu() {
+        this._serviceMenu = new PopupMenu.PopupMenu(this, 0.5, St.Side.TOP);
+        this._serviceMenu.actor.add_style_class_name('panel-menu');
+        Main.uiGroup.add_child(this._serviceMenu.actor);
+        this._serviceMenu.actor.hide();
+        this._serviceMenuManager = new PopupMenu.PopupMenuManager(this);
+        this._serviceMenuManager.addMenu(this._serviceMenu);
+        this._press = new PressRouter({
+            timeout: (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                fn();
+                return GLib.SOURCE_REMOVE;
+            }),
+            clearTimeout: id => GLib.source_remove(id),
+            openPanel: () => this.menu.toggle(),
+            openContext: () => this._openServiceMenu(),
+        });
+    }
+
+    _openServiceMenu() {
+        this.menu.close();
+        const item = serviceMenuItem(this._health);
+        this._serviceMenu.removeAll();
+        this._serviceMenu.addAction(item.label, () => {
+            if (item.action === 'quit')
+                this._client?.quitService();
+            else
+                this._client?.startService();
+        });
+        this._serviceMenu.open();
+    }
+
+    vfunc_event(event) {
+        const type = PRESS_TYPES.get(event.type());
+        if (type && this._press?.handle({type, button: type === 'button-press' ? event.get_button() : 0}))
+            return Clutter.EVENT_STOP;
+        return super.vfunc_event(event);
+    }
+
     _addInfo(text) {
         this._content.addMenuItem(new PopupMenu.PopupMenuItem(text, {reactive: false}));
     }
 
     _restartService() {
+        // Quit from the right-click menu: start it the same way it was stopped.
+        if (this._client?.stopped) {
+            this._client.startService();
+            return;
+        }
         try {
             const proc = Gio.Subprocess.new(['systemctl', '--user', 'restart', 'ubikitd.service'],
                 Gio.SubprocessFlags.NONE);
@@ -531,6 +585,13 @@ class UbikitIndicator extends PanelMenu.Button {
     }
 
     destroy() {
+        this._press?.destroy();
+        this._press = null;
+        if (this._serviceMenu) {
+            this._serviceMenuManager.removeMenu(this._serviceMenu);
+            this._serviceMenu.destroy();
+            this._serviceMenu = null;
+        }
         this._shortcuts?.destroy();
         this._shortcuts = null;
         if (this._monitorSettingsId)
