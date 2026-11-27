@@ -1604,7 +1604,7 @@ msgstr "Sonuç yok"
 #: crates/ubikit-settings/src/window.rs:657
 #: crates/ubikit-settings/src/live.rs:153
 msgid "Try Again"
-msgstr "Yeniden dene"
+msgstr "Tekrar dene"
 
 #: crates/ubikit-settings/src/window.rs:678
 #: crates/ubikit-settings/src/live.rs:95
