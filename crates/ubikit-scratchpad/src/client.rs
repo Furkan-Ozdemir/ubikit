@@ -117,8 +117,9 @@ impl Client {
         });
     }
 
-    /// Calls `f` with every new state of `feature` for the life of the process.
-    pub fn on_state(&self, feature: &'static str, f: impl Fn(Value) + 'static) {
+    /// Calls `f` with every new state of `feature` for the life of the
+    /// process, and the unique bus name of the ubikitd process that sent it.
+    pub fn on_state(&self, feature: &'static str, f: impl Fn(Value, Option<String>) + 'static) {
         let proxy = self.proxy.clone();
         glib::spawn_future_local(async move {
             let mut changes = match proxy.receive_feature_state_changed().await {
@@ -130,8 +131,9 @@ impl Client {
                 if args.feature().as_str() != feature {
                     continue;
                 }
+                let sender = signal.message().header().sender().map(|s| s.to_string());
                 if let Ok(state) = serde_json::from_str(args.state()) {
-                    f(state);
+                    f(state, sender);
                 }
             }
         });

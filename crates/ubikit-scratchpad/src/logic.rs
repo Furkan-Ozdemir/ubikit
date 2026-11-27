@@ -349,6 +349,41 @@ pub fn discard_confirmed(response: &str) -> bool {
     response == "close"
 }
 
+/// Text ubikitd accepted but could not write (`save_error`, spec §18): the
+/// window holds it until a merge has dealt with it or the same daemon process
+/// reports a good write. `sender` is the unique bus name of the state signal.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unwritten {
+    /// Set: the process that reported it (`None`: unknown).
+    by: Option<Option<String>>,
+}
+
+impl Unwritten {
+    /// A new state. True when the flag was just set: every pad's merge base
+    /// must be forgotten, since disk may not hold it.
+    pub fn on_state(&mut self, save_error: bool, sender: Option<&str>) -> bool {
+        let sender = sender.map(str::to_string);
+        if save_error {
+            let newly = self.by.is_none();
+            self.by = Some(sender);
+            return newly;
+        }
+        if matches!(&self.by, Some(Some(by)) if Some(by) == sender.as_ref()) {
+            self.by = None;
+        }
+        false
+    }
+
+    pub fn active(&self) -> bool {
+        self.by.is_some()
+    }
+
+    /// A merge has kept the window's text (as copies where the file differs).
+    pub fn merged(&mut self) {
+        self.by = None;
+    }
+}
+
 /// Focus left the window: hide unless pinned or one of our dialogs has it.
 pub fn should_hide(pinned: bool, dialog_open: bool, active: bool) -> bool {
     !active && !pinned && !dialog_open
@@ -685,6 +720,46 @@ mod tests {
         assert!(!q.flush().is_empty());
         q.sent("a", false);
         assert_eq!(after_flush(false, q.has_unsaved(), false), HideStep::Stay);
+    }
+
+    #[test]
+    fn text_the_daemon_could_not_write_survives_an_older_file() {
+        // `base` was forgotten when save_error showed up; the text counts as unsent.
+        let m = merge(
+            &[("a", "older")],
+            &[wp("a", "accepted", None, true)],
+            12,
+            &copy,
+        );
+        assert_eq!(m.actions, vec![PadAction::FileWins]);
+        assert_eq!(m.new_pads.len(), 1);
+        assert_eq!(m.new_pads[0].text, "accepted");
+    }
+
+    #[test]
+    fn unwritten_text_is_remembered_until_merged_or_written_by_the_same_process() {
+        let mut u = Unwritten::default();
+        assert!(!u.active());
+        assert!(u.on_state(true, Some(":1.5")), "set now: forget every base");
+        assert!(!u.on_state(true, Some(":1.5")), "already set");
+        // A restarted ubikitd says nothing about the old text.
+        assert!(!u.on_state(false, Some(":1.9")) && u.active());
+        assert!(!u.on_state(false, None) && u.active());
+        // The same process wrote the document after all.
+        u.on_state(false, Some(":1.5"));
+        assert!(!u.active());
+        u.on_state(true, None);
+        u.on_state(false, None);
+        assert!(u.active(), "an unknown sender never clears it");
+        u.merged();
+        assert!(!u.active());
+        // A newer failure from another process takes over the flag.
+        u.on_state(true, Some(":1.5"));
+        u.on_state(true, Some(":1.9"));
+        u.on_state(false, Some(":1.5"));
+        assert!(u.active());
+        u.on_state(false, Some(":1.9"));
+        assert!(!u.active());
     }
 
     #[test]
