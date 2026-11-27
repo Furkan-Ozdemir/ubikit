@@ -204,6 +204,10 @@ export class ShortcutManager {
                     this._client.invoke('shelf', 'toggle', {reason: 'shortcut', x, y});
             });
             break;
+        case 'scratchpad':
+            // The daemon shows or hides the window; ScratchpadShell places it.
+            this._afterOverview(() => this._client.invoke('scratchpad', 'toggle'));
+            break;
         }
     }
 

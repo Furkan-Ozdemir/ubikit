@@ -64,6 +64,8 @@ export const KEYBINDINGS = [
         modes: ['NORMAL']},
     {feature: 'shelf', key: 'ubikit-shelf-shortcut', schema: 'io.github.furkan.Ubikit.shelf',
         modes: ['NORMAL', 'OVERVIEW']},
+    {feature: 'scratchpad', key: 'ubikit-scratchpad-shortcut', schema: 'io.github.furkan.Ubikit.scratchpad',
+        modes: ['NORMAL', 'OVERVIEW']},
 ];
 
 /**
@@ -89,6 +91,7 @@ const ACTIVATIONS = {
     clipboard_history: 'quick-window',
     paste_plain: 'paste-plain',
     shelf: 'shelf',
+    scratchpad: 'scratchpad',
 };
 
 /** What a feature's shortcut does. */
