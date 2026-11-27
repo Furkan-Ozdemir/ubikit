@@ -2,6 +2,7 @@
 //! UI- and D-Bus-independent core of Ubikit.
 
 pub mod catalog;
+pub mod cleaning;
 pub mod clipboard;
 pub mod feature;
 pub mod monitor;
