@@ -4395,7 +4395,7 @@ msgstr "Ayarlar"
 #: extension/ubikit@furkan.github.io/panel/system.js:312
 #: extension/ubikit@furkan.github.io/history/quick-window.js:348
 msgid "Try again"
-msgstr "Yeniden dene"
+msgstr "Tekrar dene"
 
 #: crates/ubikit-scratchpad/src/window.rs:2045
 msgid "Formatting"
