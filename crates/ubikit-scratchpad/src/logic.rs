@@ -361,19 +361,32 @@ pub struct Unwritten {
 impl Unwritten {
     /// A new state. True when the flag was just set: every pad's merge base
     /// must be forgotten, since disk may not hold it.
-    /// `running`: the state is of a running feature; a stopping process
-    /// reports "stopped" without any save error, which proves nothing.
+    ///
+    /// Only the process that reported the failure can clear the mark, with a
+    /// `save_error: false` state of its *running* feature: then its memory,
+    /// which holds the text, is on disk. The sender is forgotten (and the
+    /// mark then outlives every state, until a merge or "Close anyway") when
+    /// - the feature stops ("stopped" or "error" carry no save error): the
+    ///   memory copy is dropped, and a later start reads the older file and
+    ///   reports `save_error: false` from the very same process;
+    /// - a second process (or an unknown sender) fails too: its later good
+    ///   write says nothing about the first process's text.
     pub fn on_state_of(&mut self, save_error: bool, running: bool, sender: Option<&str>) -> bool {
-        let sender = sender.map(str::to_string);
+        let same = matches!(&self.by, Some(Some(by)) if Some(by.as_str()) == sender);
+        let newly = save_error && self.by.is_none();
         if save_error {
-            let newly = self.by.is_none();
-            self.by = Some(sender);
-            return newly;
-        }
-        if running && matches!(&self.by, Some(Some(by)) if Some(by) == sender.as_ref()) {
+            if newly {
+                self.by = Some(sender.map(str::to_string));
+            } else if !same {
+                self.by = Some(None);
+            }
+        } else if running && same {
             self.by = None;
         }
-        false
+        if !running && self.by.is_some() {
+            self.by = Some(None);
+        }
+        newly
     }
 
     pub fn active(&self) -> bool {
@@ -383,6 +396,15 @@ impl Unwritten {
     /// A merge has kept the window's text (as copies where the file differs).
     pub fn merged(&mut self) {
         self.by = None;
+    }
+
+    /// The window took the daemon's document whole while it showed no text of
+    /// its own (first load, or shown again after a hide). What it shows now
+    /// is that process's memory, so the mark follows that process's
+    /// `save_error`: its good write will clear it; its absence means the
+    /// text the mark protected is already gone.
+    pub fn populated(&mut self, save_error: bool, sender: Option<&str>) {
+        self.by = save_error.then(|| sender.map(str::to_string));
     }
 }
 
@@ -750,8 +772,6 @@ mod tests {
         // A restarted ubikitd says nothing about the old text.
         assert!(!u.on_state_of(false, true, Some(":1.9")) && u.active());
         assert!(!u.on_state_of(false, true, None) && u.active());
-        // A process that stops reports "stopped" with no save error: that says nothing.
-        assert!(!u.on_state_of(false, false, Some(":1.5")) && u.active());
         // The same process wrote the document after all.
         u.on_state_of(false, true, Some(":1.5"));
         assert!(!u.active());
@@ -760,13 +780,104 @@ mod tests {
         assert!(u.active(), "an unknown sender never clears it");
         u.merged();
         assert!(!u.active());
-        // A newer failure from another process takes over the flag.
+    }
+
+    #[test]
+    fn a_feature_restart_inside_the_same_process_keeps_the_mark() {
+        // The feature is turned off and on again (or reinstalled): stop()
+        // drops the memory copy, start() reads the older file, and both
+        // states come from the same process.
+        let mut u = Unwritten::default();
         u.on_state_of(true, true, Some(":1.5"));
-        u.on_state_of(true, true, Some(":1.9"));
+        assert!(!u.on_state_of(false, false, Some(":1.5")) && u.active());
+        assert!(
+            !u.on_state_of(false, true, Some(":1.5")) && u.active(),
+            "running again with save_error false proves nothing about the old text"
+        );
+        // Not even a later good write of this process clears it: only a merge.
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(u.active());
+        u.merged();
+        assert!(!u.active());
+        // Any non-running state ("stopped", "error") forgets the sender.
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(false, false, None);
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(u.active());
+    }
+
+    #[test]
+    fn a_failure_from_another_process_does_not_take_over_the_mark() {
+        // The first process's text is still unwritten when a second process
+        // fails and then succeeds: neither process may clear the mark.
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        assert!(!u.on_state_of(true, true, Some(":1.9")), "already set");
         u.on_state_of(false, true, Some(":1.5"));
         assert!(u.active());
         u.on_state_of(false, true, Some(":1.9"));
+        assert!(u.active(), "the second process wrote only its own text");
+        // A failure from an unknown sender forgets the sender too.
+        u.merged();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(true, true, None);
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(u.active());
+        // An unknown sender stays unknown when a known one fails later.
+        u.merged();
+        u.on_state_of(true, true, None);
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(u.active());
+    }
+
+    #[test]
+    fn a_merge_after_a_feature_restart_copies_the_unwritten_text() {
+        // The window wiring: `unsent = owes || unwritten.active()`.
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(false, false, Some(":1.5"));
+        u.on_state_of(false, true, Some(":1.5"));
+        let owes = false;
+        let m = merge(
+            &[("a", "older")],
+            &[wp("a", "accepted", None, owes || u.active())],
+            12,
+            &copy,
+        );
+        assert_eq!(m.actions, vec![PadAction::FileWins]);
+        assert_eq!(
+            m.new_pads.len(),
+            1,
+            "an \"(unsaved copy)\" pad, not a plain FileWins"
+        );
+        assert_eq!(m.new_pads[0].text, "accepted");
+        assert_eq!(m.new_pads[0].name, copy("N"));
+        u.merged();
         assert!(!u.active());
+    }
+
+    #[test]
+    fn a_window_that_shows_the_daemons_document_anew_follows_its_save_error() {
+        // The window held no text of its own when it took the document
+        // (first load, or shown again after a hide): the mark means
+        // something only if the current process still reports the error.
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(false, false, Some(":1.5"));
+        u.populated(false, Some(":1.9"));
+        assert!(!u.active(), "the text is gone with the old process");
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(false, false, Some(":1.5"));
+        u.populated(true, Some(":1.5"));
+        assert!(u.active());
+        // The current process is the one that may clear it now.
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(!u.active());
+        u.populated(true, None);
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(u.active(), "an unknown sender never clears it");
     }
 
     #[test]

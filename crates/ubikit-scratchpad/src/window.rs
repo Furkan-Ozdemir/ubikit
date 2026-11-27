@@ -131,6 +131,8 @@ pub struct ScratchpadUi {
     app: adw::Application,
     client: RefCell<Option<Client>>,
     state: RefCell<Value>,
+    /// The unique bus name of the ubikitd process that sent `state`.
+    state_sender: RefCell<Option<String>>,
     /// Set at startup, once GTK is up.
     css: RefCell<Option<gtk::CssProvider>>,
     css_text: RefCell<String>,
@@ -171,6 +173,7 @@ impl ScratchpadUi {
             app: app.clone(),
             client: RefCell::new(None),
             state: RefCell::new(Value::Null),
+            state_sender: RefCell::new(None),
             css: RefCell::new(None),
             css_text: RefCell::new(String::new()),
             widgets: RefCell::new(None),
@@ -219,7 +222,9 @@ impl ScratchpadUi {
                     return;
                 }
             };
-            let state = client.state(FEATURE).await.ok();
+            // With the sender, so a `save_error` seen here can be cleared by
+            // that same process's good write, like one from a signal.
+            let state = client.state_from(FEATURE).await.ok();
             let Some(ui) = weak.upgrade() else { return };
             let follow = weak.clone();
             client.on_state(FEATURE, move |s, sender| {
@@ -231,7 +236,14 @@ impl ScratchpadUi {
             // our unsent text: tell it again (§18).
             let restarted = weak.clone();
             client.on_restart(move || {
-                if let Some(ui) = restarted.upgrade().filter(|ui| ui.is_visible()) {
+                let Some(ui) = restarted.upgrade() else {
+                    return;
+                };
+                // A new process: whether its feature runs is unknown until it
+                // says so, even if the old one crashed without a "stopped"
+                // state. Its first running state then starts a merge.
+                ui.state.borrow_mut()["status"] = json!("stopped");
+                if ui.is_visible() {
                     ui.send("report_visible", json!({"visible": true}));
                     // The new process may read another file: merge, then resend.
                     if ui.busy.get() {
@@ -243,8 +255,8 @@ impl ScratchpadUi {
                 }
             });
             *ui.client.borrow_mut() = Some(client);
-            if let Some(state) = state {
-                ui.on_state(state, None);
+            if let Some((state, sender)) = state {
+                ui.on_state(state, sender.as_deref());
             }
             if ui.is_visible() {
                 ui.send("report_visible", json!({"visible": true}));
@@ -261,11 +273,11 @@ impl ScratchpadUi {
     fn on_state(&self, state: Value, sender: Option<&str>) {
         self.apply_prefs(&state);
         let save_error = state["save_error"] == true;
-        let running_now = state["status"] == "running";
+        let running = state["status"] == "running";
         if self
             .unwritten
             .borrow_mut()
-            .on_state_of(save_error, running_now, sender)
+            .on_state_of(save_error, running, sender)
         {
             // Disk may not hold what this window saved: no pad's text is
             // known to be there any more (merge base).
@@ -273,11 +285,11 @@ impl ScratchpadUi {
                 p.base = None;
             }
         }
-        let running = state["status"] == "running";
         let writable = state["writable"] != false;
         let was_writable = self.state.borrow()["writable"] != false;
         let was_running = self.state.borrow()["status"] == "running";
         *self.state.borrow_mut() = state;
+        *self.state_sender.borrow_mut() = sender.map(str::to_string);
         if !self.is_visible() {
             return;
         }
@@ -509,6 +521,12 @@ impl ScratchpadUi {
             w.tab_view.set_selected_page(&page);
         }
         self.populating.set(false);
+        // The window shows this process's memory and nothing of its own now:
+        // the mark is worth keeping only if that process still reports the error.
+        self.unwritten.borrow_mut().populated(
+            self.state.borrow()["save_error"] == true,
+            self.state_sender.borrow().as_deref(),
+        );
         self.set_mode(Mode::Ready);
         self.selection_changed();
     }

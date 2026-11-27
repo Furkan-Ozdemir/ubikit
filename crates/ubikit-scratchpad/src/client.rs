@@ -101,6 +101,21 @@ impl Client {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     }
 
+    /// `state`, plus the unique bus name of the ubikitd process that answered
+    /// (the same name its state signals carry).
+    pub async fn state_from(&self, feature: &str) -> Result<(Value, Option<String>), String> {
+        let reply = self
+            .proxy
+            .inner()
+            .call_method("GetState", &(feature,))
+            .await
+            .map_err(|e| error_text(&e))?;
+        let sender = reply.header().sender().map(|s| s.to_string());
+        let text: String = reply.body().deserialize().map_err(|e| e.to_string())?;
+        let state = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        Ok((state, sender))
+    }
+
     /// Calls `f` each time ubikitd (re)appears on the bus, for the life of the process.
     pub fn on_restart(&self, f: impl Fn() + 'static) {
         let proxy = self.proxy.clone();
