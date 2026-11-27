@@ -405,9 +405,12 @@ impl ScratchpadUi {
     }
 
     fn band_kind(&self) -> Band {
+        // The mark outlives the state's `save_error` (a stopped or restarted
+        // feature): the window still holds text disk may lack, and says so.
         let message = self.notice.borrow().is_some()
             || self.save_notice.borrow().is_some()
-            || self.state.borrow()["save_error"] == true;
+            || self.state.borrow()["save_error"] == true
+            || self.unwritten.borrow().active();
         band(
             self.mode.get() == Mode::Ready,
             self.state.borrow()["writable"] != false,
