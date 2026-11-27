@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Quick toggles rows and their feedback (spec §8.3, §8.4). Pure: no GNOME
 // imports, so gjs can test it. Per action: idle → running → (idle | failed);
-// a failure shows for FAIL_SHOW_MS from the moment the view first sees it.
+// a failure shows for FAIL_SHOW_MS from the moment the view first sees it,
+// less the time it is already old by the wall clock, so a new view (another
+// tab visit, the quick panel) never shows it again.
 
 export const FAIL_SHOW_MS = 2400;
 export const ROW_IDS = ['trash', 'eject', 'hidden'];
@@ -10,8 +12,9 @@ const SHOW_KEY = {trash: 'show_empty_trash', eject: 'show_eject_disks', hidden: 
 
 /**
  * `confirm`: the row asking for confirmation (only 'trash'); `pending`: rows
- * whose call has not replied yet; `seen[id]`: {at, ms, local} of the failure
- * on show (`at` = the state's `last.at` already noted, `local` = a refused call).
+ * whose call has not replied yet; `seen[id]`: {at, ms, local, detail} of the
+ * failure on show (`at` = the state's `last.at` already noted, `ms` = when it
+ * started showing, `local` = a refused call with the service's `detail`).
  */
 export function initialUi() {
     return {confirm: null, pending: {}, seen: {}};
@@ -26,7 +29,7 @@ function failure(id, state, ui, nowMs) {
     if (!seen || nowMs - seen.ms >= FAIL_SHOW_MS)
         return null;
     if (seen.local)
-        return {kind: 'failed', detail: null};
+        return {kind: 'failed', detail: seen.detail ?? null};
     const last = state?.[id]?.last;
     if (last?.outcome !== 'failed' || last.at !== seen.at)
         return null;
@@ -136,24 +139,36 @@ export function onCancel(ui) {
 
 /**
  * The call of row `id` replied: `ok` false (the service refused it) shows a
- * failure without a detail for FAIL_SHOW_MS.
+ * failure for FAIL_SHOW_MS, with the service's error text as `detail` if any.
  */
-export function onReply(ui, id, ok, nowMs) {
+export function onReply(ui, id, ok, nowMs, detail = null) {
     const next = withPending(ui, id, false);
     if (ok)
         return next;
     const at = ui.seen[id]?.at ?? null;
-    return {...next, seen: {...next.seen, [id]: {at, ms: nowMs, local: true}}};
+    return {...next, seen: {...next.seen, [id]: {at, ms: nowMs, local: true, detail}}};
 }
 
-/** Notes the moment a `trash.last`/`eject.last` failure (by its `at`) is first seen. */
-export function noteResults(ui, state, nowMs) {
+// How long ago (ms, 0..FAIL_SHOW_MS) the service recorded a result at `at`
+// (UNIX seconds), by the wall clock `wallSec`; 0 when either is unknown.
+function ageMs(at, wallSec) {
+    if (typeof at !== 'number' || typeof wallSec !== 'number')
+        return 0;
+    return Math.min(FAIL_SHOW_MS, Math.max(0, Math.round((wallSec - at) * 1000)));
+}
+
+/**
+ * Notes the moment a `trash.last`/`eject.last` failure (by its `at`) is first
+ * seen. With the wall clock `wallSec` (UNIX seconds), a failure already old
+ * shows only for what is left of FAIL_SHOW_MS.
+ */
+export function noteResults(ui, state, nowMs, wallSec = null) {
     let seen = ui.seen;
     for (const id of ['trash', 'eject']) {
         const last = state?.[id]?.last;
         if (last?.outcome !== 'failed' || seen[id]?.at === last.at)
             continue;
-        seen = {...seen, [id]: {at: last.at, ms: nowMs, local: false}};
+        seen = {...seen, [id]: {at: last.at, ms: nowMs - ageMs(last.at, wallSec), local: false}};
     }
     return seen === ui.seen ? ui : {...ui, seen};
 }

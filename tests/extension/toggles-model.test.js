@@ -115,4 +115,30 @@ test('working wins over a failure, a failure over unavailable', () => {
     eq(rowModels({...failed, trash: {...failed.trash, busy: true}}, ui, 1)[0].subtitle.kind, 'working');
 });
 
+test('a refused call shows the service reason', () => {
+    const sent = onClick(initialUi(), 'eject', base).ui;
+    const ui = onReply(sent, 'eject', false, 0, 'UDisks2 is not running');
+    eq(rowModels(base, ui, 1)[1].subtitle, {kind: 'failed', detail: 'UDisks2 is not running'});
+    const hidden = onReply(onClick(initialUi(), 'hidden', base).ui, 'hidden', false, 0,
+        'Could not change the hidden files setting: denied');
+    eq(rowModels(base, hidden, 2399)[2].subtitle,
+        {kind: 'failed', detail: 'Could not change the hidden files setting: denied'});
+    eq(rowModels(base, hidden, 2400)[2].subtitle, {kind: 'none'});
+});
+
+test('a failure is shown at most once in wall time, across views', () => {
+    // `at` is UNIX seconds; the wall clock caps what is left of the 2.4 s.
+    const failed = {...base, trash: {...base.trash, last: {outcome: 'failed', message: 'x', at: 1000}}};
+    const later = noteResults(initialUi(), failed, 50000, 1001);
+    eq(rowModels(failed, later, 51399)[0].subtitle, {kind: 'failed', detail: 'x'});
+    eq(rowModels(failed, later, 51400)[0].subtitle.kind, 'items');
+    const late = noteResults(initialUi(), failed, 50000, 1002.4);
+    eq(rowModels(failed, late, 50000)[0].subtitle.kind, 'items');
+    eq(rowModels(failed, noteResults(initialUi(), failed, 50000, 5000), 50000)[0].subtitle.kind, 'items');
+    // A service clock ahead of ours never lengthens the 2.4 s.
+    const ahead = noteResults(initialUi(), failed, 50000, 999);
+    eq(rowModels(failed, ahead, 52399)[0].subtitle.kind, 'failed');
+    eq(rowModels(failed, ahead, 52400)[0].subtitle.kind, 'items');
+});
+
 done();

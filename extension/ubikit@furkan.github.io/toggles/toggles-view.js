@@ -52,6 +52,11 @@ function nowMs() {
     return Math.floor(GLib.get_monotonic_time() / 1000);
 }
 
+// The service stamps results in UNIX seconds (`last.at`).
+function wallSec() {
+    return Date.now() / 1000;
+}
+
 export class TogglesView {
     constructor({client, extensionPath, getStates, closeMenu = null}) {
         this._client = client;
@@ -166,11 +171,16 @@ export class TogglesView {
     }
 
     async _send(id, call) {
-        // Quiet: a refused call shows in its row instead of a notification.
-        const reply = await this._client?.invoke(FEATURE, call.action, call.args, {quiet: true});
+        // Quiet: a refused call shows in its row, with the service's reason,
+        // instead of a notification.
+        let detail = null;
+        const reply = await this._client?.invoke(FEATURE, call.action, call.args,
+            {quiet: true, onError: message => {
+                detail = message;
+            }});
         if (!this.actor)
             return;
-        this._ui = onReply(this._ui, id, reply !== null && reply !== undefined, nowMs());
+        this._ui = onReply(this._ui, id, reply !== null && reply !== undefined, nowMs(), detail);
         this._sync();
     }
 
@@ -184,7 +194,7 @@ export class TogglesView {
     _sync() {
         const state = this._state();
         const now = nowMs();
-        this._ui = noteResults(this._ui, state, now);
+        this._ui = noteResults(this._ui, state, now, wallSec());
         const rows = rowModels(state, this._ui, now);
         const shown = new Set(rows.map(r => r.id));
         for (const [id, widgets] of this._rows)
