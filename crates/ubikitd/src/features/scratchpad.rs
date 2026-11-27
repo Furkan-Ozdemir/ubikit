@@ -175,6 +175,9 @@ pub struct Scratchpad {
     visible: bool,
     shortcut_error: Option<String>,
     geometry: Option<Geometry>,
+    /// The compositor is moving or resizing the window (the extension
+    /// reports it); the window holds its hide-on-focus-loss meanwhile (§10.2).
+    grabbed: bool,
     /// The last flush of `stop` failed: published while stopped.
     final_save_failed: bool,
 }
@@ -203,6 +206,7 @@ impl Scratchpad {
             visible: false,
             shortcut_error: None,
             geometry: None,
+            grabbed: false,
             final_save_failed: false,
         }
     }
@@ -444,6 +448,7 @@ impl Feature for Scratchpad {
         self.shortcut_error = None;
         self.activation_error = None;
         self.visible = false;
+        self.grabbed = false;
         self.geometry = self.geometry_path.as_deref().and_then(Geometry::read);
         self.read_file();
         self.apply_retention();
@@ -530,8 +535,15 @@ impl Feature for Scratchpad {
             "open" => self.activate("show"),
             "toggle" => self.activate("toggle"),
             "hide" => self.activate("hide"),
-            "report_visible" => self.visible = bool_arg(&args, "visible")?,
+            "report_visible" => {
+                self.visible = bool_arg(&args, "visible")?;
+                // A grab cannot outlive the window it moved.
+                if !self.visible {
+                    self.grabbed = false;
+                }
+            }
             "set_geometry" => self.set_geometry(&args)?,
+            "set_grab" => self.grabbed = bool_arg(&args, "active")?,
             "shortcut_status" => {
                 let ok = bool_arg(&args, "ok")?;
                 self.shortcut_error = (!ok).then(rejected_shortcut);
@@ -615,6 +627,7 @@ impl Feature for Scratchpad {
             "geometry".into(),
             self.geometry.map_or(Value::Null, Geometry::to_json),
         );
+        m.insert("grabbed".into(), json!(self.grabbed));
         m
     }
 }
@@ -1196,6 +1209,28 @@ mod tests {
     }
 
     #[test]
+    fn a_grab_is_published_and_cleared_when_the_window_hides() {
+        let mut b = Bench::new("grab");
+        b.start();
+        assert_eq!(b.state()["grabbed"], false);
+        let s = b.call("set_grab", json!({"active": true})).unwrap();
+        assert_eq!(s["grabbed"], true);
+        let s = b.call("set_grab", json!({"active": false})).unwrap();
+        assert_eq!(s["grabbed"], false);
+        // The window hid while the grab lasted: the hold ends with it.
+        b.call("set_grab", json!({"active": true})).unwrap();
+        let s = b.call("report_visible", json!({"visible": false})).unwrap();
+        assert_eq!(s["grabbed"], false);
+        b.call("set_grab", json!({"active": true})).unwrap();
+        b.restart_fresh();
+        assert_eq!(b.state()["grabbed"], false);
+        assert!(matches!(
+            b.call("set_grab", json!({})),
+            Err(InvokeError::InvalidArgs(_))
+        ));
+    }
+
+    #[test]
     fn stop_flushes_the_pending_write() {
         let mut b = Bench::new("flush");
         b.start();
@@ -1329,6 +1364,7 @@ mod tests {
             "text_size",
             "show_in_panel",
             "geometry",
+            "grabbed",
         ] {
             assert!(s.get(key).is_some(), "{key}");
         }
