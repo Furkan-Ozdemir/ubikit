@@ -2,6 +2,7 @@ crates/ubikit-core/src/catalog.rs
 crates/ubikit-core/src/presets.rs
 crates/ubikit-core/src/monitor/format.rs
 crates/ubikitd/src/api.rs
+crates/ubikitd/src/app.rs
 crates/ubikitd/src/audio/mod.rs
 crates/ubikitd/src/audio/pulse.rs
 crates/ubikitd/src/features/args.rs
