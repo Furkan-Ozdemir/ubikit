@@ -2,6 +2,7 @@
 //! General page: Ubikit's language (spec §27), export and import settings.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -86,9 +87,13 @@ fn language_value(index: u32) -> Option<&'static str> {
     LANGUAGES.get(index as usize).copied()
 }
 
-/// Whether the key now asks for another language than this process uses.
-fn needs_restart(started: &str, current: &str) -> bool {
-    ubikit_core::language::choice(Some(started)) != ubikit_core::language::choice(Some(current))
+/// Whether the key now asks for another language than this process or the
+/// service runs in (`service`: its `GetCatalog` `language`, `None` while
+/// unknown or from an older service).
+fn needs_restart(started: &str, service: Option<&str>, current: &str) -> bool {
+    use ubikit_core::language::choice;
+    let wanted = choice(Some(current));
+    choice(Some(started)) != wanted || service.is_some_and(|s| choice(Some(s)) != wanted)
 }
 
 /// The "Language" row and, once it changes, "Restart Ubikit to apply".
@@ -132,10 +137,41 @@ fn language_group(
         .css_classes(["suggested-action"])
         .build();
     restart.add_suffix(&apply);
-    let started = ubikit_core::language::started();
-    let pending = |settings: &gio::Settings| needs_restart(started, &settings.string(KEY_LANGUAGE));
+    // The language ubikitd runs in, once GetCatalog answers.
+    let service: Rc<RefCell<Option<String>>> = Rc::default();
+    let pending = {
+        let service = service.clone();
+        move |settings: &gio::Settings| {
+            let started = ubikit_core::language::started();
+            needs_restart(
+                started,
+                service.borrow().as_deref(),
+                &settings.string(KEY_LANGUAGE),
+            )
+        }
+    };
     restart.set_visible(pending(&settings));
     group.add(&restart);
+    {
+        let (weak, settings, proxy, pending) = (
+            restart.downgrade(),
+            settings.downgrade(),
+            proxy.clone(),
+            pending.clone(),
+        );
+        glib::spawn_future_local(async move {
+            let Ok(text) = proxy.get_catalog().await else {
+                return;
+            };
+            let Ok(catalog) = client::Catalog::parse(&text) else {
+                return;
+            };
+            *service.borrow_mut() = catalog.language;
+            if let (Some(restart), Some(settings)) = (weak.upgrade(), settings.upgrade()) {
+                restart.set_visible(pending(&settings));
+            }
+        });
+    }
     let weak = restart.downgrade();
     let changed = settings.connect_changed(Some(KEY_LANGUAGE), move |settings, _| {
         if let Some(restart) = weak.upgrade() {
@@ -310,11 +346,17 @@ mod tests {
         assert_eq!(language_index("de"), 0);
         assert_eq!(language_value(1), Some("tr"));
         assert_eq!(language_value(3), None);
-        assert!(needs_restart("system", "tr"));
-        assert!(needs_restart("tr", "en"));
-        assert!(!needs_restart("tr", "tr"));
+        assert!(needs_restart("system", Some("system"), "tr"));
+        assert!(needs_restart("tr", Some("tr"), "en"));
+        assert!(!needs_restart("tr", Some("tr"), "tr"));
         // An unknown value counts as "system".
-        assert!(!needs_restart("system", "de"));
+        assert!(!needs_restart("system", Some("system"), "de"));
+        // Settings reopened in the new language, ubikitd still in the old one.
+        assert!(needs_restart("tr", Some("system"), "tr"));
+        assert!(needs_restart("en", Some("de"), "en"));
+        // The service's language is not known (yet, or an older service).
+        assert!(!needs_restart("tr", None, "tr"));
+        assert!(needs_restart("system", None, "tr"));
     }
 
     #[test]

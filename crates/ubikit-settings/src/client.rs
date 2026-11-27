@@ -34,6 +34,9 @@ pub struct Catalog {
     pub groups: Vec<GroupInfo>,
     pub presets: Vec<PresetInfo>,
     pub features: Vec<FeatureInfo>,
+    /// The language ubikitd runs in (§27); `None` from an older service.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -248,6 +251,7 @@ mod tests {
         assert_eq!(c.presets.len(), 2);
         assert_eq!(c.features.len(), 37);
         assert_eq!(c.pages().count(), 0);
+        assert_eq!(c.language.as_deref(), Some("system"));
         assert!(Catalog::parse("[]").is_err());
         assert!(
             c.features

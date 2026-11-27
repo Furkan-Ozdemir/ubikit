@@ -37,6 +37,8 @@ fn catalog_and_api_version() {
     );
     assert_eq!(c["groups"].as_array().unwrap().len(), 5);
     assert_eq!(c["presets"].as_array().unwrap().len(), 2);
+    // GSETTINGS_BACKEND=memory: the default, "system" (§27).
+    assert_eq!(c["language"], "system");
     assert_eq!(feature(&c, "mixer")["implemented"], true);
     assert!(!c["features"]
         .as_array()

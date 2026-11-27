@@ -412,7 +412,14 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
                 })
             })
             .collect();
-        json!({ "groups": groups, "presets": presets, "features": features })
+        // `language`: the choice this service runs in (§27), so the settings
+        // app can tell when "Apply now" is still needed.
+        json!({
+            "groups": groups,
+            "presets": presets,
+            "features": features,
+            "language": crate::language::started(),
+        })
     }
 
     pub async fn stop_all(&mut self) -> Vec<Event> {
