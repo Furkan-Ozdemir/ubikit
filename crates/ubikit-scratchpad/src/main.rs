@@ -1,42 +1,95 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! ubikit-scratchpad: B1 build check (spec §4.3); replaced by the scratchpad app in Task 17.
+//! ubikit-scratchpad: the Scratchpad window, D-Bus activated by ubikitd
+//! (spec §10.2). ubikitd calls the parameterless GApplication actions show,
+//! hide and toggle; the extension places the window.
 
-// The window that uses these rules lands in the next commit.
-#[allow(dead_code)]
+mod client;
+mod editor;
+mod export;
+mod format_bar;
+mod i18n;
 mod logic;
+mod preview;
+mod window;
+
+use std::rc::Rc;
 
 use adw::prelude::*;
-#[cfg(feature = "sourceview")]
-use sourceview5::prelude::*;
 
-const APP_ID: &str = "io.github.furkan.Ubikit.Scratchpad";
+use window::ScratchpadUi;
+
+pub const APP_ID: &str = "io.github.furkan.Ubikit.Scratchpad";
+/// SIGTERM on Linux; `pkill` at install time sends it (§21).
+const SIGTERM: i32 = 15;
+/// How long SIGTERM waits for the last saves before leaving anyway.
+const TERM_GRACE_MS: u64 = 3000;
 
 fn main() -> glib::ExitCode {
+    i18n::init();
     let app = adw::Application::builder().application_id(APP_ID).build();
-    app.connect_activate(|app| {
-        let window = adw::ApplicationWindow::builder()
-            .application(app)
-            .default_width(380)
-            .default_height(300)
-            .content(&editor())
-            .build();
-        window.present();
+    app.set_inactivity_timeout(logic::IDLE_EXIT_MS);
+    let ui = ScratchpadUi::new(&app);
+    let startup_ui = Rc::downgrade(&ui);
+    app.connect_startup(move |app| {
+        let Some(ui) = startup_ui.upgrade() else {
+            return;
+        };
+        load_css(ui.css_provider());
+        for (action, accel) in window::ACCELS {
+            app.set_accels_for_action(action, &[accel]);
+        }
+        ui.attach_client();
+    });
+    install_actions(&app, &ui);
+    // Started by hand (not as a D-Bus service): open the window.
+    let activate_ui = Rc::downgrade(&ui);
+    app.connect_activate(move |_| {
+        if let Some(ui) = activate_ui.upgrade() {
+            ui.show();
+        }
+    });
+    let term_ui = Rc::downgrade(&ui);
+    glib_unix::unix_signal_add_local(SIGTERM, move || {
+        if let Some(ui) = term_ui.upgrade() {
+            ui.terminate(TERM_GRACE_MS);
+        }
+        glib::ControlFlow::Break
     });
     app.run()
 }
 
-#[cfg(feature = "sourceview")]
-fn editor() -> gtk::Widget {
-    let buffer = sourceview5::Buffer::new(None);
-    let settings = sourceview5::SearchSettings::new();
-    settings.set_search_text(Some("a"));
-    settings.set_case_sensitive(false);
-    let search = sourceview5::SearchContext::new(&buffer, Some(&settings));
-    search.set_highlight(true);
-    sourceview5::View::with_buffer(&buffer).upcast()
+fn install_actions(app: &adw::Application, ui: &Rc<ScratchpadUi>) {
+    let actions: [(&str, window::UiAction); 3] = [
+        ("show", |ui| ui.show()),
+        ("hide", |ui| ui.request_hide()),
+        ("toggle", |ui| ui.toggle()),
+    ];
+    for (name, f) in actions {
+        let action = gio::SimpleAction::new(name, None);
+        let weak = Rc::downgrade(ui);
+        action.connect_activate(move |_, _| {
+            if let Some(ui) = weak.upgrade() {
+                f(&ui);
+            }
+        });
+        app.add_action(&action);
+    }
 }
 
-#[cfg(not(feature = "sourceview"))]
-fn editor() -> gtk::Widget {
-    gtk::TextView::new().upcast()
+fn load_css(dynamic: &gtk::CssProvider) {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(include_str!("style.css"));
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    gtk::style_context_add_provider_for_display(
+        &display,
+        dynamic,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+    );
 }

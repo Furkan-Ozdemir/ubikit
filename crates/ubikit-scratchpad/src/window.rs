@@ -1,0 +1,1673 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The scratchpad window (spec §10.2–10.4, §10.6, §18): tab strip, bands,
+//! footer, autosave and the hiding rule. The window keeps no data of its
+//! own; every change goes to ubikitd. It never places itself; the extension does.
+
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use std::time::Duration;
+
+use adw::prelude::*;
+use futures_util::future::join_all;
+use gettextrs::{gettext, ngettext, pgettext};
+use gtk::gdk;
+use serde_json::{json, Value};
+use ubikit_core::scratchpad::marks::Mark;
+use ubikit_core::scratchpad::{clean_name, MAX_NAME_CHARS, MAX_PADS};
+
+use crate::client::{CallError, Client};
+use crate::editor::{Editor, Find};
+use crate::export;
+use crate::format_bar;
+use crate::i18n::fill;
+use crate::logic::{opacity_alpha, should_hide, tab_title, SaveQueue, COPIED_MS};
+use crate::preview::Preview;
+
+const FEATURE: &str = "scratchpad";
+const DEFAULT_TEXT_SIZE: u64 = 13;
+pub const DEFAULT_SIZE: (i32, i32) = (380, 300);
+pub const MIN_SIZE: (i32, i32) = (280, 220);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    Loading,
+    Ready,
+    /// `load` gave `document: null` (§10.6): only the band.
+    Unreadable,
+    /// The feature is not running.
+    NotInstalled,
+    /// ubikitd could not be asked at all.
+    Unreachable,
+}
+
+fn not_saved_text() -> String {
+    gettext("Your notes could not be saved. Copy them elsewhere before quitting.")
+}
+
+fn not_opened_text() -> String {
+    gettext("Your notes could not be opened. They were left unchanged.")
+}
+
+fn pad_template() -> String {
+    gettext("Scratchpad %d")
+}
+
+fn now_ms() -> u64 {
+    u64::try_from(glib::monotonic_time() / 1000).unwrap_or(0)
+}
+
+struct PadView {
+    id: String,
+    name: String,
+    page: adw::TabPage,
+    editor: Rc<Editor>,
+    preview: Rc<Preview>,
+    stack: gtk::Stack,
+}
+
+#[derive(Clone)]
+struct Widgets {
+    window: adw::ApplicationWindow,
+    tab_view: adw::TabView,
+    tab_bar: adw::TabBar,
+    add: gtk::Button,
+    pin: gtk::ToggleButton,
+    band: gtk::Revealer,
+    band_label: gtk::Label,
+    band_actions: gtk::Box,
+    body: gtk::Stack,
+    status: adw::StatusPage,
+    status_retry: gtk::Button,
+    search_bar: gtk::SearchBar,
+    search_entry: gtk::SearchEntry,
+    format_revealer: gtk::Revealer,
+    format_toggle: gtk::ToggleButton,
+    preview_toggle: gtk::ToggleButton,
+    copy: adw::ButtonContent,
+    footer: gtk::Box,
+}
+
+/// App-lifetime controller. The window is built on `show` and destroyed on
+/// hide, so the process can leave 60 s after (§10.2).
+pub struct ScratchpadUi {
+    me: Weak<ScratchpadUi>,
+    app: adw::Application,
+    client: RefCell<Option<Client>>,
+    state: RefCell<Value>,
+    css: gtk::CssProvider,
+    css_text: RefCell<String>,
+    widgets: RefCell<Option<Widgets>>,
+    pads: RefCell<Vec<PadView>>,
+    mode: Cell<Mode>,
+    queue: RefCell<SaveQueue>,
+    /// Session pin; `None` until the first state gives `close_on_click_outside`.
+    pinned: Cell<Option<bool>>,
+    dialogs: Cell<u32>,
+    populating: Cell<bool>,
+    hiding: Cell<bool>,
+    creating: Cell<bool>,
+    /// The last failure the band shows (a save, a tab action, an export).
+    notice: RefCell<Option<String>>,
+    /// The page whose tab context menu is open.
+    menu_page: RefCell<Option<adw::TabPage>>,
+    save_timer: RefCell<Option<glib::SourceId>>,
+    copied_timer: RefCell<Option<glib::SourceId>>,
+}
+
+impl ScratchpadUi {
+    pub fn new(app: &adw::Application) -> Rc<ScratchpadUi> {
+        Rc::new_cyclic(|me| ScratchpadUi {
+            me: me.clone(),
+            app: app.clone(),
+            client: RefCell::new(None),
+            state: RefCell::new(Value::Null),
+            css: gtk::CssProvider::new(),
+            css_text: RefCell::new(String::new()),
+            widgets: RefCell::new(None),
+            pads: RefCell::new(Vec::new()),
+            mode: Cell::new(Mode::Loading),
+            queue: RefCell::new(SaveQueue::new()),
+            pinned: Cell::new(None),
+            dialogs: Cell::new(0),
+            populating: Cell::new(false),
+            hiding: Cell::new(false),
+            creating: Cell::new(false),
+            notice: RefCell::new(None),
+            menu_page: RefCell::new(None),
+            save_timer: RefCell::new(None),
+            copied_timer: RefCell::new(None),
+        })
+    }
+
+    /// The provider for the text size and background opacity (§10.1, D23).
+    pub fn css_provider(&self) -> &gtk::CssProvider {
+        &self.css
+    }
+
+    // ---- service ---------------------------------------------------------
+
+    pub fn attach_client(&self) {
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            let client = match Client::connect().await {
+                Ok(client) => client,
+                Err(e) => {
+                    eprintln!("ubikit-scratchpad: cannot reach ubikitd: {e}");
+                    if let Some(ui) = weak.upgrade().filter(|ui| ui.is_visible()) {
+                        ui.unreachable(&e);
+                    }
+                    return;
+                }
+            };
+            let state = client.state(FEATURE).await.ok();
+            let Some(ui) = weak.upgrade() else { return };
+            let follow = weak.clone();
+            client.on_state(FEATURE, move |s| {
+                if let Some(ui) = follow.upgrade() {
+                    ui.on_state(s);
+                }
+            });
+            // A restarted ubikitd starts with the window hidden and without
+            // our unsent text: tell it again (§18).
+            let restarted = weak.clone();
+            client.on_restart(move || {
+                if let Some(ui) = restarted.upgrade().filter(|ui| ui.is_visible()) {
+                    ui.send("report_visible", json!({"visible": true}));
+                    if ui.mode.get() == Mode::Ready {
+                        ui.retry_saves();
+                    } else {
+                        ui.load();
+                    }
+                }
+            });
+            *ui.client.borrow_mut() = Some(client);
+            if let Some(state) = state {
+                ui.on_state(state);
+            }
+            if ui.is_visible() {
+                ui.send("report_visible", json!({"visible": true}));
+                ui.load();
+            }
+        });
+    }
+
+    fn client(&self) -> Option<Client> {
+        self.client.borrow().clone()
+    }
+
+    fn on_state(&self, state: Value) {
+        self.apply_prefs(&state);
+        let running = state["status"] == "running";
+        let writable = state["writable"] != false;
+        *self.state.borrow_mut() = state;
+        if !self.is_visible() {
+            return;
+        }
+        let unsaved = self.queue.borrow().has_unsaved();
+        match self.mode.get() {
+            Mode::Ready | Mode::Loading if !running => {
+                if unsaved {
+                    // Keep the text on screen: it is not stored anywhere else.
+                    self.set_notice(Some(not_saved_text()));
+                } else {
+                    self.set_mode(Mode::NotInstalled);
+                }
+            }
+            Mode::NotInstalled | Mode::Unreachable if running => self.load(),
+            // A reload failed elsewhere: show only the band, unless the
+            // window holds text the daemon never got (it stays visible).
+            Mode::Ready if !writable && !unsaved => self.load(),
+            _ => {}
+        }
+        self.update_band();
+    }
+
+    fn apply_prefs(&self, state: &Value) {
+        if self.pinned.get().is_none() && state.get("close_on_click_outside").is_some() {
+            let pinned = state["close_on_click_outside"] == false;
+            self.pinned.set(Some(pinned));
+            if let Some(w) = self.widgets() {
+                w.pin.set_active(pinned);
+            }
+        }
+        let size = state["text_size"]
+            .as_u64()
+            .unwrap_or(DEFAULT_TEXT_SIZE)
+            .clamp(10, 22);
+        let opacity = state["background_opacity"]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .unwrap_or(0);
+        let css = format!(
+            "window.ubikit-scratchpad {{ background-color: alpha(@window_bg_color, {:.3}); }}\n\
+             .ubikit-scratchpad-text {{ font-size: {size}pt; }}\n",
+            opacity_alpha(opacity)
+        );
+        if *self.css_text.borrow() != css {
+            self.css.load_from_string(&css);
+            *self.css_text.borrow_mut() = css;
+        }
+    }
+
+    /// Fire-and-forget `Invoke`; a failure goes to the band (never the text).
+    fn send(&self, action: &'static str, args: Value) {
+        let Some(client) = self.client() else { return };
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            if let Err(e) = client.call(FEATURE, action, args).await {
+                match weak.upgrade() {
+                    Some(ui) if action != "report_visible" => ui.fail(&e),
+                    _ => eprintln!("ubikit-scratchpad: {action} failed"),
+                }
+            }
+        });
+    }
+
+    /// The service's own `Failed` text, or a generic one (an `UnknownId`
+    /// from `create` must not read as "no such pad").
+    fn fail(&self, e: &CallError) {
+        let text = match e {
+            CallError::Failed(m) => m.clone(),
+            CallError::Other(_) => gettext("Could not complete."),
+        };
+        self.set_notice(Some(text));
+        if let Some(w) = self.widgets() {
+            w.window.error_bell();
+        }
+    }
+
+    fn set_notice(&self, notice: Option<String>) {
+        *self.notice.borrow_mut() = notice;
+        self.update_band();
+    }
+
+    // ---- loading -----------------------------------------------------------
+
+    fn load(&self) {
+        let Some(client) = self.client() else { return };
+        if self.mode.get() != Mode::Ready {
+            self.set_mode(Mode::Loading);
+        }
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            let result = client.call(FEATURE, "load", json!({})).await;
+            let Some(ui) = weak.upgrade().filter(|ui| ui.is_visible()) else {
+                return;
+            };
+            match result {
+                Ok(out) => {
+                    ui.apply_prefs(&out);
+                    if out["document"].is_null() {
+                        ui.set_mode(Mode::Unreadable);
+                    } else {
+                        ui.populate(&out["document"]);
+                    }
+                }
+                Err(e) => {
+                    let running = client
+                        .state(FEATURE)
+                        .await
+                        .is_ok_and(|s| s["status"] == "running");
+                    if running {
+                        ui.unreachable(e.message());
+                    } else {
+                        ui.set_mode(Mode::NotInstalled);
+                    }
+                }
+            }
+        });
+    }
+
+    fn unreachable(&self, message: &str) {
+        if let Some(w) = self.widgets() {
+            w.status.set_description(Some(message));
+        }
+        self.set_mode(Mode::Unreachable);
+    }
+
+    /// Replaces every page with the daemon's document (all pads, even more
+    /// than 12 from an older file).
+    fn populate(&self, doc: &Value) {
+        let Some(w) = self.widgets() else { return };
+        self.clear_pages(&w);
+        let pads = doc["pads"].as_array().cloned().unwrap_or_default();
+        let selected = doc["selected_id"].as_str().unwrap_or_default().to_string();
+        self.populating.set(true);
+        for pad in &pads {
+            let (Some(id), Some(text)) = (pad["id"].as_str(), pad["text"].as_str()) else {
+                continue;
+            };
+            let name = pad["name"].as_str().unwrap_or_default();
+            self.add_page(&w, id, name, text);
+        }
+        let page = self
+            .pads
+            .borrow()
+            .iter()
+            .find(|p| p.id == selected)
+            .map(|p| p.page.clone());
+        if let Some(page) = page {
+            w.tab_view.set_selected_page(&page);
+        }
+        self.populating.set(false);
+        self.set_mode(Mode::Ready);
+        self.selection_changed();
+    }
+
+    fn clear_pages(&self, w: &Widgets) {
+        self.populating.set(true);
+        let pages: Vec<adw::TabPage> = self.pads.borrow_mut().drain(..).map(|p| p.page).collect();
+        for page in pages {
+            w.tab_view.close_page(&page);
+        }
+        self.populating.set(false);
+    }
+
+    fn add_page(&self, w: &Widgets, id: &str, name: &str, text: &str) -> adw::TabPage {
+        let editor = Rc::new(Editor::new());
+        editor.set_initial_text(text);
+        let preview = Rc::new(Preview::new());
+        let stack = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .build();
+        stack.add_named(&editor.widget(), Some("edit"));
+        stack.add_named(&preview.widget(), Some("preview"));
+        let page = w.tab_view.append(&stack);
+        let position = self.pads.borrow().len();
+        page.set_title(&tab_title(name, position, &pad_template()));
+        let weak = self.me.clone();
+        let pad_id = id.to_string();
+        editor.buffer().connect_changed(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.edited(&pad_id);
+            }
+        });
+        self.pads.borrow_mut().push(PadView {
+            id: id.to_string(),
+            name: name.to_string(),
+            page: page.clone(),
+            editor,
+            preview,
+            stack,
+        });
+        page
+    }
+
+    // ---- saving ------------------------------------------------------------
+
+    fn edited(&self, id: &str) {
+        if self.populating.get() {
+            return;
+        }
+        let Some(editor) = self.editor_of(id) else {
+            return;
+        };
+        self.queue.borrow_mut().edit(id, &editor.text(), now_ms());
+        self.schedule_save();
+        if self.current().is_some_and(|p| p.id == id) {
+            self.update_footer();
+        }
+    }
+
+    fn schedule_save(&self) {
+        if let Some(id) = self.save_timer.borrow_mut().take() {
+            id.remove();
+        }
+        let Some(deadline) = self.queue.borrow().next_deadline() else {
+            return;
+        };
+        let wait = deadline.saturating_sub(now_ms());
+        let weak = self.me.clone();
+        let id = glib::timeout_add_local_once(Duration::from_millis(wait), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.save_timer.borrow_mut().take();
+            let due = ui.queue.borrow_mut().due(now_ms());
+            ui.send_saves(due);
+            ui.schedule_save();
+        });
+        *self.save_timer.borrow_mut() = Some(id);
+    }
+
+    fn send_saves(&self, items: Vec<(String, String)>) {
+        for (id, text) in items {
+            glib::spawn_future_local(save_one(self.me.clone(), self.client(), id, text));
+        }
+    }
+
+    /// Sends everything not yet confirmed (ubikitd came back).
+    fn retry_saves(&self) {
+        let items = self.queue.borrow_mut().flush();
+        self.send_saves(items);
+    }
+
+    // ---- visibility -------------------------------------------------------
+
+    pub fn show(&self) {
+        if let Some(w) = self.widgets().filter(|w| w.window.is_visible()) {
+            w.window.present();
+            return;
+        }
+        self.ensure_window();
+        let Some(w) = self.widgets() else { return };
+        w.window.present();
+        self.send("report_visible", json!({"visible": true}));
+        if self.client().is_some() {
+            self.load();
+        }
+    }
+
+    pub fn toggle(&self) {
+        if self.is_visible() {
+            self.request_hide();
+        } else {
+            self.show();
+        }
+    }
+
+    /// Hides once every unsent edit is confirmed; any failure keeps the
+    /// window open with the band and the text in memory (D16).
+    pub fn request_hide(&self) {
+        if self.hiding.get() || !self.is_visible() {
+            return;
+        }
+        if let Some(id) = self.save_timer.borrow_mut().take() {
+            id.remove();
+        }
+        let items = self.queue.borrow_mut().flush();
+        if items.is_empty() && !self.queue.borrow().has_unsaved() {
+            self.hide_now();
+            return;
+        }
+        self.hiding.set(true);
+        let weak = self.me.clone();
+        let client = self.client();
+        glib::spawn_future_local(async move {
+            let saves = items
+                .into_iter()
+                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text));
+            let all_ok = join_all(saves).await.into_iter().all(|ok| ok);
+            let Some(ui) = weak.upgrade() else { return };
+            ui.hiding.set(false);
+            if !all_ok {
+                if let Some(w) = ui.widgets() {
+                    w.window.error_bell();
+                }
+            } else if ui.queue.borrow().has_unsaved() {
+                // Typed while saving: go round again.
+                ui.request_hide();
+            } else {
+                ui.hide_now();
+            }
+        });
+    }
+
+    fn hide_now(&self) {
+        for slot in [&self.save_timer, &self.copied_timer] {
+            if let Some(id) = slot.borrow_mut().take() {
+                id.remove();
+            }
+        }
+        let Some(w) = self.widgets.borrow_mut().take() else {
+            return;
+        };
+        self.populating.set(true);
+        self.pads.borrow_mut().clear();
+        self.populating.set(false);
+        self.menu_page.borrow_mut().take();
+        *self.notice.borrow_mut() = None;
+        self.mode.set(Mode::Loading);
+        self.dialogs.set(0);
+        self.send("report_visible", json!({"visible": false}));
+        w.window.destroy();
+    }
+
+    /// SIGTERM (§21): try to send what is unsent, then leave.
+    pub fn terminate(&self, grace_ms: u64) {
+        let items = self.queue.borrow_mut().flush();
+        let app = self.app.clone();
+        if items.is_empty() {
+            app.quit();
+            return;
+        }
+        let weak = self.me.clone();
+        let client = self.client();
+        glib::timeout_add_local_once(Duration::from_millis(grace_ms), {
+            let app = app.clone();
+            move || app.quit()
+        });
+        glib::spawn_future_local(async move {
+            let saves = items
+                .into_iter()
+                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text));
+            join_all(saves).await;
+            app.quit();
+        });
+    }
+
+    fn is_visible(&self) -> bool {
+        self.widgets
+            .borrow()
+            .as_ref()
+            .is_some_and(|w| w.window.is_visible())
+    }
+
+    fn widgets(&self) -> Option<Widgets> {
+        self.widgets.borrow().clone()
+    }
+
+    fn pinned(&self) -> bool {
+        self.pinned.get().unwrap_or(false)
+    }
+
+    fn focus_lost(&self, active: bool) {
+        if should_hide(self.pinned(), self.dialogs.get() > 0, active) {
+            self.request_hide();
+        }
+    }
+
+    // ---- pads --------------------------------------------------------------
+
+    fn current(&self) -> Option<Current> {
+        let page = self.widgets()?.tab_view.selected_page()?;
+        self.pad_of(&page)
+    }
+
+    fn pad_of(&self, page: &adw::TabPage) -> Option<Current> {
+        self.pads
+            .borrow()
+            .iter()
+            .find(|p| p.page == *page)
+            .map(Current::of)
+    }
+
+    fn editor_of(&self, id: &str) -> Option<Rc<Editor>> {
+        self.pads
+            .borrow()
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.editor.clone())
+    }
+
+    fn pad_count(&self) -> usize {
+        self.pads.borrow().len()
+    }
+
+    /// `+`, Ctrl+T and the menu (§10.3, §10.4).
+    fn new_pad(&self) {
+        let Some(w) = self.widgets() else { return };
+        if self.mode.get() != Mode::Ready || self.creating.get() {
+            return;
+        }
+        if self.pad_count() >= MAX_PADS {
+            w.window.error_bell();
+            return;
+        }
+        let Some(client) = self.client() else { return };
+        self.creating.set(true);
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            let created = client.call(FEATURE, "create", json!({})).await;
+            let id = created
+                .as_ref()
+                .ok()
+                .and_then(|v| v["id"].as_str())
+                .map(str::to_string);
+            // The daemon names the pad; only the name is taken from `load`.
+            let name = match &id {
+                Some(id) => client
+                    .invoke(FEATURE, "load", json!({}))
+                    .await
+                    .ok()
+                    .and_then(|v| {
+                        v["document"]["pads"].as_array()?.iter().find_map(|p| {
+                            (p["id"] == id.as_str()).then(|| p["name"].as_str().map(str::to_string))
+                        })?
+                    })
+                    .unwrap_or_default(),
+                None => String::new(),
+            };
+            let Some(ui) = weak.upgrade() else { return };
+            ui.creating.set(false);
+            let Some(w) = ui.widgets() else { return };
+            match (created, id) {
+                (Ok(_), Some(id)) => {
+                    let page = ui.add_page(&w, &id, &name, "");
+                    w.tab_view.set_selected_page(&page);
+                    ui.update_tabs();
+                }
+                (Err(e), _) => ui.fail(&e),
+                (Ok(_), None) => ui.fail(&CallError::Other(String::new())),
+            }
+        });
+    }
+
+    fn rename_pad(&self, page: Option<adw::TabPage>) {
+        let Some(w) = self.widgets() else { return };
+        let Some(pad) = page
+            .or_else(|| w.tab_view.selected_page())
+            .and_then(|p| self.pad_of(&p))
+        else {
+            return;
+        };
+        let entry = gtk::Entry::builder()
+            .text(pad.name.as_str())
+            .max_length(MAX_NAME_CHARS as i32)
+            .activates_default(true)
+            .build();
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Rename scratchpad"))
+            .heading_use_markup(false)
+            .body_use_markup(false)
+            .extra_child(&entry)
+            .build();
+        dialog.add_responses(&[
+            ("cancel", &gettext("Cancel")),
+            ("rename", &gettext("Rename")),
+        ]);
+        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("rename"));
+        dialog.set_close_response("cancel");
+        dialog.set_response_enabled("rename", !clean_name(&pad.name).is_empty());
+        let weak_dialog = dialog.downgrade();
+        entry.connect_changed(move |e| {
+            if let Some(d) = weak_dialog.upgrade() {
+                d.set_response_enabled("rename", !clean_name(&e.text()).is_empty());
+            }
+        });
+        let weak = self.me.clone();
+        let window = w.window.clone();
+        self.dialog_opened();
+        glib::spawn_future_local(async move {
+            let response = dialog.clone().choose_future(Some(&window)).await;
+            let raw = entry.text().to_string();
+            let Some(ui) = weak.upgrade() else { return };
+            ui.dialog_closed();
+            if response != "rename" {
+                return;
+            }
+            let name = clean_name(&raw);
+            let Some(client) = ui.client().filter(|_| !name.is_empty()) else {
+                return;
+            };
+            let result = client
+                .call(FEATURE, "rename", json!({"id": pad.id, "name": raw}))
+                .await;
+            let Some(ui) = weak.upgrade() else { return };
+            match result {
+                Ok(_) => {
+                    if let Some(p) = ui.pads.borrow_mut().iter_mut().find(|p| p.id == pad.id) {
+                        p.name = name;
+                    }
+                    ui.update_tabs();
+                }
+                Err(e) => ui.fail(&e),
+            }
+        });
+    }
+
+    /// Ctrl+W: closes the selected pad, or hides the window if it is the last.
+    fn close_or_hide(&self) {
+        let Some(w) = self.widgets() else { return };
+        if self.mode.get() != Mode::Ready || self.pad_count() <= 1 {
+            self.request_hide();
+        } else if let Some(page) = w.tab_view.selected_page() {
+            w.tab_view.close_page(&page);
+        }
+    }
+
+    fn close_pad(&self, page: Option<adw::TabPage>) {
+        let Some(w) = self.widgets() else { return };
+        if let Some(page) = page.or_else(|| w.tab_view.selected_page()) {
+            if self.pad_count() > 1 {
+                w.tab_view.close_page(&page);
+            }
+        }
+    }
+
+    /// The tab view's close-page: answered later with `close_page_finish`.
+    fn close_requested(&self, page: &adw::TabPage) -> glib::Propagation {
+        if self.populating.get() {
+            return glib::Propagation::Proceed;
+        }
+        let Some(w) = self.widgets() else {
+            return glib::Propagation::Proceed;
+        };
+        let pad = self.pad_of(page);
+        match pad {
+            Some(pad) if self.pad_count() > 1 && self.mode.get() == Mode::Ready => {
+                if pad.editor.is_empty() {
+                    self.close_confirmed(page.clone(), pad.id);
+                } else {
+                    self.confirm_close(&w, page.clone(), pad);
+                }
+            }
+            _ => w.tab_view.close_page_finish(page, false),
+        }
+        glib::Propagation::Stop
+    }
+
+    fn confirm_close(&self, w: &Widgets, page: adw::TabPage, pad: Current) {
+        let dialog = adw::AlertDialog::builder()
+            .body(fill(
+                &gettext("Delete “{}” and everything in it?"),
+                &[&pad.title],
+            ))
+            .heading_use_markup(false)
+            .body_use_markup(false)
+            .build();
+        dialog.add_responses(&[
+            ("cancel", &gettext("Cancel")),
+            ("delete", &gettext("Delete")),
+        ]);
+        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let weak = self.me.clone();
+        let window = w.window.clone();
+        self.dialog_opened();
+        glib::spawn_future_local(async move {
+            let response = dialog.choose_future(Some(&window)).await;
+            let Some(ui) = weak.upgrade() else { return };
+            ui.dialog_closed();
+            if response == "delete" {
+                ui.close_confirmed(page, pad.id);
+            } else if let Some(w) = ui.widgets() {
+                w.tab_view.close_page_finish(&page, false);
+            }
+        });
+    }
+
+    fn close_confirmed(&self, page: adw::TabPage, id: String) {
+        let client = self.client();
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            let result = match client {
+                Some(c) => c.call(FEATURE, "close", json!({"id": id})).await,
+                None => Err(CallError::Other(String::new())),
+            };
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(w) = ui.widgets() else { return };
+            match result {
+                Ok(_) => {
+                    ui.queue.borrow_mut().forget(&id);
+                    ui.pads.borrow_mut().retain(|p| p.id != id);
+                    w.tab_view.close_page_finish(&page, true);
+                    ui.update_tabs();
+                }
+                Err(e) => {
+                    w.tab_view.close_page_finish(&page, false);
+                    ui.fail(&e);
+                }
+            }
+        });
+    }
+
+    fn selection_changed(&self) {
+        if self.populating.get() {
+            return;
+        }
+        let Some(w) = self.widgets() else { return };
+        let Some(pad) = self.current() else { return };
+        if self.mode.get() == Mode::Ready {
+            self.send("select", json!({"id": pad.id}));
+        }
+        let needle = w.search_entry.text();
+        if w.search_bar.is_search_mode() {
+            pad.editor.set_search(&needle);
+        }
+        self.update_footer();
+        self.update_tabs();
+        if pad.stack.visible_child_name().as_deref() == Some("edit") {
+            pad.editor.view().grab_focus();
+        }
+    }
+
+    fn reordered(&self) {
+        if self.populating.get() || self.mode.get() != Mode::Ready {
+            return;
+        }
+        let Some(w) = self.widgets() else { return };
+        let ids: Vec<String> = (0..w.tab_view.n_pages())
+            .filter_map(|i| self.pad_of(&w.tab_view.nth_page(i)).map(|p| p.id))
+            .collect();
+        self.send("reorder", json!({"ids": ids}));
+        self.update_tabs();
+    }
+
+    // ---- view state --------------------------------------------------------
+
+    fn set_mode(&self, mode: Mode) {
+        self.mode.set(mode);
+        let Some(w) = self.widgets() else { return };
+        if mode != Mode::Ready {
+            self.clear_pages(&w);
+            w.search_bar.set_search_mode(false);
+            w.format_toggle.set_active(false);
+        }
+        let ready = mode == Mode::Ready;
+        w.tab_bar.set_sensitive(ready);
+        w.tab_view.set_sensitive(ready);
+        w.footer.set_sensitive(ready);
+        match mode {
+            Mode::Ready | Mode::Unreadable => w.body.set_visible_child_name("pads"),
+            Mode::Loading => w.body.set_visible_child_name("blank"),
+            Mode::NotInstalled => {
+                w.status.set_title(&gettext("Scratchpad is not installed"));
+                w.status.set_description(None);
+                w.status_retry.set_visible(false);
+                w.body.set_visible_child_name("status");
+            }
+            Mode::Unreachable => {
+                w.status.set_title(&not_opened_text());
+                w.status_retry.set_visible(true);
+                w.body.set_visible_child_name("status");
+            }
+        }
+        for name in [
+            "new-pad",
+            "rename-pad",
+            "close-pad",
+            "save-file",
+            "tab-rename",
+            "tab-close",
+        ] {
+            if let Some(action) = w
+                .window
+                .lookup_action(name)
+                .and_downcast::<gio::SimpleAction>()
+            {
+                action.set_enabled(ready);
+            }
+        }
+        self.update_tabs();
+        self.update_footer();
+        self.update_band();
+    }
+
+    fn update_tabs(&self) {
+        let Some(w) = self.widgets() else { return };
+        let count = self.pad_count();
+        let full = count >= MAX_PADS;
+        w.add.set_sensitive(!full && self.mode.get() == Mode::Ready);
+        w.add.set_tooltip_text(Some(&if full {
+            fill(
+                &ngettext(
+                    "You can keep up to {} scratchpad",
+                    "You can keep up to {} scratchpads",
+                    MAX_PADS as u32,
+                ),
+                &[&MAX_PADS.to_string()],
+            )
+        } else {
+            gettext("New scratchpad")
+        }));
+        let template = pad_template();
+        for i in 0..w.tab_view.n_pages() {
+            let page = w.tab_view.nth_page(i);
+            if let Some(pad) = self.pad_of(&page) {
+                page.set_title(&tab_title(&pad.name, i as usize, &template));
+            }
+        }
+        let closable = count > 1 && self.mode.get() == Mode::Ready;
+        for name in ["close-pad", "tab-close"] {
+            if let Some(action) = w
+                .window
+                .lookup_action(name)
+                .and_downcast::<gio::SimpleAction>()
+            {
+                action.set_enabled(closable);
+            }
+        }
+    }
+
+    fn update_footer(&self) {
+        let Some(w) = self.widgets() else { return };
+        let Some(pad) = self.current() else {
+            w.preview_toggle.set_visible(false);
+            return;
+        };
+        let previewing = pad.stack.visible_child_name().as_deref() == Some("preview");
+        // Preview is hidden while the pad is empty.
+        w.preview_toggle
+            .set_visible(previewing || !pad.editor.is_empty());
+        if w.preview_toggle.is_active() != previewing {
+            w.preview_toggle.set_active(previewing);
+        }
+        w.preview_toggle.set_tooltip_text(Some(&if previewing {
+            gettext("Edit text")
+        } else {
+            gettext("Show formatting")
+        }));
+        w.preview_toggle.set_icon_name(if previewing {
+            "document-edit-symbolic"
+        } else {
+            "view-reveal-symbolic"
+        });
+        w.format_revealer.set_sensitive(!previewing);
+    }
+
+    fn update_band(&self) {
+        let Some(w) = self.widgets() else { return };
+        let unreadable = self.mode.get() == Mode::Unreadable;
+        let text = if unreadable {
+            Some(not_opened_text())
+        } else if let Some(notice) = self.notice.borrow().clone() {
+            Some(notice)
+        } else if self.state.borrow()["save_error"] == true && self.mode.get() == Mode::Ready {
+            Some(not_saved_text())
+        } else {
+            None
+        };
+        w.band_actions.set_visible(unreadable);
+        if let Some(text) = &text {
+            w.band_label.set_text(text);
+        }
+        w.band.set_reveal_child(text.is_some());
+    }
+
+    fn set_preview(&self, on: bool) {
+        let Some(pad) = self.current() else { return };
+        let previewing = pad.stack.visible_child_name().as_deref() == Some("preview");
+        if on != previewing {
+            if on {
+                pad.preview.show(&pad.editor.text());
+                pad.stack.set_visible_child_name("preview");
+            } else {
+                pad.stack.set_visible_child_name("edit");
+                pad.editor.view().grab_focus();
+            }
+        }
+        self.update_footer();
+    }
+
+    fn apply_mark(&self, mark: Mark) {
+        if let Some(pad) = self.current() {
+            format_bar::apply(&pad.editor, mark);
+        }
+    }
+
+    fn copy_all(&self) {
+        let Some(w) = self.widgets() else { return };
+        let Some(pad) = self.current() else { return };
+        w.window.clipboard().set_text(&pad.editor.text());
+        w.copy.set_label(&gettext("Copied"));
+        w.copy.set_icon_name("object-select-symbolic");
+        if let Some(id) = self.copied_timer.borrow_mut().take() {
+            id.remove();
+        }
+        let weak = self.me.clone();
+        let id = glib::timeout_add_local_once(Duration::from_millis(COPIED_MS), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.copied_timer.borrow_mut().take();
+            if let Some(w) = ui.widgets() {
+                w.copy.set_label(&gettext("Copy all"));
+                w.copy.set_icon_name("edit-copy-symbolic");
+            }
+        });
+        *self.copied_timer.borrow_mut() = Some(id);
+    }
+
+    fn save_file(&self) {
+        let Some(w) = self.widgets() else { return };
+        let Some(pad) = self.current() else { return };
+        let window: gtk::Window = w.window.clone().upcast();
+        let weak = self.me.clone();
+        self.dialog_opened();
+        glib::spawn_future_local(async move {
+            let result = export::save(&window, &pad.title, pad.editor.text()).await;
+            let Some(ui) = weak.upgrade() else { return };
+            ui.dialog_closed();
+            if let Err(message) = result {
+                ui.set_notice(Some(message));
+            }
+        });
+    }
+
+    fn clear_text(&self) {
+        if let Some(pad) = self.current() {
+            pad.editor.clear();
+            pad.editor.view().grab_focus();
+        }
+    }
+
+    fn open_settings(&self) {
+        let Some(client) = self.client() else { return };
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            if let Err(e) = client.open_settings(FEATURE).await {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_notice(Some(e));
+                }
+            }
+        });
+    }
+
+    fn dialog_opened(&self) {
+        self.dialogs.set(self.dialogs.get() + 1);
+    }
+
+    /// A dialog closed. If focus went elsewhere meanwhile, the window waits
+    /// for the next focus change instead of vanishing under the user.
+    fn dialog_closed(&self) {
+        self.dialogs.set(self.dialogs.get().saturating_sub(1));
+    }
+
+    // ---- find --------------------------------------------------------------
+
+    fn find(&self, how: Find) {
+        let Some(w) = self.widgets() else { return };
+        if self.mode.get() != Mode::Ready {
+            return;
+        }
+        if !w.search_bar.is_search_mode() {
+            w.search_bar.set_search_mode(true);
+            w.search_entry.grab_focus();
+            return;
+        }
+        if let Some(pad) = self.current() {
+            if !pad.editor.find(how) && !w.search_entry.text().is_empty() {
+                w.window.error_bell();
+            }
+        }
+    }
+
+    fn search_changed(&self) {
+        let Some(w) = self.widgets() else { return };
+        if let Some(pad) = self.current() {
+            pad.editor.set_search(&w.search_entry.text());
+            pad.editor.find(Find::Here);
+        }
+    }
+
+    fn search_closed(&self) {
+        let editors: Vec<Rc<Editor>> = self
+            .pads
+            .borrow()
+            .iter()
+            .map(|p| p.editor.clone())
+            .collect();
+        for editor in editors {
+            editor.set_search("");
+        }
+        if let Some(pad) = self.current() {
+            pad.editor.view().grab_focus();
+        }
+    }
+
+    /// Esc (§10.4): the find bar first, else hide. Input methods see the key
+    /// before this handler, so a preedit keeps its Esc.
+    fn escape(&self) {
+        let Some(w) = self.widgets() else { return };
+        if w.search_bar.is_search_mode() {
+            w.search_bar.set_search_mode(false);
+        } else {
+            self.request_hide();
+        }
+    }
+
+    // ---- band actions ------------------------------------------------------
+
+    fn try_again(&self) {
+        let Some(client) = self.client() else { return };
+        let weak = self.me.clone();
+        glib::spawn_future_local(async move {
+            let result = client.call(FEATURE, "reload", json!({})).await;
+            let Some(ui) = weak.upgrade() else { return };
+            if let Err(e) = result {
+                ui.fail(&e);
+            }
+            ui.load();
+        });
+    }
+
+    fn open_folder(&self) {
+        let Some(w) = self.widgets() else { return };
+        let dir = glib::user_data_dir().join("ubikit").join("scratchpad");
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(dir)));
+        launcher.launch(Some(&w.window), gio::Cancellable::NONE, |result| {
+            if let Err(e) = result {
+                eprintln!(
+                    "ubikit-scratchpad: cannot open the notes folder: {:?}",
+                    e.kind::<gio::IOErrorEnum>()
+                );
+            }
+        });
+    }
+
+    fn set_aside(&self) {
+        let Some(w) = self.widgets() else { return };
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Set aside and start over"))
+            .body(gettext(
+                "The unreadable file is kept as pads.json.bad-<time> and you start with an empty scratchpad.",
+            ))
+            .heading_use_markup(false)
+            .body_use_markup(false)
+            .build();
+        dialog.add_responses(&[
+            ("cancel", &gettext("Cancel")),
+            ("set_aside", &gettext("Set aside and start over")),
+        ]);
+        dialog.set_response_appearance("set_aside", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let weak = self.me.clone();
+        let window = w.window.clone();
+        self.dialog_opened();
+        glib::spawn_future_local(async move {
+            let response = dialog.choose_future(Some(&window)).await;
+            let Some(ui) = weak.upgrade() else { return };
+            ui.dialog_closed();
+            if response != "set_aside" {
+                return;
+            }
+            let Some(client) = ui.client() else { return };
+            let result = client.call(FEATURE, "set_aside", json!({})).await;
+            let Some(ui) = weak.upgrade() else { return };
+            if let Err(e) = result {
+                ui.fail(&e);
+            }
+            ui.load();
+        });
+    }
+}
+
+/// A copy of one pad's handles, so no borrow of the list is held while GTK
+/// runs signal handlers.
+#[derive(Clone)]
+struct Current {
+    id: String,
+    name: String,
+    /// What the tab shows (a fallback for an empty name).
+    title: String,
+    editor: Rc<Editor>,
+    preview: Rc<Preview>,
+    stack: gtk::Stack,
+}
+
+impl Current {
+    fn of(p: &PadView) -> Current {
+        Current {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            title: p.page.title().to_string(),
+            editor: p.editor.clone(),
+            preview: p.preview.clone(),
+            stack: p.stack.clone(),
+        }
+    }
+}
+
+/// One `save`, answered into the queue; true if the daemon took it.
+async fn save_one(
+    weak: Weak<ScratchpadUi>,
+    client: Option<Client>,
+    id: String,
+    text: String,
+) -> bool {
+    let result = match client {
+        Some(client) => client
+            .call(FEATURE, "save", json!({"id": id, "text": text}))
+            .await
+            .map(|_| ()),
+        None => Err(CallError::Other(String::new())),
+    };
+    let Some(ui) = weak.upgrade() else {
+        return result.is_ok();
+    };
+    let ok = result.is_ok();
+    ui.queue.borrow_mut().sent(&id, ok);
+    match result {
+        Ok(()) => {
+            let clear = !ui.queue.borrow().has_failed();
+            if clear {
+                ui.set_notice(None);
+            }
+        }
+        // The daemon's own message: unreadable, or too large (§18).
+        Err(CallError::Failed(m)) => ui.set_notice(Some(m)),
+        Err(CallError::Other(_)) => ui.set_notice(Some(not_saved_text())),
+    }
+    ok
+}
+
+// ---- building the window ------------------------------------------------------
+
+fn flat_button(icon: &str, tooltip: &str) -> gtk::Button {
+    gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .css_classes(["flat"])
+        .build()
+}
+
+fn labelled(icon: &str, label: &str) -> (gtk::Button, adw::ButtonContent) {
+    let content = adw::ButtonContent::builder()
+        .icon_name(icon)
+        .label(label)
+        .can_shrink(true)
+        .build();
+    let button = gtk::Button::builder()
+        .child(&content)
+        .css_classes(["flat"])
+        .build();
+    (button, content)
+}
+
+fn pad_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let pads = gio::Menu::new();
+    pads.append(Some(&gettext("New scratchpad")), Some("win.new-pad"));
+    pads.append(Some(&gettext("Rename scratchpad")), Some("win.rename-pad"));
+    pads.append(Some(&gettext("Close scratchpad")), Some("win.close-pad"));
+    menu.append_section(None, &pads);
+    let rest = gio::Menu::new();
+    rest.append(Some(&gettext("Save as file")), Some("win.save-file"));
+    rest.append(Some(&gettext("Settings")), Some("win.settings"));
+    menu.append_section(None, &rest);
+    menu
+}
+
+fn tab_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    menu.append(Some(&gettext("Rename scratchpad")), Some("win.tab-rename"));
+    menu.append(Some(&gettext("Close scratchpad")), Some("win.tab-close"));
+    menu
+}
+
+pub type UiAction = fn(&ScratchpadUi);
+type PageAction = fn(&ScratchpadUi, Option<adw::TabPage>);
+
+/// Window actions; the application gives them their accelerators (main.rs).
+pub const ACCELS: [(&str, &str); 5] = [
+    ("win.new-pad", "<Control>t"),
+    ("win.close-or-hide", "<Control>w"),
+    ("win.find", "<Control>f"),
+    ("win.find-next", "<Control>g"),
+    ("win.find-previous", "<Control><Shift>g"),
+];
+
+/// Does (x, y) in `bar` fall on a tab (not the empty strip or a button)?
+fn on_tab(bar: &adw::TabBar, x: f64, y: f64) -> bool {
+    let mut widget = bar.pick(x, y, gtk::PickFlags::DEFAULT);
+    while let Some(w) = widget {
+        if w.css_name() == "tab" {
+            return true;
+        }
+        // The tab's close button is not the tab.
+        if w.is::<gtk::Button>() {
+            return false;
+        }
+        if w == *bar.upcast_ref::<gtk::Widget>() {
+            return false;
+        }
+        widget = w.parent();
+    }
+    false
+}
+
+impl ScratchpadUi {
+    fn ensure_window(&self) {
+        if self.widgets.borrow().is_some() {
+            return;
+        }
+        let tab_view = adw::TabView::builder().vexpand(true).build();
+        tab_view.set_menu_model(Some(&tab_menu()));
+        let add = flat_button("list-add-symbolic", &gettext("New scratchpad"));
+        let tab_bar = adw::TabBar::builder()
+            .view(&tab_view)
+            .autohide(false)
+            .expand_tabs(false)
+            .hexpand(true)
+            .end_action_widget(&add)
+            .build();
+        let menu = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .menu_model(&pad_menu())
+            .css_classes(["flat"])
+            .build();
+        let pinned = self.pinned();
+        let pin = gtk::ToggleButton::builder()
+            .icon_name("view-pin-symbolic")
+            .active(pinned)
+            .css_classes(["flat"])
+            .build();
+        pin.set_tooltip_text(Some(&pin_tooltip(pinned)));
+        let close = flat_button("window-close-symbolic", &gettext("Close"));
+        let header = gtk::Box::builder()
+            .css_classes(["ubikit-scratchpad-header"])
+            .build();
+        header.append(&tab_bar);
+        header.append(&menu);
+        header.append(&pin);
+        header.append(&close);
+        // The strip is the handle: the window moves by it, not by its body.
+        let handle = gtk::WindowHandle::builder().child(&header).build();
+
+        let band_label = gtk::Label::builder()
+            .wrap(true)
+            .xalign(0.0)
+            .hexpand(true)
+            .build();
+        let band_row = gtk::Box::builder().spacing(8).build();
+        band_row.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        band_row.append(&band_label);
+        let try_again = gtk::Button::with_label(&gettext("Try again"));
+        let open_folder = gtk::Button::with_label(&gettext("Open folder"));
+        let set_aside = gtk::Button::with_label(&gettext("Set aside and start over"));
+        set_aside.add_css_class("destructive-action");
+        let band_actions = gtk::FlowBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .column_spacing(6)
+            .row_spacing(6)
+            .max_children_per_line(3)
+            .build();
+        for b in [&try_again, &open_folder, &set_aside] {
+            band_actions.insert(b, -1);
+        }
+        let band_actions_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        band_actions_box.append(&band_actions);
+        let band_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .css_classes(["ubikit-scratchpad-band"])
+            .build();
+        band_box.append(&band_row);
+        band_box.append(&band_actions_box);
+        let band = gtk::Revealer::builder().child(&band_box).build();
+
+        let search_entry = gtk::SearchEntry::builder().hexpand(true).build();
+        let search_bar = gtk::SearchBar::builder()
+            .child(&search_entry)
+            .show_close_button(true)
+            .build();
+        search_bar.connect_entry(&search_entry);
+
+        let status_retry = gtk::Button::builder()
+            .label(gettext("Try again"))
+            .halign(gtk::Align::Center)
+            .css_classes(["pill"])
+            .build();
+        let status = adw::StatusPage::builder()
+            .icon_name("text-x-generic-symbolic")
+            .child(&status_retry)
+            .css_classes(["compact"])
+            .build();
+        let body = gtk::Stack::builder().vexpand(true).build();
+        body.add_named(&tab_view, Some("pads"));
+        body.add_named(&status, Some("status"));
+        body.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("blank"));
+        body.set_visible_child_name("blank");
+
+        let weak = self.me.clone();
+        let bar = format_bar::build(move |mark| {
+            if let Some(ui) = weak.upgrade() {
+                ui.apply_mark(mark);
+            }
+        });
+        let format_revealer = gtk::Revealer::builder()
+            .child(&bar)
+            .transition_type(gtk::RevealerTransitionType::SlideUp)
+            .build();
+        let format_toggle = gtk::ToggleButton::builder()
+            .icon_name("format-text-bold-symbolic")
+            .tooltip_text(gettext("Formatting"))
+            .css_classes(["flat"])
+            .build();
+        let preview_toggle = gtk::ToggleButton::builder()
+            .icon_name("view-reveal-symbolic")
+            .tooltip_text(gettext("Show formatting"))
+            .css_classes(["flat"])
+            .visible(false)
+            .build();
+        let (copy, copy_content) = labelled("edit-copy-symbolic", &gettext("Copy all"));
+        let save = flat_button("document-save-symbolic", &gettext("Save as file"));
+        let (clear, _) = labelled("edit-clear-all-symbolic", &gettext("Clear"));
+        let footer = gtk::Box::builder()
+            .spacing(2)
+            .css_classes(["ubikit-scratchpad-footer"])
+            .build();
+        footer.append(&format_toggle);
+        footer.append(&preview_toggle);
+        footer.append(&copy);
+        footer.append(&save);
+        footer.append(&clear);
+
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&handle);
+        content.append(&band);
+        content.append(&search_bar);
+        content.append(&body);
+        content.append(&format_revealer);
+        content.append(&footer);
+
+        let window = adw::ApplicationWindow::builder()
+            .application(&self.app)
+            .title(pgettext("tool", "Scratchpad"))
+            .default_width(DEFAULT_SIZE.0)
+            .default_height(DEFAULT_SIZE.1)
+            .width_request(MIN_SIZE.0)
+            .height_request(MIN_SIZE.1)
+            .css_classes(["ubikit-scratchpad"])
+            .content(&content)
+            .build();
+
+        let w = Widgets {
+            window: window.clone(),
+            tab_view: tab_view.clone(),
+            tab_bar: tab_bar.clone(),
+            add: add.clone(),
+            pin: pin.clone(),
+            band,
+            band_label,
+            band_actions: band_actions_box,
+            body,
+            status,
+            status_retry: status_retry.clone(),
+            search_bar: search_bar.clone(),
+            search_entry: search_entry.clone(),
+            format_revealer: format_revealer.clone(),
+            format_toggle: format_toggle.clone(),
+            preview_toggle: preview_toggle.clone(),
+            copy: copy_content,
+            footer,
+        };
+        *self.widgets.borrow_mut() = Some(w);
+        self.install_actions(&window);
+
+        // Buttons.
+        self.on_click(&add, |ui| ui.new_pad());
+        self.on_click(&close, |ui| ui.request_hide());
+        self.on_click(&try_again, |ui| ui.try_again());
+        self.on_click(&status_retry, |ui| ui.try_again());
+        self.on_click(&open_folder, |ui| ui.open_folder());
+        self.on_click(&set_aside, |ui| ui.set_aside());
+        self.on_click(&copy, |ui| ui.copy_all());
+        self.on_click(&save, |ui| ui.save_file());
+        self.on_click(&clear, |ui| ui.clear_text());
+        let weak = self.me.clone();
+        pin.connect_toggled(move |b| {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.pinned.set(Some(b.is_active()));
+            b.set_tooltip_text(Some(&pin_tooltip(b.is_active())));
+        });
+        let weak = self.me.clone();
+        format_toggle.connect_toggled(move |b| {
+            if let Some(w) = weak.upgrade().and_then(|ui| ui.widgets()) {
+                w.format_revealer.set_reveal_child(b.is_active());
+            }
+        });
+        let weak = self.me.clone();
+        preview_toggle.connect_toggled(move |b| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_preview(b.is_active());
+            }
+        });
+
+        // Tabs.
+        let weak = self.me.clone();
+        tab_view.connect_selected_page_notify(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.selection_changed();
+            }
+        });
+        let weak = self.me.clone();
+        tab_view.connect_page_reordered(move |_, _, _| {
+            if let Some(ui) = weak.upgrade() {
+                ui.reordered();
+            }
+        });
+        let weak = self.me.clone();
+        tab_view.connect_close_page(move |_, page| match weak.upgrade() {
+            Some(ui) => ui.close_requested(page),
+            None => glib::Propagation::Proceed,
+        });
+        let weak = self.me.clone();
+        tab_view.connect_setup_menu(move |_, page| {
+            if let (Some(ui), Some(page)) = (weak.upgrade(), page) {
+                *ui.menu_page.borrow_mut() = Some(page.clone());
+            }
+        });
+        let double = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_PRIMARY)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        let weak = self.me.clone();
+        double.connect_pressed(move |g, n, x, y| {
+            let Some(bar) = g.widget().and_downcast::<adw::TabBar>() else {
+                return;
+            };
+            if n == 2 && on_tab(&bar, x, y) {
+                // The first press selected the tab; rename it once that settled.
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.rename_pad(None);
+                    }
+                });
+            }
+        });
+        tab_bar.add_controller(double);
+
+        // Find.
+        let weak = self.me.clone();
+        search_entry.connect_search_changed(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.search_changed();
+            }
+        });
+        for (signal, how) in [
+            ("activate", Find::Next),
+            ("next-match", Find::Next),
+            ("previous-match", Find::Previous),
+        ] {
+            let weak = self.me.clone();
+            search_entry.connect_local(signal, false, move |_| {
+                if let Some(ui) = weak.upgrade() {
+                    ui.find(how);
+                }
+                None
+            });
+        }
+        let weak = self.me.clone();
+        search_bar.connect_search_mode_enabled_notify(move |b| {
+            if !b.is_search_mode() {
+                if let Some(ui) = weak.upgrade() {
+                    ui.search_closed();
+                }
+            }
+        });
+
+        // Window.
+        let keys = gtk::EventControllerKey::new();
+        let weak = self.me.clone();
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            let plain = !mods.intersects(
+                gdk::ModifierType::CONTROL_MASK
+                    | gdk::ModifierType::ALT_MASK
+                    | gdk::ModifierType::SHIFT_MASK
+                    | gdk::ModifierType::SUPER_MASK,
+            );
+            match weak.upgrade() {
+                Some(ui) if key == gdk::Key::Escape && plain => {
+                    ui.escape();
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            }
+        });
+        window.add_controller(keys);
+        let weak = self.me.clone();
+        window.connect_is_active_notify(move |w| {
+            if let Some(ui) = weak.upgrade() {
+                ui.focus_lost(w.is_active());
+            }
+        });
+        // Alt+F4 and the like go through the same hiding rule.
+        let weak = self.me.clone();
+        window.connect_close_request(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.request_hide();
+            }
+            glib::Propagation::Stop
+        });
+        self.apply_prefs(&self.state.borrow().clone());
+        self.set_mode(Mode::Loading);
+    }
+
+    fn on_click(&self, button: &gtk::Button, f: impl Fn(&ScratchpadUi) + 'static) {
+        let weak = self.me.clone();
+        button.connect_clicked(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                f(&ui);
+            }
+        });
+    }
+
+    fn install_actions(&self, window: &adw::ApplicationWindow) {
+        let simple: [(&str, UiAction); 9] = [
+            ("new-pad", |ui| ui.new_pad()),
+            ("rename-pad", |ui| ui.rename_pad(None)),
+            ("close-pad", |ui| ui.close_pad(None)),
+            ("close-or-hide", |ui| ui.close_or_hide()),
+            ("save-file", |ui| ui.save_file()),
+            ("settings", |ui| ui.open_settings()),
+            ("find", |ui| ui.find(Find::Here)),
+            ("find-next", |ui| ui.find(Find::Next)),
+            ("find-previous", |ui| ui.find(Find::Previous)),
+        ];
+        for (name, f) in simple {
+            let action = gio::SimpleAction::new(name, None);
+            let weak = self.me.clone();
+            action.connect_activate(move |_, _| {
+                if let Some(ui) = weak.upgrade() {
+                    f(&ui);
+                }
+            });
+            window.add_action(&action);
+        }
+        let menu: [(&str, PageAction); 2] = [
+            ("tab-rename", |ui, page| ui.rename_pad(page)),
+            ("tab-close", |ui, page| ui.close_pad(page)),
+        ];
+        for (name, f) in menu {
+            let action = gio::SimpleAction::new(name, None);
+            let weak = self.me.clone();
+            action.connect_activate(move |_, _| {
+                if let Some(ui) = weak.upgrade() {
+                    let page = ui.menu_page.borrow().clone();
+                    f(&ui, page);
+                }
+            });
+            window.add_action(&action);
+        }
+    }
+}
+
+fn pin_tooltip(pinned: bool) -> String {
+    if pinned {
+        gettext("Close when I click outside")
+    } else {
+        gettext("Keep open")
+    }
+}
