@@ -261,7 +261,12 @@ impl ScratchpadUi {
     fn on_state(&self, state: Value, sender: Option<&str>) {
         self.apply_prefs(&state);
         let save_error = state["save_error"] == true;
-        if self.unwritten.borrow_mut().on_state(save_error, sender) {
+        let running_now = state["status"] == "running";
+        if self
+            .unwritten
+            .borrow_mut()
+            .on_state_of(save_error, running_now, sender)
+        {
             // Disk may not hold what this window saved: no pad's text is
             // known to be there any more (merge base).
             for p in self.pads.borrow_mut().iter_mut() {
@@ -271,6 +276,7 @@ impl ScratchpadUi {
         let running = state["status"] == "running";
         let writable = state["writable"] != false;
         let was_writable = self.state.borrow()["writable"] != false;
+        let was_running = self.state.borrow()["status"] == "running";
         *self.state.borrow_mut() = state;
         if !self.is_visible() {
             return;
@@ -279,7 +285,10 @@ impl ScratchpadUi {
         if self.busy.get() {
             // The running load may already be past the document: merge
             // again once it is done if the file just turned readable.
-            if self.mode.get() == Mode::Ready && writable && !was_writable {
+            if self.mode.get() == Mode::Ready
+                && running
+                && (!was_running || writable && !was_writable)
+            {
                 self.reload_after.set(true);
             }
             self.update_band();
@@ -296,6 +305,8 @@ impl ScratchpadUi {
             Mode::Ready if running && !writable && !unsaved => self.load(),
             // Readable again by any route: merge before anything is sent.
             Mode::Ready if running && writable && !was_writable => self.load(),
+            // The feature started again (a restarted ubikitd): merge its document.
+            Mode::Ready if running && !was_running => self.load(),
             _ => {}
         }
         self.update_band();
@@ -415,7 +426,10 @@ impl ScratchpadUi {
                 return;
             };
             let shown = ui.mode.get() == Mode::Ready && ui.pad_count() > 0;
-            let owes = ui.queue.borrow().has_unsaved() || ui.has_window_only();
+            // Text on screen that may exist nowhere else keeps the pads.
+            let owes = ui.queue.borrow().has_unsaved()
+                || ui.has_window_only()
+                || ui.unwritten.borrow().active();
             match result {
                 Ok(out) => {
                     ui.apply_prefs(&out);

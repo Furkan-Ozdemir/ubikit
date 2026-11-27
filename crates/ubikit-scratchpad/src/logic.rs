@@ -361,14 +361,16 @@ pub struct Unwritten {
 impl Unwritten {
     /// A new state. True when the flag was just set: every pad's merge base
     /// must be forgotten, since disk may not hold it.
-    pub fn on_state(&mut self, save_error: bool, sender: Option<&str>) -> bool {
+    /// `running`: the state is of a running feature; a stopping process
+    /// reports "stopped" without any save error, which proves nothing.
+    pub fn on_state_of(&mut self, save_error: bool, running: bool, sender: Option<&str>) -> bool {
         let sender = sender.map(str::to_string);
         if save_error {
             let newly = self.by.is_none();
             self.by = Some(sender);
             return newly;
         }
-        if matches!(&self.by, Some(Some(by)) if Some(by) == sender.as_ref()) {
+        if running && matches!(&self.by, Some(Some(by)) if Some(by) == sender.as_ref()) {
             self.by = None;
         }
         false
@@ -740,25 +742,30 @@ mod tests {
     fn unwritten_text_is_remembered_until_merged_or_written_by_the_same_process() {
         let mut u = Unwritten::default();
         assert!(!u.active());
-        assert!(u.on_state(true, Some(":1.5")), "set now: forget every base");
-        assert!(!u.on_state(true, Some(":1.5")), "already set");
+        assert!(
+            u.on_state_of(true, true, Some(":1.5")),
+            "set now: forget every base"
+        );
+        assert!(!u.on_state_of(true, true, Some(":1.5")), "already set");
         // A restarted ubikitd says nothing about the old text.
-        assert!(!u.on_state(false, Some(":1.9")) && u.active());
-        assert!(!u.on_state(false, None) && u.active());
+        assert!(!u.on_state_of(false, true, Some(":1.9")) && u.active());
+        assert!(!u.on_state_of(false, true, None) && u.active());
+        // A process that stops reports "stopped" with no save error: that says nothing.
+        assert!(!u.on_state_of(false, false, Some(":1.5")) && u.active());
         // The same process wrote the document after all.
-        u.on_state(false, Some(":1.5"));
+        u.on_state_of(false, true, Some(":1.5"));
         assert!(!u.active());
-        u.on_state(true, None);
-        u.on_state(false, None);
+        u.on_state_of(true, true, None);
+        u.on_state_of(false, true, None);
         assert!(u.active(), "an unknown sender never clears it");
         u.merged();
         assert!(!u.active());
         // A newer failure from another process takes over the flag.
-        u.on_state(true, Some(":1.5"));
-        u.on_state(true, Some(":1.9"));
-        u.on_state(false, Some(":1.5"));
+        u.on_state_of(true, true, Some(":1.5"));
+        u.on_state_of(true, true, Some(":1.9"));
+        u.on_state_of(false, true, Some(":1.5"));
         assert!(u.active());
-        u.on_state(false, Some(":1.9"));
+        u.on_state_of(false, true, Some(":1.9"));
         assert!(!u.active());
     }
 
