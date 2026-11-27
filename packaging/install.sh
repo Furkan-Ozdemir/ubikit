@@ -15,13 +15,20 @@ APP_ID="io.github.furkan.Ubikit"
 
 render() { sed "s|@BINDIR@|$BINDIR|g" "$1" > "$2"; }
 
-for bin in ubikitd ubikit-settings ubikit-shelf ubikit-privileged-helper; do
+# The scratchpad's default build links GtkSourceView 5 (spec §4.3).
+if grep -Eq '^default *= *\[.*"sourceview"' "$ROOT/crates/ubikit-scratchpad/Cargo.toml" \
+    && ! pkg-config --exists gtksourceview-5; then
+    echo "For the scratchpad: sudo apt install libgtksourceview-5-dev" >&2
+    exit 1
+fi
+
+for bin in ubikitd ubikit-settings ubikit-shelf ubikit-scratchpad ubikit-privileged-helper; do
     if [[ ! -x "$ROOT/target/release/$bin" ]]; then
         echo "Missing target/release/$bin. Run 'make build' first." >&2
         exit 1
     fi
 done
-for bin in ubikitd ubikit-settings ubikit-shelf; do
+for bin in ubikitd ubikit-settings ubikit-shelf ubikit-scratchpad; do
     install -Dm755 "$ROOT/target/release/$bin" "$BINDIR/$bin"
 done
 # The administrator helper is copied, not installed: the settings app installs
@@ -48,6 +55,8 @@ render "$ROOT/data/io.github.furkan.Ubikit1.service.in" "$tmp/dbus.service"
 install -Dm644 "$tmp/dbus.service" "$DATADIR/dbus-1/services/io.github.furkan.Ubikit1.service"
 render "$ROOT/data/io.github.furkan.Ubikit.Shelf.service.in" "$tmp/shelf.service"
 install -Dm644 "$tmp/shelf.service" "$DATADIR/dbus-1/services/io.github.furkan.Ubikit.Shelf.service"
+render "$ROOT/data/io.github.furkan.Ubikit.Scratchpad.service.in" "$tmp/scratchpad.service"
+install -Dm644 "$tmp/scratchpad.service" "$DATADIR/dbus-1/services/io.github.furkan.Ubikit.Scratchpad.service"
 render "$ROOT/data/ubikitd.service.in" "$tmp/ubikitd.service"
 install -Dm644 "$tmp/ubikitd.service" "$UNITDIR/ubikitd.service"
 desktop_in="$ROOT/data/$APP_ID.desktop.in"
@@ -61,6 +70,9 @@ install -Dm644 "$ROOT/data/icons/ubikit-symbolic.svg" "$DATADIR/icons/hicolor/sy
 # The shelf window's pill icon is looked up in the icon theme by ubikit-shelf.
 install -Dm644 "$ROOT/extension/$UUID/icons/ubikit-shelf-symbolic.svg" \
     "$DATADIR/icons/hicolor/symbolic/apps/ubikit-shelf-symbolic.svg"
+# So is the scratchpad window's icon.
+install -Dm644 "$ROOT/extension/$UUID/icons/ubikit-scratchpad-symbolic.svg" \
+    "$DATADIR/icons/hicolor/symbolic/apps/ubikit-scratchpad-symbolic.svg"
 gtk-update-icon-cache -qtf "$DATADIR/icons/hicolor" 2>/dev/null || true
 update-desktop-database -q "$DATADIR/applications" 2>/dev/null || true
 
@@ -76,6 +88,7 @@ systemctl --user daemon-reload
 systemctl --user try-restart ubikitd.service || true
 # A running shelf keeps the old binary until it exits; let it go now.
 pkill -x ubikit-shelf 2>/dev/null || true
+pkill -x ubikit-scratchpad 2>/dev/null || true
 
 # Make sure the extension is in the enabled list, for this and future sessions.
 enabled="$(gsettings get org.gnome.shell enabled-extensions)"

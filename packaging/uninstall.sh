@@ -58,8 +58,9 @@ if [[ -x "$BINDIR/ubikitd" ]]; then
         || echo "Could not give Super+V back; run: gsettings reset org.gnome.shell.keybindings toggle-message-tray" >&2
 fi
 pkill -x ubikit-shelf 2>/dev/null || true
+pkill -x ubikit-scratchpad 2>/dev/null || true
 
-rm -f "$BINDIR/ubikitd" "$BINDIR/ubikit-settings" "$BINDIR/ubikit-shelf"
+rm -f "$BINDIR/ubikitd" "$BINDIR/ubikit-settings" "$BINDIR/ubikit-shelf" "$BINDIR/ubikit-scratchpad"
 rm -rf "$DATADIR/gnome-shell/extensions/$UUID"
 rm -f "$DATADIR/glib-2.0/schemas/$APP_ID.gschema.xml"
 glib-compile-schemas "$DATADIR/glib-2.0/schemas" 2>/dev/null || true
@@ -69,14 +70,23 @@ rm -f "$DATADIR/applications/$APP_ID.desktop" \
 rm -f "$DATADIR"/locale/*/LC_MESSAGES/ubikit.mo
 rm -f "$DATADIR/dbus-1/services/io.github.furkan.Ubikit.Shelf.service" \
       "$DATADIR/icons/hicolor/symbolic/apps/ubikit-shelf-symbolic.svg"
+rm -f "$DATADIR/dbus-1/services/io.github.furkan.Ubikit.Scratchpad.service" \
+      "$DATADIR/icons/hicolor/symbolic/apps/ubikit-scratchpad-symbolic.svg"
 if [[ -f "$DATADIR/nautilus-python/extensions/ubikit-nautilus.py" ]]; then
     rm -f "$DATADIR/nautilus-python/extensions/ubikit-nautilus.py"
     echo "Open Files windows keep the Ubikit menu items until Files restarts (nautilus -q)."
 fi
 # Apps installed with the Package Installer belong to the user and stay:
 # ~/Applications, ubikit-appimage-*.desktop, ~/.local/share/icons/ubikit-appimage.
+# The hidden-files setting Quick Toggles changed is the user's and stays too.
 
 if (( PURGE )); then
+    # Scratchpad notes live in the data root, wherever PREFIX points.
+    NOTES="${XDG_DATA_HOME:-$HOME/.local/share}/ubikit/scratchpad"
+    if [[ -e "$NOTES" ]]; then
+        rm -rf "$NOTES"
+        echo "Scratchpad notes were deleted."
+    fi
     rm -rf "$DATADIR/ubikit"
     rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/ubikit"
     rm -rf "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ubikit"

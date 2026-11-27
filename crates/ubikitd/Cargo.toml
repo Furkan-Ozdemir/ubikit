@@ -44,9 +44,10 @@ Ubikit puts the utilities you choose behind one GNOME top bar menu. \
 It ships the Features hub, Keep Awake, a per-app volume mixer, an output \
 switcher, audio device priority, a microphone mute, the system monitor, \
 clipboard history, plain-text paste, link cleaning, the Shelf, Files \
-shortcuts and a package installer."""
-depends = "$auto, gnome-shell (>= 46), pipewire-bin, glib-networking, libgdk-pixbuf-2.0-0"
-recommends = "upower, udisks2, polkitd | policykit-1, python3-nautilus, packagekit, squashfs-tools"
+shortcuts, a package installer, and four daily tools: the Quick Panel, \
+Quick Toggles, Cleaning Mode and the Scratchpad."""
+depends = "$auto, gnome-shell (>= 46), pipewire-bin, glib-networking, libgdk-pixbuf-2.0-0, libgtksourceview-5-0"
+recommends = "upower, udisks2, polkitd | policykit-1, python3-nautilus, packagekit, squashfs-tools, gvfs"
 suggests = "smartmontools, libfuse2t64"
 maintainer-scripts = "../../packaging/debian/"
 section = "utils"
@@ -56,6 +57,9 @@ assets = [
     ["target/release/ubikit-settings", "usr/bin/", "755"],
     ["target/release/ubikit-shelf", "usr/bin/", "755"],
     ["../../target/deb/io.github.furkan.Ubikit.Shelf.service", "usr/share/dbus-1/services/", "644"],
+    ["target/release/ubikit-scratchpad", "usr/bin/", "755"],
+    ["../../target/deb/io.github.furkan.Ubikit.Scratchpad.service", "usr/share/dbus-1/services/", "644"],
+    ["../../extension/ubikit@furkan.github.io/icons/ubikit-scratchpad-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
     ["../../data/nautilus/ubikit-nautilus.py", "usr/share/nautilus-python/extensions/", "644"],
     ["../../extension/ubikit@furkan.github.io/icons/ubikit-shelf-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
     ["../../data/io.github.furkan.Ubikit.gschema.xml", "usr/share/glib-2.0/schemas/", "644"],
