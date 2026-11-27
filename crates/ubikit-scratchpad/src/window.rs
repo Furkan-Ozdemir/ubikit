@@ -27,6 +27,8 @@ const FEATURE: &str = "scratchpad";
 const DEFAULT_TEXT_SIZE: u64 = 13;
 pub const DEFAULT_SIZE: (i32, i32) = (380, 300);
 pub const MIN_SIZE: (i32, i32) = (280, 220);
+/// How long focus must stay away before the window hides (menus flip it).
+const FOCUS_SETTLE_MS: u64 = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -112,6 +114,7 @@ pub struct ScratchpadUi {
     menu_page: RefCell<Option<adw::TabPage>>,
     save_timer: RefCell<Option<glib::SourceId>>,
     copied_timer: RefCell<Option<glib::SourceId>>,
+    focus_timer: RefCell<Option<glib::SourceId>>,
 }
 
 impl ScratchpadUi {
@@ -136,6 +139,7 @@ impl ScratchpadUi {
             menu_page: RefCell::new(None),
             save_timer: RefCell::new(None),
             copied_timer: RefCell::new(None),
+            focus_timer: RefCell::new(None),
         })
     }
 
@@ -502,7 +506,7 @@ impl ScratchpadUi {
     }
 
     fn hide_now(&self) {
-        for slot in [&self.save_timer, &self.copied_timer] {
+        for slot in [&self.save_timer, &self.copied_timer, &self.focus_timer] {
             if let Some(id) = slot.borrow_mut().take() {
                 id.remove();
             }
@@ -559,10 +563,27 @@ impl ScratchpadUi {
         self.pinned.get().unwrap_or(false)
     }
 
+    /// `is-active` changed. Opening or closing a menu flips it for a moment
+    /// on Wayland, so the hiding rule is applied once it settles.
     fn focus_lost(&self, active: bool) {
-        if should_hide(self.pinned(), self.dialogs.get() > 0, active) {
-            self.request_hide();
+        if let Some(id) = self.focus_timer.borrow_mut().take() {
+            id.remove();
         }
+        if active {
+            return;
+        }
+        let weak = self.me.clone();
+        let id = glib::timeout_add_local_once(Duration::from_millis(FOCUS_SETTLE_MS), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.focus_timer.borrow_mut().take();
+            let Some(w) = ui.widgets() else { return };
+            // An open menu (ours, the tab menu, the editor's) counts as a dialog.
+            let dialog_open = ui.dialogs.get() > 0 || popover_open(w.window.upcast_ref());
+            if should_hide(ui.pinned(), dialog_open, w.window.is_active()) {
+                ui.request_hide();
+            }
+        });
+        *self.focus_timer.borrow_mut() = Some(id);
     }
 
     // ---- pads --------------------------------------------------------------
@@ -1285,6 +1306,18 @@ pub const ACCELS: [(&str, &str); 5] = [
     ("win.find-next", "<Control>g"),
     ("win.find-previous", "<Control><Shift>g"),
 ];
+
+/// Is a popover anywhere under `widget` showing?
+fn popover_open(widget: &gtk::Widget) -> bool {
+    let mut child = widget.first_child();
+    while let Some(c) = child {
+        if (c.is::<gtk::Popover>() && c.is_visible()) || popover_open(&c) {
+            return true;
+        }
+        child = c.next_sibling();
+    }
+    false
+}
 
 /// Does (x, y) in `bar` fall on a tab (not the empty strip or a button)?
 fn on_tab(bar: &adw::TabBar, x: f64, y: f64) -> bool {
