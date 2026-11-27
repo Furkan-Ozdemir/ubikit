@@ -787,7 +787,7 @@ mod tests {
         assert_eq!(ids.len(), 37);
         for hidden in [
             "window_layout",
-            "island",
+            "super_key",
             "wallpaper",
             "nautilus_rename",
             "scroll_inverter",
@@ -832,9 +832,28 @@ mod tests {
             Err(RuntimeError::NotImplemented("wallpaper".into()))
         );
         assert_eq!(
-            block_on(rt.invoke("island", "toggle", json!({}))).map(|_| ()),
-            Err(RuntimeError::NotImplemented("island".into()))
+            block_on(rt.invoke("window_layout", "toggle", json!({}))).map(|_| ()),
+            Err(RuntimeError::NotImplemented("window_layout".into()))
         );
+    }
+
+    #[test]
+    fn retired_ids_are_unknown() {
+        let (mut rt, _) = runtime();
+        for id in catalog::RETIRED_IDS {
+            assert_eq!(
+                block_on(rt.set_installed(id, true)),
+                Err(RuntimeError::UnknownFeature(id.to_string()))
+            );
+            assert_eq!(
+                block_on(rt.invoke(id, "toggle", json!({}))).map(|_| ()),
+                Err(RuntimeError::UnknownFeature(id.to_string()))
+            );
+            assert_eq!(
+                rt.state(id),
+                Err(RuntimeError::UnknownFeature(id.to_string()))
+            );
+        }
     }
 
     #[test]

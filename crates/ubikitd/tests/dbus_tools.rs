@@ -64,6 +64,11 @@ fn catalog_hides_reserved_entries_and_imports_skip_them() {
         error_name(p.set_installed("window_layout", true).unwrap_err()),
         format!("{ERR}.NotImplemented")
     );
+    // A retired id (the Dynamic Island) is an unknown feature now.
+    assert_eq!(
+        error_name(p.set_installed("island", true).unwrap_err()),
+        format!("{ERR}.UnknownFeature")
+    );
     let report: serde_json::Value = serde_json::from_str(
         &p.import_settings(
             &serde_json::json!({

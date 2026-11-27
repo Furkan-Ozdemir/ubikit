@@ -362,7 +362,9 @@ mod tests {
         let b = MemoryBackend::with_defaults();
         let text = json!({"format": FORMAT, "version": VERSION, "keys": {
             "io.github.furkan.Ubikit/installed-features":
-                ["keep_awake", "window_layout", "island", "wallpaper", "nautilus_rename"]}})
+                ["keep_awake", "window_layout", "island", "wallpaper", "nautilus_rename"],
+            // A retired feature's own key is unknown now, too.
+            "io.github.furkan.Ubikit.island/enabled": true}})
         .to_string();
         let installable =
             |id: &str| crate::catalog::find(id).is_some_and(|e| e.visible() && e.implemented);
@@ -375,5 +377,9 @@ mod tests {
                 "{id}"
             );
         }
+        assert!(plan
+            .skipped
+            .contains(&"io.github.furkan.Ubikit.island/enabled".to_string()));
+        assert!(plan.values.is_empty());
     }
 }

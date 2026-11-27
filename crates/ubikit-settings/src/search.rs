@@ -1485,7 +1485,7 @@ mod tests {
             .all(|i| i.page == "hub" || i.page == "general"));
         for hidden in [
             "window_layout",
-            "island",
+            "super_key",
             "wallpaper",
             "nautilus_rename",
             "extra_brightness",

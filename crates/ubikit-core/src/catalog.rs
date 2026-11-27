@@ -23,19 +23,17 @@ pub enum Group {
     Sound,
     EnergyDisplay,
     Tools,
-    DynamicIsland,
     Monitor,
 }
 
 impl Group {
-    pub const ALL: [Group; 8] = [
+    pub const ALL: [Group; 7] = [
         Group::WindowsDock,
         Group::MouseKeyboard,
         Group::ClipboardFiles,
         Group::Sound,
         Group::EnergyDisplay,
         Group::Tools,
-        Group::DynamicIsland,
         Group::Monitor,
     ];
 
@@ -48,7 +46,6 @@ impl Group {
             Group::Sound => n_("Sound"),
             Group::EnergyDisplay => n_("Energy and Display"),
             Group::Tools => n_("Tools"),
-            Group::DynamicIsland => n_("Dynamic Island"),
             Group::Monitor => n_("System Monitor"),
         }
     }
@@ -106,9 +103,26 @@ pub enum PanelTab {
 }
 
 /// Roadmap phases the user decided not to build (Phase 5 spec §2, Phase 6 spec §2).
-pub const DROPPED_PHASES: &[u8] = &[3, 4, 10];
+pub const DROPPED_PHASES: &[u8] = &[3, 4];
 /// Single features dropped from a phase that is still built (Phase 6 spec §2).
 pub const DROPPED_IDS: &[&str] = &["radial_menu", "command_bar", "wallpaper"];
+/// Ids removed from the catalog for good (Dynamic Island, the old Phase 10,
+/// removed 2026-11-27). Settings may still name them; they are never reused.
+pub const RETIRED_IDS: &[&str] = &[
+    "island",
+    "island_calendar",
+    "island_notifications",
+    "island_gestures",
+    "island_timer",
+    "island_accessories",
+    "island_lyrics",
+    "island_queue",
+    "island_live_equalizer",
+    "island_downloads",
+    "island_agents",
+    "island_watch",
+    "island_mascot",
+];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Entry {
@@ -183,7 +197,6 @@ const CF: Group = Group::ClipboardFiles;
 const SO: Group = Group::Sound;
 const ED: Group = Group::EnergyDisplay;
 const TO: Group = Group::Tools;
-const DI: Group = Group::DynamicIsland;
 const MO: Group = Group::Monitor;
 
 const SHELL: Side = Side::Shell;
@@ -907,163 +920,6 @@ pub static CATALOG: &[Entry] = &[
         n_("Port Manager"),
         n_("Find processes listening on network ports and stop them."),
     ),
-    // Dynamic Island
-    f(
-        "island",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        PARTIAL,
-        10,
-        T_NONE,
-        n_("Dynamic Island"),
-        n_("Show music, notifications, timers and controls in a pill at the top center."),
-    ),
-    f(
-        "island_calendar",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Calendar"),
-        n_("Show upcoming events in the Dynamic Island."),
-    ),
-    f(
-        "island_notifications",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Notifications"),
-        n_("Show incoming notifications in the Dynamic Island."),
-    ),
-    f(
-        "island_gestures",
-        DI,
-        SHELL,
-        POINTER,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Gestures"),
-        n_("Swipe and scroll on the Dynamic Island to control media and volume."),
-    ),
-    f(
-        "island_timer",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Timer"),
-        n_("Run timers and a stopwatch in the Dynamic Island."),
-    ),
-    f(
-        "island_accessories",
-        DI,
-        BOTH,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Accessories"),
-        n_("Show battery levels of connected Bluetooth devices."),
-    ),
-    f(
-        "island_lyrics",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Lyrics"),
-        n_("Show synced lyrics for the playing song."),
-    ),
-    f(
-        "island_queue",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        PARTIAL,
-        10,
-        T_NONE,
-        n_("Island Queue"),
-        n_("Show what plays next when the player shares it."),
-    ),
-    f(
-        "island_live_equalizer",
-        DI,
-        BOTH,
-        CAPTURE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Live Equalizer"),
-        n_("Animate the Dynamic Island with the music's levels."),
-    ),
-    f(
-        "island_downloads",
-        DI,
-        BOTH,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Downloads"),
-        n_("Track finished downloads in the Dynamic Island."),
-    ),
-    f(
-        "island_agents",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("AI Agents"),
-        n_("Follow Claude, Codex, OpenCode and Copilot usage and limits."),
-    ),
-    f(
-        "island_watch",
-        DI,
-        BOTH,
-        POLLING,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Watch"),
-        n_("Watch a screen area and get notified when it changes."),
-    ),
-    f(
-        "island_mascot",
-        DI,
-        SHELL,
-        IDLE,
-        NO_PERM,
-        FULL,
-        10,
-        T_NONE,
-        n_("Island Mascot"),
-        n_("A small animated companion that lives in the Dynamic Island."),
-    ),
     // System Monitor
     f(
         "monitor_cpu",
@@ -1198,7 +1054,7 @@ mod tests {
                 e.id
             );
         }
-        assert_eq!(CATALOG.len(), 77);
+        assert_eq!(CATALOG.len(), 64);
     }
 
     #[test]
@@ -1211,7 +1067,7 @@ mod tests {
     #[test]
     fn entries_are_consistent() {
         for e in CATALOG {
-            assert!(e.phase <= 10, "{} phase", e.id);
+            assert!(e.phase <= 9, "{} phase", e.id);
             assert!(
                 !e.name.is_empty() && !e.description.is_empty(),
                 "{} text",
@@ -1232,13 +1088,27 @@ mod tests {
     }
 
     #[test]
-    fn dynamic_island_is_the_last_phase() {
-        for e in CATALOG {
-            if e.group == Group::DynamicIsland {
-                assert_eq!(e.phase, 10, "{} must be phase 10", e.id);
-            } else {
-                assert_ne!(e.phase, 10, "{} must not be phase 10", e.id);
-            }
+    fn retired_ids_are_never_reused() {
+        assert_eq!(
+            RETIRED_IDS,
+            &[
+                "island",
+                "island_calendar",
+                "island_notifications",
+                "island_gestures",
+                "island_timer",
+                "island_accessories",
+                "island_lyrics",
+                "island_queue",
+                "island_live_equalizer",
+                "island_downloads",
+                "island_agents",
+                "island_watch",
+                "island_mascot",
+            ]
+        );
+        for id in RETIRED_IDS {
+            assert!(find(id).is_none(), "{id} is retired");
         }
     }
 
@@ -1393,7 +1263,7 @@ mod tests {
     }
 
     /// §2.1, every reason group in table order.
-    const HIDDEN: [&str; 40] = [
+    const HIDDEN: [&str; 27] = [
         "switcher",
         "dock_preview",
         "dock_click",
@@ -1415,19 +1285,6 @@ mod tests {
         "keyboard_debounce",
         "text_snippets",
         "super_key",
-        "island",
-        "island_calendar",
-        "island_notifications",
-        "island_gestures",
-        "island_timer",
-        "island_accessories",
-        "island_lyrics",
-        "island_queue",
-        "island_live_equalizer",
-        "island_downloads",
-        "island_agents",
-        "island_watch",
-        "island_mascot",
         "radial_menu",
         "command_bar",
         "wallpaper",
@@ -1438,7 +1295,7 @@ mod tests {
 
     #[test]
     fn hidden_entries_are_reserved() {
-        assert_eq!(DROPPED_PHASES, &[3, 4, 10]);
+        assert_eq!(DROPPED_PHASES, &[3, 4]);
         assert_eq!(DROPPED_IDS, &["radial_menu", "command_bar", "wallpaper"]);
         let mut hidden: Vec<_> = CATALOG
             .iter()
