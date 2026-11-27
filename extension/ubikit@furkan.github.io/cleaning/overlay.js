@@ -14,7 +14,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {UNLOCK_PRESSES} from './unlock.js';
 
 const ICON_SIZE = 64;
-// Logical pixels; .ubikit-cleaning-hud sets the same width in the stylesheet.
+// Logical pixels, padding included (a CSS width would leave the padding out).
 const HUD_WIDTH = 280;
 const HUD_MARGIN = 16;
 
@@ -164,7 +164,8 @@ export class CleaningOverlay {
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         const work = Main.layoutManager.getWorkAreaForMonitor(index);
         const actor = new St.BoxLayout({vertical: true, style_class: 'ubikit-cleaning-hud',
-            x: work.x + work.width - (HUD_WIDTH + HUD_MARGIN) * scale, y: work.y + HUD_MARGIN * scale});
+            width: HUD_WIDTH * scale, x: work.x + work.width - (HUD_WIDTH + HUD_MARGIN) * scale,
+            y: work.y + HUD_MARGIN * scale});
         actor.add_child(label(_('Keyboard locked for cleaning'), 'ubikit-cleaning-title'));
         actor.add_child(label(_('Press Escape 5 times to unlock'), 'ubikit-cleaning-subtitle'));
         const {box: dotBox, dots} = this._dots();
