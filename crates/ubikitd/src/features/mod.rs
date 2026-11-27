@@ -67,6 +67,8 @@ pub struct Built {
     pub monitor: Rc<MetricsHub>,
     /// Set when `UBIKIT_DESKTOP_FAKE=1` (§15.8): Testing drives it.
     pub desktop_fake: Option<Rc<FakeDesktop>>,
+    /// Activation of Ubikit's own apps, for `Restart` (spec §27).
+    pub apps: Rc<dyn crate::desktop::AppActivator>,
 }
 
 /// Real system sources, or the JSON-driven fake for D-Bus tests (§6.3).
@@ -194,6 +196,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         fake,
         system_fake,
         monitor,
+        apps: desktop.apps.clone(),
         desktop_fake,
     }
 }

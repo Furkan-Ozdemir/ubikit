@@ -190,6 +190,10 @@ pub trait AppActivator {
         action: &str,
         param: Option<(String, i32, i32)>,
     ) -> Result<(), String>;
+    /// Asks `app_id` to quit (its `quit` action saves first) and waits until
+    /// it has left the bus. Never starts an app that is not running: then
+    /// it returns `Ok(false)` at once.
+    async fn quit(&self, app_id: &str) -> Result<bool, String>;
 }
 
 pub trait EnvProbe {

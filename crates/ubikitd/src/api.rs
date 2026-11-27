@@ -192,6 +192,16 @@ impl Api {
         self.call(|reply| Call::Import { text: json, reply }).await
     }
 
+    /// Restarts the service after the scratchpad and the shelf have quit
+    /// with their saves, so every Ubikit process picks up a new language
+    /// (spec §27). Returns at once; the service leaves a moment later.
+    async fn restart(&self) -> Result<(), ApiError> {
+        self.tx
+            .send(Msg::Restart)
+            .await
+            .map_err(|_| ApiError::Failed(gettext("The service is shutting down")))
+    }
+
     #[zbus(property)]
     async fn api_version(&self) -> u32 {
         API_VERSION

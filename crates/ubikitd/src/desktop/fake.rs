@@ -550,6 +550,11 @@ impl AppActivator for FakeDesktop {
         );
         Ok(())
     }
+
+    async fn quit(&self, app_id: &str) -> Result<bool, String> {
+        self.record(json!({"call": "app_quit", "app": app_id}));
+        Ok(true)
+    }
 }
 
 impl EnvProbe for FakeDesktop {

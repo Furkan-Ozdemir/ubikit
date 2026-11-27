@@ -28,6 +28,7 @@ pub trait Ubikit {
     fn open_settings(&self, page: &str) -> zbus::Result<()>;
     fn export_settings(&self) -> zbus::Result<String>;
     fn import_settings(&self, json: &str) -> zbus::Result<String>;
+    fn restart(&self) -> zbus::Result<()>;
     #[zbus(signal)]
     fn feature_state_changed(&self, feature: String, state: String) -> zbus::Result<()>;
     #[zbus(signal)]
@@ -50,6 +51,20 @@ impl Daemon {
             .unwrap();
         assert!(status.success());
         self.child.wait().unwrap()
+    }
+}
+
+impl Daemon {
+    /// Waits up to `limit` for the daemon to exit on its own.
+    pub fn wait_exit(&mut self, limit: Duration) -> Option<ExitStatus> {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return Some(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
     }
 }
 

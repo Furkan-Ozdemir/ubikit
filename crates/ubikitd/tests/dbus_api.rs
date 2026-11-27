@@ -102,6 +102,69 @@ fn export_import_round_trip() {
     );
 }
 
+#[test]
+fn restart_leaves_cleanly_when_no_app_runs() {
+    guard!();
+    let (mut daemon, conn) = start();
+    proxy(&conn).restart().unwrap();
+    let status = daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left");
+    assert!(status.success(), "{status}");
+}
+
+/// A stand-in for ubikit-scratchpad: owns its bus name and reports the
+/// GApplication actions it is asked to run.
+struct FakeApp {
+    actions: std::sync::mpsc::Sender<String>,
+}
+
+#[zbus::interface(name = "org.freedesktop.Application")]
+impl FakeApp {
+    fn activate_action(
+        &self,
+        action: String,
+        _params: Vec<zbus::zvariant::OwnedValue>,
+        _platform: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+    ) {
+        let _ = self.actions.send(action);
+    }
+}
+
+#[test]
+fn restart_waits_for_a_running_app_to_quit() {
+    guard!();
+    let (mut daemon, conn) = start();
+    let (tx, actions) = std::sync::mpsc::channel();
+    let app = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name("io.github.furkan.Ubikit.Scratchpad")
+        .unwrap()
+        .serve_at(
+            "/io/github/furkan/Ubikit/Scratchpad",
+            FakeApp { actions: tx },
+        )
+        .unwrap()
+        .build()
+        .unwrap();
+    let p = proxy(&conn);
+    p.restart().unwrap();
+    assert_eq!(
+        actions.recv_timeout(Duration::from_secs(5)).unwrap(),
+        "quit"
+    );
+    // While the app is still saving, the service keeps serving it.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(daemon.child.try_wait().unwrap().is_none(), "left too early");
+    assert_eq!(state(&p, "scratchpad"), json!({"status": "stopped"}));
+    drop(app);
+    let status = daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left");
+    assert!(status.success(), "{status}");
+    assert!(actions.try_recv().is_err());
+}
+
 /// Records calls a fake org.gnome.SessionManager receives.
 struct FakeSessionManager {
     log: Arc<Mutex<Vec<String>>>,

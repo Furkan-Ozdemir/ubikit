@@ -116,7 +116,58 @@ impl AppActivator for ZbusAppActivator {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
+
+    async fn quit(&self, app_id: &str) -> Result<bool, String> {
+        use zbus::proxy::{CacheProperties, MethodFlags};
+        use zbus::zvariant::Value;
+        let text = |e: zbus::Error| e.to_string();
+        let name = zbus::names::BusName::try_from(app_id)
+            .map_err(|e| e.to_string())?
+            .into_owned();
+        let bus = zbus::fdo::DBusProxy::new(&self.conn).await.map_err(text)?;
+        if !has_owner(&bus, &name).await {
+            return Ok(false);
+        }
+        let app = zbus::proxy::Builder::<zbus::Proxy<'_>>::new(&self.conn)
+            .destination(name.clone())
+            .map_err(text)?
+            .path(app_object_path(app_id))
+            .map_err(text)?
+            .interface("org.freedesktop.Application")
+            .map_err(text)?
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await
+            .map_err(text)?;
+        let platform: HashMap<&str, Value<'_>> = HashMap::new();
+        // NoAutoStart: an app that left in the meantime is not started again.
+        app.call_with_flags::<_, _, ()>(
+            "ActivateAction",
+            MethodFlags::NoAutoStart.into(),
+            &("quit", Vec::<Value<'_>>::new(), platform),
+        )
+        .await
+        .map_err(text)?;
+        for _ in 0..APP_QUIT_WAIT_MS / APP_QUIT_POLL_MS {
+            glib::timeout_future(std::time::Duration::from_millis(APP_QUIT_POLL_MS)).await;
+            if !has_owner(&bus, &name).await {
+                return Ok(true);
+            }
+        }
+        Err(format!(
+            "{app_id} did not quit within {APP_QUIT_WAIT_MS} ms"
+        ))
+    }
 }
+
+async fn has_owner(bus: &zbus::fdo::DBusProxy<'_>, name: &zbus::names::BusName<'static>) -> bool {
+    bus.name_has_owner(name.clone()).await.unwrap_or(false)
+}
+
+/// How long `quit` waits for an app to leave the bus: more than the 3 s the
+/// scratchpad gives its last saves.
+const APP_QUIT_WAIT_MS: u64 = 5000;
+const APP_QUIT_POLL_MS: u64 = 100;
 
 /// Probes under `root` ("/" in the service; a temporary tree in tests).
 pub struct RealEnv {

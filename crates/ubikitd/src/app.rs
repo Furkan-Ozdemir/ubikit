@@ -65,6 +65,8 @@ pub enum Msg {
         args: Value,
     },
     Shutdown,
+    /// `Restart` (spec §27): quit the apps, then leave for systemd to restart.
+    Restart,
 }
 
 const SIGINT: i32 = 2;
@@ -116,8 +118,17 @@ async fn serve() -> anyhow::Result<()> {
         });
     }
 
+    let apps = built.apps.clone();
+    let mut restarting = false;
     while let Ok(msg) = rx.recv().await {
         match msg {
+            Msg::Restart => {
+                if !restarting {
+                    restarting = true;
+                    tracing::info!("restarting");
+                    glib::spawn_future_local(restart(apps.clone(), tx.clone()));
+                }
+            }
             Msg::Call(call) => handle_call(&mut runtime, &conn, call).await,
             Msg::Testing(call) => handle_testing(
                 fake.as_deref(),
@@ -148,6 +159,26 @@ async fn serve() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Asks the scratchpad and the shelf to quit (each saves first and keeps
+/// talking to this service meanwhile), then shuts the service down. It exits
+/// with status 0 and `Restart=always` brings it back (spec §27); the apps
+/// start again, in the new language, the next time they are needed.
+pub async fn restart(apps: Rc<dyn crate::desktop::AppActivator>, tx: async_channel::Sender<Msg>) {
+    use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
+    let quit = |app_id: &'static str| {
+        let apps = apps.clone();
+        async move {
+            match apps.quit(app_id).await {
+                Ok(true) => tracing::info!("{app_id} quit"),
+                Ok(false) => {}
+                Err(e) => tracing::warn!("cannot quit {app_id}: {e}"),
+            }
+        }
+    };
+    futures_util::future::join(quit(SCRATCHPAD_APP_ID), quit(SHELF_APP_ID)).await;
+    let _ = tx.send(Msg::Shutdown).await;
 }
 
 /// Applies Testing ops in order: `desk_*` to the fake desktop, audio ops to
@@ -377,6 +408,23 @@ mod tests {
             calls,
             json!([{"call": "keybindings_set", "value": ["<Super>n"]}])
         );
+    }
+
+    #[test]
+    fn restart_quits_the_apps_before_the_service_leaves() {
+        use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
+        let desktop = FakeDesktop::new();
+        let (tx, rx) = async_channel::unbounded::<Msg>();
+        futures_executor::block_on(restart(desktop.clone(), tx));
+        assert_eq!(
+            desktop.calls(),
+            vec![
+                json!({"call": "app_quit", "app": SCRATCHPAD_APP_ID}),
+                json!({"call": "app_quit", "app": SHELF_APP_ID}),
+            ]
+        );
+        assert!(matches!(rx.try_recv(), Ok(Msg::Shutdown)));
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]
