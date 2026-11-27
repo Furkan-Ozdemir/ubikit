@@ -58,10 +58,13 @@ test('card model: pad count and the shortcut hint only while it is on', () => {
 // ---- ScratchpadShell -----------------------------------------------------
 
 class FakeWindow {
-    constructor({appId = null, wmClass = null, frame = {x: 0, y: 0, width: 380, height: 300, monitor: 0}} = {}) {
+    constructor({appId = null, wmClass = null, frame = {x: 0, y: 0, width: 380, height: 300, monitor: 0},
+        type = 'NORMAL', transientFor = null} = {}) {
         this.appId = appId;
         this.wmClass = wmClass;
         this.frame = frame;
+        this.type = type;
+        this.transientFor = transientFor;
     }
 }
 
@@ -74,7 +77,7 @@ class FakeScratchpadEnv extends FakeTimers {
         this.pointer = 0;
         this.scaleFactor = 1;
         this._created = new Set();
-        this._firstFrame = new Map();
+        this._shown = new Map();
         this._frame = new Map();
         this._unmanaged = new Map();
     }
@@ -110,8 +113,12 @@ class FakeScratchpadEnv extends FakeTimers {
         return win.wmClass;
     }
 
-    onFirstFrame(win, fn) {
-        return this._sub(this._firstFrame, win, fn);
+    isMainWindow(win) {
+        return win.type === 'NORMAL' && win.transientFor === null;
+    }
+
+    onShown(win, fn) {
+        return this._sub(this._shown, win, fn);
     }
 
     makeAbove(win) {
@@ -162,8 +169,8 @@ class FakeScratchpadEnv extends FakeTimers {
             fn(win);
     }
 
-    firstFrame(win) {
-        this._fire(this._firstFrame, win);
+    show(win) {
+        this._fire(this._shown, win);
     }
 
     changeFrame(win, frame) {
@@ -179,7 +186,7 @@ class FakeScratchpadEnv extends FakeTimers {
     /** Signal subscriptions still connected. */
     get subscriptions() {
         let n = this._created.size;
-        for (const map of [this._firstFrame, this._frame, this._unmanaged]) {
+        for (const map of [this._shown, this._frame, this._unmanaged]) {
             for (const set of map.values())
                 n += set.size;
         }
@@ -223,20 +230,20 @@ test('enable re-applies above and stick without moving', () => {
     shell.disable();
 });
 
-test('the first frame pins, focuses and places the window from the saved frame', () => {
+test('the first show pins, focuses and places the window from the saved frame', () => {
     const {env, shell} = shellWith({status: 'running',
         geometry: {x: 2000, y: 100, width: 500, height: 400, monitor: 1}});
     shell.enable();
     const pad = new FakeWindow({appId: APP_ID});
     env.create(pad);
     eq(env.names(pad), []);
-    env.firstFrame(pad);
+    env.show(pad);
     eq(env.names(pad), ['makeAbove', 'stick', 'activate', 'moveResize']);
     eq(env.calls.at(-1)[2], {x: 2000, y: 100, width: 500, height: 400, monitor: 1});
     shell.disable();
 });
 
-test('a window named only at its first frame is still found; others are not touched', () => {
+test('a window named only when it shows is still found; others are not touched', () => {
     const {env, shell} = shellWith();
     shell.enable();
     const pad = new FakeWindow();
@@ -245,8 +252,8 @@ test('a window named only at its first frame is still found; others are not touc
     env.create(other);
     pad.wmClass = APP_ID;
     other.appId = 'org.gnome.Nautilus';
-    env.firstFrame(other);
-    env.firstFrame(pad);
+    env.show(other);
+    env.show(pad);
     eq(env.names(other), []);
     eq(env.names(pad), ['makeAbove', 'stick', 'activate', 'moveResize']);
     eq(env.calls.at(-1)[2], {x: 770, y: 304, width: 380, height: 300, monitor: 0});
@@ -258,7 +265,7 @@ test('the frame is sent 500 ms after the last change', () => {
     shell.enable();
     const pad = new FakeWindow({appId: APP_ID});
     env.create(pad);
-    env.firstFrame(pad);
+    env.show(pad);
     env.changeFrame(pad, {x: 100, y: 100, width: 400, height: 300, monitor: 0});
     env.advance(200);
     env.changeFrame(pad, {x: 120, y: 110, width: 420, height: 320, monitor: 0});
@@ -276,7 +283,7 @@ test('the last frame is sent when the window goes', () => {
     shell.enable();
     const pad = new FakeWindow({appId: APP_ID});
     env.create(pad);
-    env.firstFrame(pad);
+    env.show(pad);
     env.changeFrame(pad, {x: 300, y: 200, width: 400, height: 300, monitor: 0});
     env.unmanage(pad);
     eq(client.calls, [['scratchpad', 'set_geometry', {x: 300, y: 200, width: 400, height: 300, monitor: 0},
@@ -288,13 +295,50 @@ test('the last frame is sent when the window goes', () => {
     shell.disable();
 });
 
+test('its own dialogs are not the scratchpad window', () => {
+    const {env, client, shell} = shellWith({status: 'running',
+        geometry: {x: 2000, y: 100, width: 500, height: 400, monitor: 1}});
+    const pad = new FakeWindow({appId: APP_ID});
+    const open = new FakeWindow({appId: APP_ID, type: 'DIALOG', transientFor: pad});
+    env.windows.push(pad, open);
+    shell.enable();
+    eq(env.names(open), []);
+    const chooser = new FakeWindow({appId: APP_ID, transientFor: pad});
+    const modal = new FakeWindow({appId: APP_ID, type: 'MODAL_DIALOG'});
+    for (const win of [chooser, modal]) {
+        env.create(win);
+        env.show(win);
+        env.changeFrame(win, {x: 5, y: 5, width: 600, height: 500, monitor: 0});
+    }
+    env.advance(1000);
+    env.unmanage(chooser);
+    env.unmanage(modal);
+    eq(env.names(chooser), []);
+    eq(env.names(modal), []);
+    eq(client.calls, []);
+    eq(env.pending(), 0);
+    shell.disable();
+});
+
+test('a window not named yet at enable is placed when it shows', () => {
+    const {env, shell} = shellWith();
+    const pad = new FakeWindow();
+    env.windows.push(pad);
+    shell.enable();
+    pad.appId = APP_ID;
+    env.show(pad);
+    eq(env.names(pad), ['makeAbove', 'stick', 'activate', 'moveResize']);
+    shell.disable();
+    eq(env.subscriptions, 0);
+});
+
 test('disable leaves the window alone', () => {
     const {env, client, shell} = shellWith();
     shell.enable();
     const pad = new FakeWindow({appId: APP_ID});
     const waiting = new FakeWindow();
     env.create(pad);
-    env.firstFrame(pad);
+    env.show(pad);
     env.create(waiting);
     env.changeFrame(pad, {x: 300, y: 200, width: 400, height: 300, monitor: 0});
     const before = env.calls.length;

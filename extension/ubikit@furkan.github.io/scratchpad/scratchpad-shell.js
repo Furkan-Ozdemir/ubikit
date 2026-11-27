@@ -15,7 +15,7 @@ export class ScratchpadShell {
         this._getStates = getStates;
         this._env = env;
         this._offCreated = null;
-        // window → disconnect function, until its first frame names it.
+        // window → disconnect function, until it is first shown.
         this._waiting = new Map();
         // window → {offs: [], timer, frame}
         this._tracked = new Map();
@@ -26,7 +26,14 @@ export class ScratchpadShell {
         // A window that is already open (the extension came back after an
         // unlock) keeps its place; only above and stick are applied again.
         for (const win of this._env.listWindows()) {
-            if (!this._isScratchpad(win) || this._tracked.has(win))
+            if (this._tracked.has(win))
+                continue;
+            // Not named yet: placed when it shows, like a new window.
+            if (!this._isNamed(win)) {
+                this._onCreated(win);
+                continue;
+            }
+            if (!this._isScratchpad(win))
                 continue;
             this._env.makeAbove(win);
             this._env.stick(win);
@@ -46,34 +53,43 @@ export class ScratchpadShell {
         this._tracked.clear();
     }
 
-    _isScratchpad(win) {
+    _isNamed(win) {
+        return Boolean(this._env.appIdOf(win) || this._env.wmClassOf(win));
+    }
+
+    _hasScratchpadName(win) {
         return isScratchpadWindow(this._env.appIdOf(win), this._env.wmClassOf(win));
     }
 
-    // A Wayland window may have no app id yet at window-created; it has one
-    // by its first frame, which is also where it is placed.
+    // Only the main window: the app's own dialogs (an in-process file
+    // chooser) share its app id but are transient or not NORMAL.
+    _isScratchpad(win) {
+        return this._hasScratchpadName(win) && this._env.isMainWindow(win);
+    }
+
+    // A Wayland window may have no app id (nor its parent) yet at
+    // window-created; both are set by the time it is first shown, which is
+    // also where it is placed.
     _onCreated(win) {
         if (this._waiting.has(win) || this._tracked.has(win))
             return;
-        if (this._env.appIdOf(win) || this._env.wmClassOf(win)) {
-            if (!this._isScratchpad(win))
-                return;
-        }
+        if (this._isNamed(win) && !this._hasScratchpadName(win))
+            return;
         const offs = [];
         const off = () => {
             this._waiting.delete(win);
             for (const fn of offs.splice(0))
                 fn();
         };
-        offs.push(this._env.onFirstFrame(win, () => {
+        offs.push(this._env.onShown(win, () => {
             off();
-            this._onFirstFrame(win);
+            this._onShown(win);
         }));
         offs.push(this._env.onUnmanaged(win, () => off()));
         this._waiting.set(win, off);
     }
 
-    _onFirstFrame(win) {
+    _onShown(win) {
         if (!this._isScratchpad(win))
             return;
         this._env.makeAbove(win);

@@ -29,7 +29,7 @@ export class ScratchpadCard {
         this._shortcut = new St.Label({style_class: 'ubikit-secondary'});
         this.actor.add_child(this._shortcut);
         // The daemon's message (a save or activation failure), as plain text.
-        this._message = new St.Label({style_class: 'ubikit-scratchpad-card-message'});
+        this._message = new St.Label({style_class: 'ubikit-warning-text'});
         this._message.clutter_text.line_wrap = true;
         this.actor.add_child(this._message);
 
@@ -54,7 +54,8 @@ export class ScratchpadCard {
             .replace('%d', () => String(model.padCount));
         if (this._count.text !== count)
             this._count.text = count;
-        this._shortcut.text = model.shortcut ?? '';
+        if (this._shortcut.text !== (model.shortcut ?? ''))
+            this._shortcut.text = model.shortcut ?? '';
         this._shortcut.visible = model.shortcut !== null;
         const message = typeof state?.message === 'string' ? state.message : '';
         if (this._message.text !== message)

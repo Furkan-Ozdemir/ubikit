@@ -4,6 +4,7 @@
 // tests/extension/scratchpad-model.test.js fakes the same shape.
 /* global global */
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -30,12 +31,14 @@ export function shellScratchpadEnv() {
         listWindows: () => global.display.list_all_windows(),
         appIdOf: win => win.get_gtk_application_id?.() ?? null,
         wmClassOf: win => win.get_wm_class() ?? null,
+        // A NORMAL toplevel with no parent; the app's dialogs are not.
+        isMainWindow: win => win.get_window_type() === Meta.WindowType.NORMAL && !win.get_transient_for(),
         // MetaWindow `shown`: the window is mapped and has its app id by then.
         // MetaWindowActor `first-frame` never fires for a Wayland client in
         // Mutter 14 (measured in an isolated headless shell); ScratchpadShell
         // only takes the first emission (a hidden scratchpad is unmanaged and
         // comes back as a new MetaWindow).
-        onFirstFrame: (win, fn) => subscribe(win, ['shown'], fn),
+        onShown: (win, fn) => subscribe(win, ['shown'], fn),
         makeAbove: win => win.make_above(),
         stick: win => win.stick(),
         // Focus as for any activated window (D41); also leaves the overview.
