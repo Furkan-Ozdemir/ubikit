@@ -249,3 +249,309 @@ fn quick_toggles_empty_eject_and_hidden_files_over_dbus() {
         );
     }
 }
+
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+/// Every FeatureStateChanged as (feature, raw state JSON), from now on.
+fn signal_channel(p: &UbikitProxyBlocking<'static>) -> std::sync::mpsc::Receiver<(String, String)> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let signals = p.receive_feature_state_changed().unwrap();
+    std::thread::spawn(move || {
+        for signal in signals {
+            let args = signal.args().unwrap();
+            if tx
+                .send((args.feature().to_string(), args.state().to_string()))
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    rx
+}
+
+fn pad_ids(p: &UbikitProxyBlocking) -> Vec<String> {
+    invoke(p, "scratchpad", "load", json!({}))["document"]["pads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pad| pad["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// The pads of pads.json, or none while it is missing or being replaced.
+fn pads_on_disk(file: &std::path::Path) -> Vec<serde_json::Value> {
+    std::fs::read(file)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|d| d["pads"].as_array().cloned())
+        .unwrap_or_default()
+}
+
+// §19.3/4
+#[test]
+fn scratchpad_store_over_dbus() {
+    guard!();
+    let home = FakeHome::new("tools-scratchpad");
+    let (mut daemon, conn) = start_tools(&home, "{}");
+    let p = proxy(&conn);
+    assert_eq!(feature(&catalog(&p), "scratchpad")["implemented"], true);
+    install(&p, "scratchpad");
+    let s = invoke(&p, "scratchpad", "load", json!({}));
+    assert_eq!(s["writable"], true);
+    assert_eq!(s["pad_count"], 1);
+    for n in 2..=12 {
+        let s = invoke(&p, "scratchpad", "create", json!({}));
+        assert_eq!(s["pad_count"], n);
+        assert!(s["id"].is_string());
+    }
+    assert_eq!(
+        error_name(p.invoke("scratchpad", "create", "{}").unwrap_err()),
+        format!("{ERR}.Failed")
+    );
+    let ids = pad_ids(&p);
+    assert_eq!(ids.len(), 12);
+    invoke(
+        &p,
+        "scratchpad",
+        "save",
+        json!({"id": ids[0], "text": "milk\neggs"}),
+    );
+    invoke(
+        &p,
+        "scratchpad",
+        "rename",
+        json!({"id": ids[1], "name": "Groceries"}),
+    );
+    let mut order = ids.clone();
+    order.reverse();
+    invoke(&p, "scratchpad", "reorder", json!({"ids": order}));
+    let s = invoke(&p, "scratchpad", "close", json!({"id": ids[2]}));
+    assert_eq!(s["pad_count"], 11);
+    let file = home.path("data/ubikit/scratchpad/pads.json");
+    wait_until("pads.json", || pads_on_disk(&file).len() == 11);
+    let on_disk = pads_on_disk(&file);
+    assert_eq!(on_disk[0]["id"], ids[11].as_str());
+    assert_eq!(on_disk[10]["text"], "milk\neggs");
+    assert_eq!(on_disk[9]["name"], "Groceries");
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(&home.path("data/ubikit/scratchpad")), 0o700);
+    assert_eq!(mode(&home.path("data/ubikit")), 0o700);
+    let document = invoke(&p, "scratchpad", "load", json!({}))["document"].clone();
+
+    // SIGTERM and a new service (memory settings: install again) keep it.
+    daemon.terminate();
+    let (next, conn) = start_tools(&home, "{}");
+    daemon = next;
+    let p = proxy(&conn);
+    install(&p, "scratchpad");
+    assert_eq!(
+        invoke(&p, "scratchpad", "load", json!({}))["document"],
+        document
+    );
+
+    // An unreadable file is never changed, until the user sets it aside.
+    daemon.terminate();
+    std::fs::write(&file, b"{garbage").unwrap();
+    let (next, conn) = start_tools(&home, "{}");
+    daemon = next;
+    let p = proxy(&conn);
+    install(&p, "scratchpad");
+    let s = invoke(&p, "scratchpad", "load", json!({}));
+    assert_eq!(s["writable"], false);
+    assert_eq!(s["document"], serde_json::Value::Null);
+    assert_eq!(
+        error_name(
+            p.invoke(
+                "scratchpad",
+                "save",
+                &json!({"id": ids[0], "text": "x"}).to_string()
+            )
+            .unwrap_err()
+        ),
+        format!("{ERR}.Failed")
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"{garbage");
+    let s = invoke(&p, "scratchpad", "set_aside", json!({}));
+    assert_eq!(s["writable"], true);
+    let bad: Vec<std::path::PathBuf> = std::fs::read_dir(home.path("data/ubikit/scratchpad"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("pads.json.bad-")
+        })
+        .collect();
+    assert_eq!(bad.len(), 1);
+    assert_eq!(std::fs::read(&bad[0]).unwrap(), b"{garbage");
+    drop(daemon);
+}
+
+// §19.3/5
+#[test]
+fn scratchpad_signals_carry_no_text() {
+    guard!();
+    let home = FakeHome::new("tools-scratchpad-signals");
+    let (_daemon, conn) = start_tools(&home, "{}");
+    let p = proxy(&conn);
+    let signals = signal_channel(&p);
+    install(&p, "scratchpad");
+    let id = pad_ids(&p).remove(0);
+    invoke(
+        &p,
+        "scratchpad",
+        "save",
+        json!({"id": id, "text": "UBIKIT-SECRET-TEXT"}),
+    );
+    invoke(
+        &p,
+        "scratchpad",
+        "rename",
+        json!({"id": id, "name": "UBIKIT-SECRET-NAME"}),
+    );
+    let file = home.path("data/ubikit/scratchpad/pads.json");
+    wait_until("the notes written", || {
+        pads_on_disk(&file)
+            .first()
+            .is_some_and(|pad| pad["name"] == "UBIKIT-SECRET-NAME")
+    });
+    // Signals of the write result (`_saved`) arrive shortly after.
+    let mut seen = Vec::new();
+    while let Ok(signal) = signals.recv_timeout(std::time::Duration::from_millis(500)) {
+        seen.push(signal);
+    }
+    assert!(seen.iter().any(|(feature, _)| feature == "scratchpad"));
+    for (feature, state) in &seen {
+        assert!(!state.contains("UBIKIT-SECRET-TEXT"), "{feature}: {state}");
+        assert!(!state.contains("UBIKIT-SECRET-NAME"), "{feature}: {state}");
+    }
+}
+
+// §19.3/2, 6, 7
+#[test]
+fn phase_six_states_internal_actions_and_exports() {
+    guard!();
+    let home = FakeHome::new("tools-phase-six");
+    let (_daemon, conn) = start_tools(&home, TOGGLES_SYSTEM);
+    let p = proxy(&conn);
+    // quick_launcher has no service side yet (Task 20 adds it).
+    let fields: [(&str, &[&str]); 3] = [
+        (
+            "quick_toggles",
+            &[
+                "show_empty_trash",
+                "show_eject_disks",
+                "show_hidden_files",
+                "hidden_files",
+                "trash",
+                "eject",
+            ],
+        ),
+        (
+            "cleaning_mode",
+            &[
+                "keep_screen_visible",
+                "auto_unlock_minutes",
+                "show_in_panel",
+                "lock_seq",
+                "active",
+                "since",
+                "last_end",
+            ],
+        ),
+        (
+            "scratchpad",
+            &[
+                "rev",
+                "pad_count",
+                "writable",
+                "save_error",
+                "message",
+                "visible",
+                "shortcut_enabled",
+                "shortcut",
+                "shortcut_ready",
+                "shortcut_error",
+                "retention",
+                "close_on_click_outside",
+                "background_opacity",
+                "text_size",
+                "show_in_panel",
+                "geometry",
+            ],
+        ),
+    ];
+    for (id, keys) in fields {
+        install(&p, id);
+        let s = state(&p, id);
+        assert_eq!(s["status"], "running", "{id}");
+        for key in keys {
+            assert!(s.get(*key).is_some(), "{id}.{key}");
+        }
+    }
+    let t = state(&p, "quick_toggles");
+    for key in ["available", "count", "busy", "last"] {
+        assert!(t["trash"].get(key).is_some(), "trash.{key}");
+    }
+    for key in ["candidates", "names", "busy", "last"] {
+        assert!(t["eject"].get(key).is_some(), "eject.{key}");
+    }
+    let s = state(&p, "scratchpad");
+    assert_eq!(s["shortcut_ready"], true);
+    assert_eq!(s["geometry"], serde_json::Value::Null);
+
+    for (id, action) in [
+        ("scratchpad", "_saved"),
+        ("scratchpad", "_activated"),
+        ("quick_toggles", "_count"),
+        ("quick_toggles", "_trash"),
+        ("quick_toggles", "_eject"),
+        ("quick_toggles", "_hidden"),
+    ] {
+        assert_eq!(
+            error_name(
+                p.invoke(id, action, r#"{"gen": 1, "token": 1, "ok": true}"#)
+                    .unwrap_err()
+            ),
+            format!("{ERR}.InvalidArgs"),
+            "{id}/{action}"
+        );
+    }
+
+    let id = pad_ids(&p).remove(0);
+    invoke(
+        &p,
+        "scratchpad",
+        "save",
+        json!({"id": id, "text": "UBIKIT-SECRET-TEXT"}),
+    );
+    let exported = p.export_settings().unwrap();
+    assert!(!exported.contains("UBIKIT-SECRET-TEXT"));
+    let keys = &parse(exported.clone())["keys"];
+    assert_eq!(
+        keys["io.github.furkan.Ubikit.scratchpad/retention"],
+        "never"
+    );
+    for (key, value) in [
+        (
+            "io.github.furkan.Ubikit.scratchpad/retention",
+            json!("yearly"),
+        ),
+        (
+            "io.github.furkan.Ubikit.cleaning-mode/auto-unlock-minutes",
+            json!(99),
+        ),
+    ] {
+        let mut bad = parse(exported.clone());
+        bad["keys"][key] = value;
+        let err = p.import_settings(&bad.to_string()).unwrap_err();
+        assert_eq!(error_name(err), format!("{ERR}.InvalidImport"), "{key}");
+        assert_eq!(p.export_settings().unwrap(), exported, "{key}");
+    }
+}
