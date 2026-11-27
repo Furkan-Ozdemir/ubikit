@@ -86,6 +86,7 @@ pub struct FakeDesktop {
     hidden_sinks: HiddenSinks,
     calls: RefCell<Vec<Value>>,
     unit_stoppable: Cell<bool>,
+    quit_refused: RefCell<Vec<String>>,
 }
 
 impl FakeDesktop {
@@ -115,7 +116,14 @@ impl FakeDesktop {
             hidden_sinks: Rc::default(),
             calls: RefCell::new(Vec::new()),
             unit_stoppable: Cell::new(false),
+            quit_refused: RefCell::new(Vec::new()),
         })
+    }
+
+    /// `quit(app_id)` fails, as for a scratchpad that keeps unsaved notes.
+    #[cfg(test)]
+    pub fn fail_quit(&self, app_id: &str) {
+        self.quit_refused.borrow_mut().push(app_id.to_string());
     }
 
     /// Whether `stop_own_unit` finds the process running as its unit.
@@ -561,6 +569,9 @@ impl AppActivator for FakeDesktop {
 
     async fn quit(&self, app_id: &str) -> Result<bool, String> {
         self.record(json!({"call": "app_quit", "app": app_id}));
+        if self.quit_refused.borrow().iter().any(|a| a == app_id) {
+            return Err(format!("{app_id} did not quit"));
+        }
         Ok(true)
     }
 }

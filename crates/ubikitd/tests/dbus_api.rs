@@ -150,7 +150,8 @@ fn restart_waits_for_a_running_app_to_quit() {
         .build()
         .unwrap();
     let p = proxy(&conn);
-    p.restart().unwrap();
+    // Restart answers once the apps have quit.
+    let restart = in_thread(&conn, |p| p.restart());
     assert_eq!(
         actions.recv_timeout(Duration::from_secs(5)).unwrap(),
         "quit"
@@ -159,12 +160,50 @@ fn restart_waits_for_a_running_app_to_quit() {
     std::thread::sleep(Duration::from_millis(500));
     assert!(daemon.child.try_wait().unwrap().is_none(), "left too early");
     assert_eq!(state(&p, "scratchpad"), json!({"status": "stopped"}));
+    assert!(!restart.is_finished(), "answered before the app quit");
     drop(app);
+    restart.join().unwrap().unwrap();
     let status = daemon
         .wait_exit(Duration::from_secs(10))
         .expect("ubikitd left");
     assert!(status.success(), "{status}");
     assert!(actions.try_recv().is_err());
+}
+
+/// Runs a blocking call on its own connection's thread.
+fn in_thread<T: Send + 'static>(
+    conn: &zbus::blocking::Connection,
+    call: impl FnOnce(&UbikitProxyBlocking<'static>) -> zbus::Result<T> + Send + 'static,
+) -> std::thread::JoinHandle<zbus::Result<T>> {
+    let conn = conn.clone();
+    std::thread::spawn(move || call(&proxy(&conn)))
+}
+
+#[test]
+fn an_app_that_does_not_quit_gives_quit_up() {
+    guard!();
+    let (mut daemon, conn) = start();
+    // Like a scratchpad holding notes disk lacks: asked to quit, it stays.
+    let (_app, actions) = fake_scratchpad();
+    let started = Instant::now();
+    let err = proxy(&conn).quit().unwrap_err();
+    assert_eq!(actions.try_recv().unwrap(), "quit");
+    assert_eq!(error_name(err.clone()), format!("{ERR}.Failed"));
+    assert!(
+        err.to_string().contains("The scratchpad has unsaved notes"),
+        "{err}"
+    );
+    assert!(started.elapsed() >= Duration::from_secs(4));
+    // The service runs on, and a later Quit or Restart is not "under way".
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(daemon.child.try_wait().unwrap().is_none());
+    assert_eq!(state(&proxy(&conn), "keep_awake")["status"], "stopped");
+    drop(_app);
+    proxy(&conn).restart().unwrap();
+    assert!(daemon
+        .wait_exit(Duration::from_secs(10))
+        .expect("ubikitd left")
+        .success());
 }
 
 /// Serves a FakeApp as ubikit-scratchpad on the private bus.
@@ -192,7 +231,7 @@ fn quit_without_systemd_leaves_after_the_apps() {
     guard!();
     let (mut daemon, conn) = start();
     let (app, actions) = fake_scratchpad();
-    proxy(&conn).quit().unwrap();
+    let quit = in_thread(&conn, |p| p.quit());
     assert_eq!(
         actions.recv_timeout(Duration::from_secs(5)).unwrap(),
         "quit"
@@ -200,6 +239,7 @@ fn quit_without_systemd_leaves_after_the_apps() {
     std::thread::sleep(Duration::from_millis(300));
     assert!(daemon.child.try_wait().unwrap().is_none(), "left too early");
     drop(app);
+    quit.join().unwrap().unwrap();
     let status = daemon
         .wait_exit(Duration::from_secs(10))
         .expect("ubikitd left");

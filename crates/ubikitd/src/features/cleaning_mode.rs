@@ -2,6 +2,7 @@
 //! cleaning_mode: lock requests and the lock state the shell reports
 //! (Phase 6 spec §9, §13.3).
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use async_trait::async_trait;
@@ -26,10 +27,15 @@ pub struct CleaningMode {
     active: bool,
     since: Option<f64>,
     last_end: Option<(&'static str, f64)>,
+    /// Set by ubikitd's Quit before the service stops (spec §28).
+    quitting: Rc<Cell<bool>>,
+    /// Why the feature last stopped, when the shell's lock must end with it:
+    /// `quit` or `disabled`. A plain service stop keeps the lock (§18).
+    ended: Option<&'static str>,
 }
 
 impl CleaningMode {
-    pub fn new(clock: Rc<dyn WallClock>) -> Self {
+    pub fn new(clock: Rc<dyn WallClock>, quitting: Rc<Cell<bool>>) -> Self {
         CleaningMode {
             clock,
             prefs: CleaningPrefs {
@@ -41,6 +47,8 @@ impl CleaningMode {
             active: false,
             since: None,
             last_end: None,
+            quitting,
+            ended: None,
         }
     }
 
@@ -73,12 +81,29 @@ impl Feature for CleaningMode {
 
     async fn start(&mut self, ctx: &FeatureCtx<'_>) -> Result<(), String> {
         self.prefs = CleaningPrefs::read(ctx.settings);
+        self.ended = None;
         Ok(())
     }
 
+    /// Disabled or uninstalled.
     async fn stop(&mut self) {
         self.active = false;
         self.since = None;
+        self.ended = Some("disabled");
+    }
+
+    /// The service stops: only Quit ends the shell's lock.
+    async fn shutdown(&mut self) {
+        self.stop().await;
+        self.ended = self.quitting.get().then_some("quit");
+    }
+
+    fn stopped_state(&self) -> Map<String, Value> {
+        let mut state = Map::new();
+        if let Some(reason) = self.ended {
+            state.insert(reason.to_string(), json!(true));
+        }
+        state
     }
 
     async fn invoke(
@@ -129,7 +154,7 @@ mod tests {
     use super::*;
     use crate::desktop::fake::FakeDesktop;
     use futures_executor::block_on;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use ubikit_core::catalog::schema_id;
     use ubikit_core::cleaning::VISIBLE_MODE;
     use ubikit_core::feature::SettingWrite;
@@ -150,13 +175,38 @@ mod tests {
         w: &RefCell<Vec<SettingWrite>>,
     ) -> (Rc<FakeDesktop>, CleaningMode) {
         let d = FakeDesktop::new();
-        let mut f = CleaningMode::new(d.clone());
+        let mut f = CleaningMode::new(d.clone(), Rc::default());
         block_on(f.start(&ctx(b, w))).unwrap();
         (d, f)
     }
 
     fn wall(d: &FakeDesktop, unix: f64) {
         d.apply(&json!({"op": "desk_wall", "unix": unix})).unwrap();
+    }
+
+    #[test]
+    fn only_a_quit_or_a_disable_tells_the_shell_to_end_the_lock() {
+        let b = MemoryBackend::with_defaults();
+        let w = RefCell::new(Vec::new());
+        let quitting = Rc::new(Cell::new(false));
+        let d = FakeDesktop::new();
+        let mut f = CleaningMode::new(d.clone(), quitting.clone());
+        assert!(f.stopped_state().is_empty());
+        block_on(f.start(&ctx(&b, &w))).unwrap();
+        // A service stop (SIGTERM, a restart, logout) keeps the lock (§18).
+        block_on(f.shutdown());
+        assert!(f.stopped_state().is_empty());
+        // Quit (§28).
+        block_on(f.start(&ctx(&b, &w))).unwrap();
+        quitting.set(true);
+        block_on(f.shutdown());
+        assert_eq!(Value::Object(f.stopped_state()), json!({"quit": true}));
+        // Disabled or removed.
+        quitting.set(false);
+        block_on(f.start(&ctx(&b, &w))).unwrap();
+        assert!(f.stopped_state().is_empty());
+        block_on(f.stop());
+        assert_eq!(Value::Object(f.stopped_state()), json!({"disabled": true}));
     }
 
     #[test]

@@ -71,6 +71,8 @@ pub struct Built {
     pub apps: Rc<dyn crate::desktop::AppActivator>,
     /// The service's own systemd unit, for `Quit` (spec §28).
     pub unit: Rc<dyn crate::desktop::ServiceUnit>,
+    /// Set by Quit before the service stops; marks the stopped states (§28).
+    pub quitting: Rc<std::cell::Cell<bool>>,
 }
 
 /// Real system sources, or the JSON-driven fake for D-Bus tests (§6.3).
@@ -149,6 +151,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         Box::new(connected_devices::ConnectedDevices::new(monitor.clone())),
     ]);
     let (desktop, desktop_fake) = desktop_from_env(conn);
+    let quitting = Rc::new(std::cell::Cell::new(false));
     let post = |id: &'static str| -> Rc<dyn Post> { Rc::new(ChannelPost::new(tx.clone(), id)) };
     let data = glib::user_data_dir().join("ubikit");
     // Leftovers of a crashed session (§5.6: swept when the service starts).
@@ -177,7 +180,10 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             post(package_installer::ID),
         )),
         Box::new(quick_launcher::QuickLauncher::new()),
-        Box::new(cleaning_mode::CleaningMode::new(desktop.clock.clone())),
+        Box::new(cleaning_mode::CleaningMode::new(
+            desktop.clock.clone(),
+            quitting.clone(),
+        )),
         Box::new(quick_toggles::QuickToggles::new(
             desktop.clone(),
             monitor.clone(),
@@ -200,6 +206,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         monitor,
         apps: desktop.apps.clone(),
         unit: desktop.unit.clone(),
+        quitting,
         desktop_fake,
     }
 }
