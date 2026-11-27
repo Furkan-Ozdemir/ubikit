@@ -111,6 +111,28 @@ pub async fn invoke(
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
+/// `invoke` that never D-Bus-activates the service: for calls no one asked
+/// for (timers), so a Quit from the top bar (spec §28) holds.
+pub async fn invoke_if_running(
+    proxy: &UbikitProxy<'_>,
+    feature: &str,
+    action: &str,
+    args: Value,
+) -> Result<Value, String> {
+    use zbus::proxy::MethodFlags;
+    let text: Option<String> = proxy
+        .inner()
+        .call_with_flags(
+            "Invoke",
+            MethodFlags::NoAutoStart.into(),
+            &(feature, action, args.to_string()),
+        )
+        .await
+        .map_err(|e| error_text(&e))?;
+    let text = text.ok_or_else(|| gettext("Ubikit Service Unavailable"))?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
 /// Fire-and-forget `Invoke`; a failure becomes a toast.
 ///
 /// `toast` is weak: handlers owned by the page's widgets hold it, and a

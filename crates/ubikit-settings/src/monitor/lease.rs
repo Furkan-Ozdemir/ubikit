@@ -66,11 +66,12 @@ struct Lease {
     held: RefCell<BTreeSet<&'static str>>,
 }
 
-/// Best effort: a failure only means the preview shows older values.
+/// Best effort: a failure only means the preview shows older values. A
+/// timer sends these, so they never start a service the user quit (§28).
 fn call(ctx: &Ctx, feature: &'static str, action: &'static str, args: serde_json::Value) {
     let proxy = ctx.proxy.clone();
     glib::spawn_future_local(async move {
-        let _ = live::invoke(&proxy, feature, action, args).await;
+        let _ = live::invoke_if_running(&proxy, feature, action, args).await;
     });
 }
 
@@ -147,6 +148,14 @@ pub fn attach(root: &impl IsA<gtk::Widget>, ctx: &Rc<Ctx>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lease_never_starts_the_service() {
+        // Spelled apart so this test does not match itself.
+        let source = include_str!("lease.rs");
+        assert!(!source.contains(concat!("live::", "invoke(")));
+        assert!(source.contains(concat!("live::", "invoke_if_running(")));
+    }
 
     fn set(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|s| s.to_string()).collect()
