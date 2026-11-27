@@ -4,6 +4,7 @@
 pub mod appimage_install;
 pub mod args;
 pub mod audio_priority;
+pub mod cleaning_mode;
 pub mod clipboard_history;
 pub mod connected_devices;
 pub mod downloads;
@@ -168,6 +169,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             desktop.clone(),
             post(package_installer::ID),
         )),
+        Box::new(cleaning_mode::CleaningMode::new(desktop.clock.clone())),
     ]);
     Built {
         features,
