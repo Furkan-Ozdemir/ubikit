@@ -468,18 +468,21 @@ await atest('busy from the start until idle again, then onIdle (spec §27)', asy
     eq(idles, [false, false]);
 });
 
-await atest('the service stopping the feature ends the lock as disabled (spec §28)', async () => {
-    const {reports, mode} = setup();
-    eq(await mode.start('panel'), true);
-    // An empty map (the service went away without a word) keeps the local lock.
-    mode.onStates(new Map());
-    eq(mode.active, true);
-    mode.onStates(new Map([['cleaning_mode', {status: 'stopped'}]]));
-    eq(mode.active, false);
-    eq(reports.at(-1), {active: false, reason: 'disabled'});
-    // Idle again: nothing more happens.
-    mode.onStates(new Map([['cleaning_mode', {status: 'stopped'}]]));
-    eq(reports.filter(r => r.active === false).length, 1);
+await atest('only Quit or a disable ends the lock, a service stop keeps it (spec §18, §28)', async () => {
+    for (const marker of ['quit', 'disabled']) {
+        const {reports, mode} = setup();
+        eq(await mode.start('panel'), true);
+        // The service went away without a word, or stopped (restart, SIGTERM): the local lock stays.
+        mode.onStates(new Map());
+        mode.onStates(new Map([['cleaning_mode', {status: 'stopped'}]]));
+        eq(mode.active, true, marker);
+        mode.onStates(new Map([['cleaning_mode', {status: 'stopped', [marker]: true}]]));
+        eq(mode.active, false, marker);
+        eq(reports.at(-1), {active: false, reason: 'disabled'});
+        // Idle again: nothing more happens.
+        mode.onStates(new Map([['cleaning_mode', {status: 'stopped', [marker]: true}]]));
+        eq(reports.filter(r => r.active === false).length, 1);
+    }
 });
 
 if (failures > 0) {

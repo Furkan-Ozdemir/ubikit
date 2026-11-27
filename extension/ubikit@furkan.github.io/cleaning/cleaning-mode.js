@@ -118,9 +118,10 @@ export class CleaningMode {
         const state = states?.get?.(FEATURE) ?? null;
         if (state?.status === 'running')
             this._prefs = state;
-        // The service stopped the feature (Quit, spec §28): the lock ends. A
-        // service that just went away (no state) leaves the local lock alone.
-        if (state?.status === 'stopped' && this._lock && this._phase === 'locked')
+        // Quit (spec §28) or a disable ends the lock; any other service stop
+        // (a restart, SIGTERM, a crash) leaves the local lock alone (§18).
+        const ended = state?.status === 'stopped' && (state.quit === true || state.disabled === true);
+        if (ended && this._lock && this._phase === 'locked')
             this.stop('disabled');
         const {seq, fire} = followSeq(this._lastLockSeq, state, 'lock_seq');
         this._lastLockSeq = seq;
