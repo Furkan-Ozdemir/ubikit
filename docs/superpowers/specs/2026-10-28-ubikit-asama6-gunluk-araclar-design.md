@@ -953,6 +953,13 @@ geri yükleme yükü getirir (R§11.4).
 - **Yazma hatası** (disk dolu, izin, geri okuma uyuşmazlığı): bellekteki belge korunur, sonraki değişiklikte yeniden
   denenir; durumda `save_error: true` ve `message`; pencerede kalıcı bant "Notlarınız kaydedilemedi. Çıkmadan önce
   başka bir yere kopyalayın." (R§6.3). Başarılı yazım bandı kaldırır.
+- **Dışarıdan değişen dosya asla üzerine yazılmaz** (son inceleme R3, 2026-11-27): her yazımdan önce `pads.json`'un
+  o anki baytları daemon'un en son okuduğu ya da yazdığı baytlarla karşılaştırılır (`persist::write_checked`); farklıysa
+  (ikinci bir daemon, eşitleme aracı, elle düzenleme; dosya silinmiş ya da bağ olmuşsa da) yazılmaz, bellek korunur,
+  durumda `save_error: true, conflict: true` ve "Not dosyası Ubikit dışında değişti. Birleştirmek için Tekrar dene'ye
+  basın." iletisi yayımlanır. Pencere bandı "Tekrar dene" + "Tümünü kopyala" sunar; `reload` bu durumda dosyayı okur
+  (üzerine yazmaz) ve pencere §18 birleştirme kuralıyla kendi metnini "(kaydedilmemiş kopya)" olarak korur. Hiçbir
+  taraf kaybolmaz; kenara alma kendiliğinden yapılmaz.
 - `stop`/`shutdown` bekleyen yazımı eşzamanlı boşaltır. Pencere kapanırken (`hide`, süreç çıkışı) kendi debounce'unu
   boşaltır; daemon erişilemezse metin pencere belleğinde kalır ve bant "Notlarınız kaydedilemedi…" görünür, pencere
   gizlenmez (kayıp önleme, D16).

@@ -23,9 +23,9 @@ use crate::export;
 use crate::format_bar;
 use crate::i18n::fill;
 use crate::logic::{
-    after_flush, after_quit_saves, band, discard_confirmed, hide_request, merge, opacity_alpha,
-    quit_step, save_args, tab_title, Band, BandAction, FocusHold, HideStep, PadAction, QuitStep,
-    SaveQueue, Settle, Unwritten, WindowPad, COPIED_MS,
+    after_flush, after_quit_saves, band, discard_confirmed, hide_request, mark_sender, merge,
+    opacity_alpha, quit_step, save_args, tab_title, Band, BandAction, FocusHold, HideStep,
+    PadAction, QuitStep, SaveQueue, Settle, Unwritten, WindowPad, COPIED_MS,
 };
 use crate::preview::Preview;
 
@@ -50,6 +50,11 @@ enum Mode {
 
 fn not_saved_text() -> String {
     gettext("Your notes could not be saved. Copy them elsewhere before quitting.")
+}
+
+/// R3: the daemon refused to write over a file changed outside Ubikit.
+fn changed_text() -> String {
+    gettext("The notes file changed outside Ubikit. Try again to merge.")
 }
 
 /// §18: the file broke while this window holds unsent text.
@@ -282,11 +287,12 @@ impl ScratchpadUi {
         self.apply_prefs(&state);
         let save_error = state["save_error"] == true;
         let running = state["status"] == "running";
-        if self
-            .unwritten
-            .borrow_mut()
-            .on_state_of(save_error, running, sender)
-        {
+        let conflict = state["conflict"] == true;
+        if self.unwritten.borrow_mut().on_state_of(
+            save_error,
+            running,
+            mark_sender(sender, conflict),
+        ) {
             // Disk may not hold what this window saved: no pad's text is
             // known to be there any more (merge base).
             for p in self.pads.borrow_mut().iter_mut() {
@@ -443,6 +449,7 @@ impl ScratchpadUi {
             self.queue.borrow().has_unsaved() || unwritten,
             self.has_window_only(),
             message,
+            self.state.borrow()["conflict"] == true,
         )
     }
 
@@ -557,7 +564,10 @@ impl ScratchpadUi {
         // the mark is worth keeping only if that process still reports the error.
         self.unwritten.borrow_mut().populated(
             self.state.borrow()["save_error"] == true,
-            self.state_sender.borrow().as_deref(),
+            mark_sender(
+                self.state_sender.borrow().as_deref(),
+                self.state.borrow()["conflict"] == true,
+            ),
         );
         self.set_mode(Mode::Ready);
         self.selection_changed();
@@ -1364,6 +1374,7 @@ impl ScratchpadUi {
             Band::Hidden => None,
             Band::Stranded => Some(stranded_text()),
             Band::NoRoom => Some(no_room_text()),
+            Band::Conflict => Some(changed_text()),
             Band::Message => self
                 .notice
                 .borrow()

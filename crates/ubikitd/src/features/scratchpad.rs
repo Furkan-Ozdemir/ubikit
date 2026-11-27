@@ -11,7 +11,6 @@
 //! `load` reply.
 
 use std::cell::RefCell;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -22,7 +21,7 @@ use ubikit_core::clipboard::persist::{
     ensure_private_dir, read_private, write_private_atomic, PrivateRead,
 };
 use ubikit_core::feature::{Feature, FeatureCtx, InvokeError};
-use ubikit_core::scratchpad::persist::{self, Loaded};
+use ubikit_core::scratchpad::persist::{self, Loaded, WriteError};
 use ubikit_core::scratchpad::{retention, Document, PadError, ScratchpadPrefs, MAX_PADS};
 
 use super::args::{bool_arg, i64_arg, invalid, str_arg};
@@ -52,6 +51,21 @@ fn unreadable_refusal() -> InvokeError {
 
 fn save_failed_text() -> String {
     gettext("Your notes could not be saved. Copy them elsewhere before quitting.")
+}
+
+/// pads.json no longer holds what this service read or wrote (final review
+/// R3): memory is never written over it; "Try again" reads it and the
+/// window merges what it holds.
+fn changed_text() -> String {
+    gettext("The notes file changed outside Ubikit. Try again to merge.")
+}
+
+fn save_message(conflict: bool) -> String {
+    if conflict {
+        changed_text()
+    } else {
+        save_failed_text()
+    }
 }
 
 fn refused(e: PadError) -> InvokeError {
@@ -86,13 +100,24 @@ fn ids_arg(args: &Value) -> Result<Vec<String>, InvokeError> {
 }
 
 /// pads.json with the data root (`~/.local/share/ubikit`) made private too.
-fn write_notes(dir: &Path, bytes: &[u8]) -> io::Result<()> {
+/// `known`: what the file held when this service last read or wrote it
+/// (`None`: no file); a file changed underneath is left as it is (R3).
+fn write_notes(dir: &Path, bytes: &[u8], known: Option<&[u8]>) -> Result<(), WriteError> {
     if let Some(root) = dir.parent() {
-        ensure_private_dir(root)?;
+        ensure_private_dir(root).map_err(WriteError::Io)?;
     }
-    persist::write(dir, bytes)?;
+    persist::write_checked(dir, bytes, known)?;
     tracing::debug!("scratchpad written: {} bytes", bytes.len());
     Ok(())
+}
+
+fn log_write_error(e: &WriteError) {
+    match e {
+        WriteError::Changed => {
+            tracing::warn!("the scratchpad file changed outside this service; not written")
+        }
+        WriteError::Io(e) => tracing::warn!("cannot write the scratchpad: {:?}", e.kind()),
+    }
 }
 
 /// The last window frame the extension reported (§10.2, D36).
@@ -148,7 +173,9 @@ impl Geometry {
 struct Disk {
     /// The latest serialized document still to be written.
     pending: Option<Vec<u8>>,
-    /// What pads.json holds as far as this service knows (read or written).
+    /// The bytes pads.json holds as far as this service knows (as read, or
+    /// as written); `None`: no file. A write finds them unchanged or
+    /// refuses (R3).
     written: Option<Vec<u8>>,
     /// The feature's generation: a job spawned before a stop writes nothing.
     gen: u64,
@@ -171,6 +198,10 @@ pub struct Scratchpad {
     gen: u64,
     rev: u64,
     save_error: bool,
+    /// The failed write found pads.json changed outside this service (R3):
+    /// `message` asks for a merge, and `reload` reads the file instead of
+    /// refusing.
+    conflict: bool,
     activation_error: Option<String>,
     visible: bool,
     shortcut_error: Option<String>,
@@ -180,6 +211,7 @@ pub struct Scratchpad {
     grabbed: bool,
     /// The last flush of `stop` failed: published while stopped.
     final_save_failed: bool,
+    final_conflict: bool,
 }
 
 impl Scratchpad {
@@ -202,12 +234,14 @@ impl Scratchpad {
             gen: 0,
             rev: 0,
             save_error: false,
+            conflict: false,
             activation_error: None,
             visible: false,
             shortcut_error: None,
             geometry: None,
             grabbed: false,
             final_save_failed: false,
+            final_conflict: false,
         }
     }
 
@@ -227,13 +261,16 @@ impl Scratchpad {
     fn read_file(&mut self) {
         let mut disk = self.disk.borrow_mut();
         disk.pending = None;
-        match persist::load(&self.dir) {
+        // The file's own bytes (not a re-serialization): a hand-formatted
+        // file is no conflict for the next write.
+        let (loaded, bytes) = persist::load_raw(&self.dir);
+        match loaded {
             Loaded::Empty => {
                 self.doc = Some(Document::fresh(new_id(), &name_template()));
-                disk.written = None;
+                disk.written = bytes;
             }
             Loaded::Doc(doc) => {
-                disk.written = Some(persist::to_bytes(&doc));
+                disk.written = bytes;
                 self.doc = Some(doc);
             }
             Loaded::Unreadable(why) => {
@@ -243,6 +280,7 @@ impl Scratchpad {
             }
         }
         self.save_error = false;
+        self.conflict = false;
         self.rev += 1;
     }
 
@@ -281,6 +319,7 @@ impl Scratchpad {
         disk.pending = if disk.written.as_ref() == Some(&bytes) {
             // Back in step with the file: nothing is left unsaved.
             self.save_error = false;
+            self.conflict = false;
             None
         } else {
             Some(bytes)
@@ -311,24 +350,29 @@ impl Scratchpad {
             };
             let args = match pending {
                 None => json!({"gen": gen, "ok": true, "skipped": true}),
-                Some(bytes) => match write_notes(&dir, &bytes) {
-                    Ok(()) => {
-                        disk.borrow_mut().written = Some(bytes);
-                        json!({"gen": gen, "ok": true})
-                    }
-                    Err(e) => {
-                        tracing::warn!("cannot write the scratchpad: {:?}", e.kind());
-                        // Keep the bytes for the next try (flush on stop or
-                        // reload) unless newer ones came or a stop passed.
-                        let mut disk = disk.borrow_mut();
-                        let restored = disk.gen == gen && disk.pending.is_none();
-                        if restored {
-                            disk.pending = Some(bytes);
+                Some(bytes) => {
+                    // No await in between: the borrow lasts for the write only.
+                    let result = write_notes(&dir, &bytes, disk.borrow().written.as_deref());
+                    match result {
+                        Ok(()) => {
+                            disk.borrow_mut().written = Some(bytes);
+                            json!({"gen": gen, "ok": true})
                         }
-                        json!({"gen": gen, "ok": false, "restored": restored,
-                               "error_kind": format!("{:?}", e.kind())})
+                        Err(e) => {
+                            log_write_error(&e);
+                            // Keep the bytes for the next try (flush on stop or
+                            // reload) unless newer ones came or a stop passed.
+                            let mut disk = disk.borrow_mut();
+                            let restored = disk.gen == gen && disk.pending.is_none();
+                            if restored {
+                                disk.pending = Some(bytes);
+                            }
+                            let conflict = matches!(e, WriteError::Changed);
+                            json!({"gen": gen, "ok": false, "restored": restored,
+                                   "conflict": conflict, "error_kind": format!("{e:?}")})
+                        }
                     }
-                },
+                }
             };
             post.post("_saved", args);
         }));
@@ -338,6 +382,8 @@ impl Scratchpad {
         self.busy = false;
         if args.get("skipped").and_then(Value::as_bool) != Some(true) {
             self.save_error = args.get("ok").and_then(Value::as_bool) != Some(true);
+            self.conflict =
+                self.save_error && args.get("conflict").and_then(Value::as_bool) == Some(true);
         }
         // Restored bytes wait for the next change, stop or reload (no
         // retry loop on a read-only disk); newer ones go out now.
@@ -358,14 +404,17 @@ impl Scratchpad {
         let Some(bytes) = bytes else {
             return;
         };
-        match write_notes(&self.dir, &bytes) {
+        let result = write_notes(&self.dir, &bytes, self.disk.borrow().written.as_deref());
+        match result {
             Ok(()) => {
                 self.disk.borrow_mut().written = Some(bytes);
                 self.save_error = false;
+                self.conflict = false;
             }
             Err(e) => {
-                tracing::warn!("cannot write the scratchpad: {:?}", e.kind());
+                log_write_error(&e);
                 self.save_error = true;
+                self.conflict = matches!(e, WriteError::Changed);
             }
         }
     }
@@ -393,6 +442,7 @@ impl Scratchpad {
         }
         self.doc = Some(Document::fresh(new_id(), &name_template()));
         self.save_error = false;
+        self.conflict = false;
         self.rev += 1;
         Ok(())
     }
@@ -446,6 +496,7 @@ impl Feature for Scratchpad {
         self.gen += 1;
         self.busy = false;
         self.final_save_failed = false;
+        self.final_conflict = false;
         self.disk.borrow_mut().gen = self.gen;
         self.prefs = Some(ScratchpadPrefs::read(ctx.settings));
         self.shortcut_error = None;
@@ -462,6 +513,7 @@ impl Feature for Scratchpad {
         self.flush();
         // Shutdown (stop_all) publishes this as well, before the bus closes.
         self.final_save_failed = self.save_error;
+        self.final_conflict = self.conflict;
         self.gen += 1;
         self.busy = false;
         self.doc = None;
@@ -500,7 +552,7 @@ impl Feature for Scratchpad {
                     }
                     self.flush();
                     if self.save_error {
-                        return Err(InvokeError::Failed(save_failed_text()));
+                        return Err(InvokeError::Failed(save_message(self.conflict)));
                     }
                 } else if changed {
                     self.changed();
@@ -541,7 +593,10 @@ impl Feature for Scratchpad {
                 if self.doc.is_some() {
                     self.flush();
                     // Never trade unsaved notes for the older file (§10.6).
-                    if self.save_error {
+                    // Over a file changed outside Ubikit, though, the file is
+                    // read: the window that asked holds the memory text under
+                    // its mark and merges the two (R3).
+                    if self.save_error && !self.conflict {
                         return Err(InvokeError::Failed(save_failed_text()));
                     }
                 }
@@ -605,7 +660,7 @@ impl Feature for Scratchpad {
         let mut m = Map::new();
         if self.final_save_failed {
             m.insert("save_error".into(), json!(true));
-            m.insert("message".into(), json!(save_failed_text()));
+            m.insert("message".into(), json!(save_message(self.final_conflict)));
         }
         m
     }
@@ -613,7 +668,7 @@ impl Feature for Scratchpad {
     fn state(&self) -> Map<String, Value> {
         let p = self.prefs();
         let message = if self.save_error {
-            Some(save_failed_text())
+            Some(save_message(self.conflict))
         } else {
             self.activation_error.clone()
         };
@@ -625,6 +680,7 @@ impl Feature for Scratchpad {
         );
         m.insert("writable".into(), json!(self.doc.is_some()));
         m.insert("save_error".into(), json!(self.save_error));
+        m.insert("conflict".into(), json!(self.conflict));
         m.insert("message".into(), json!(message));
         m.insert("visible".into(), json!(self.visible));
         m.insert("shortcut_enabled".into(), json!(p.shortcut_enabled));
@@ -1070,6 +1126,114 @@ mod tests {
         assert_eq!(b.file_doc().pads[0].text, "second");
     }
 
+    const CHANGED: &str = "The notes file changed outside Ubikit. Try again to merge.";
+
+    #[test]
+    fn a_file_changed_underneath_is_never_overwritten() {
+        // Final review R3 (the acceptance incident): a second service, a sync
+        // tool or a hand edit changed pads.json; memory is kept, the file is
+        // kept, and the state asks for a merge.
+        let mut b = Bench::new("changed-underneath");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "mine"})).unwrap();
+        b.deliver();
+        let theirs = persist::to_bytes(&doc(&[("x", "Theirs", "their text", None)]));
+        b.write_file(&theirs);
+        b.call("save", json!({"id": id, "text": "mine, newer"}))
+            .unwrap();
+        b.deliver();
+        let s = b.state();
+        assert_eq!(s["save_error"], true);
+        assert_eq!(s["conflict"], true);
+        assert_eq!(s["message"], CHANGED);
+        assert_eq!(fs::read(b.file()).unwrap(), theirs);
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "mine, newer");
+        // A sync save (the quit path) is refused with the same reason.
+        assert_eq!(
+            b.call(
+                "save",
+                json!({"id": id, "text": "mine, newer", "sync": true})
+            ),
+            Err(InvokeError::Failed(CHANGED.into()))
+        );
+        assert_eq!(fs::read(b.file()).unwrap(), theirs);
+        // Try again (`reload`): the file is read, not written; the window,
+        // which holds the memory text under its mark, merges the two.
+        let s = b.call("reload", json!({})).unwrap();
+        assert_eq!(s["writable"], true);
+        assert_eq!(s["save_error"], false);
+        assert_eq!(s["conflict"], false);
+        assert_eq!(s["message"], Value::Null);
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "their text");
+        assert_eq!(fs::read(b.file()).unwrap(), theirs);
+        // In step with the file again: the next write lands.
+        b.call("save", json!({"id": "x", "text": "merged"}))
+            .unwrap();
+        b.deliver();
+        assert_eq!(b.state()["save_error"], false);
+        assert_eq!(b.file_doc().pads[0].text, "merged");
+    }
+
+    #[test]
+    fn a_final_write_over_a_changed_file_is_refused_and_published() {
+        let mut b = Bench::new("changed-final");
+        b.start();
+        let id = b.first_id();
+        b.call("save", json!({"id": id, "text": "mine"})).unwrap();
+        b.deliver();
+        let theirs = persist::to_bytes(&doc(&[("x", "Theirs", "their text", None)]));
+        b.write_file(&theirs);
+        b.call("save", json!({"id": id, "text": "last words"}))
+            .unwrap();
+        block_on(b.f.stop());
+        assert_eq!(fs::read(b.file()).unwrap(), theirs);
+        assert_eq!(
+            Value::Object(b.f.stopped_state()),
+            json!({"save_error": true, "message": CHANGED})
+        );
+        // The next start reads their file.
+        b.start();
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "their text");
+        assert_eq!(b.state()["conflict"], false);
+        // A file that went away is not recreated behind the user's back.
+        b.call("save", json!({"id": "x", "text": "mine again"}))
+            .unwrap();
+        b.deliver();
+        fs::remove_file(b.file()).unwrap();
+        b.call("save", json!({"id": "x", "text": "once more"}))
+            .unwrap();
+        b.deliver();
+        assert_eq!(b.state()["conflict"], true);
+        assert!(!b.file().exists());
+        // Reload starts a fresh document; the window recreates its pads.
+        let s = b.call("reload", json!({})).unwrap();
+        assert_eq!(s["conflict"], false);
+        assert_eq!(s["pad_count"], 1);
+    }
+
+    #[test]
+    fn a_hand_formatted_file_is_not_a_conflict() {
+        let mut b = Bench::new("pretty-file");
+        b.write_file(
+            br#"{
+  "format": "ubikit-scratchpad",
+  "version": 1,
+  "selected_id": "x",
+  "pads": [{"id": "x", "name": "X", "text": "typed by hand", "modified_at": null}]
+}
+"#,
+        );
+        b.start();
+        assert_eq!(b.load()["document"]["pads"][0]["text"], "typed by hand");
+        b.call("save", json!({"id": "x", "text": "edited"}))
+            .unwrap();
+        b.deliver();
+        assert_eq!(b.state()["save_error"], false);
+        assert_eq!(b.state()["conflict"], false);
+        assert_eq!(b.file_doc().pads[0].text, "edited");
+    }
+
     #[test]
     fn a_sync_save_writes_before_replying_or_fails() {
         // Final review R1: the quit path asks for `sync: true`, so the text
@@ -1424,6 +1588,7 @@ mod tests {
             "pad_count",
             "writable",
             "save_error",
+            "conflict",
             "message",
             "visible",
             "shortcut_enabled",

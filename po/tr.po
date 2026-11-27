@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ubikit\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 17:20+0300\n"
+"POT-Creation-Date: 2026-11-27 19:45+0300\n"
 "PO-Revision-Date: 2026-11-27 18:00+0300\n"
 "Last-Translator: Furkan\n"
 "Language-Team: Turkish\n"
@@ -970,29 +970,29 @@ msgstr "Kritik bellek"
 msgid "Memory pressure reached the critical level."
 msgstr "Bellek basıncı kritik seviyeye ulaştı."
 
-#: crates/ubikitd/src/features/monitor_disk.rs:54
+#: crates/ubikitd/src/features/monitor_disk.rs:55
 msgid "Cannot reach the disk service"
 msgstr "Disk hizmetine ulaşılamıyor"
 
-#: crates/ubikitd/src/features/monitor_disk.rs:65
+#: crates/ubikitd/src/features/monitor_disk.rs:66
 msgid "The disk was not found"
 msgstr "Disk bulunamadı"
 
-#: crates/ubikitd/src/features/monitor_disk.rs:67
+#: crates/ubikitd/src/features/monitor_disk.rs:68
 msgid "Not allowed to eject this disk"
 msgstr "Bu diski çıkarma izni yok"
 
-#: crates/ubikitd/src/features/monitor_disk.rs
-msgid "This drive also holds an excluded volume"
-msgstr "Bu sürücüde hariç tutulan bir birim de var"
-
-#: crates/ubikitd/src/features/monitor_disk.rs:190
+#: crates/ubikitd/src/features/monitor_disk.rs:191
 msgid "Low disk space"
 msgstr "Düşük disk alanı"
 
-#: crates/ubikitd/src/features/monitor_disk.rs:191
+#: crates/ubikitd/src/features/monitor_disk.rs:192
 msgid "{} has less than {} free."
 msgstr "{} diskinde {} altında boş alan var."
+
+#: crates/ubikitd/src/features/monitor_disk.rs:296
+msgid "This drive also holds an excluded volume"
+msgstr "Bu sürücüde hariç tutulan bir birim de var"
 
 #: crates/ubikitd/src/features/monitor_power.rs:136
 msgid "Low battery"
@@ -1269,46 +1269,52 @@ msgstr[1] "Çöpteki {} öğe silinemedi."
 msgid "Could not change the hidden files setting: {}"
 msgstr "Gizli dosyalar ayarı değiştirilemedi: {}"
 
-#: crates/ubikitd/src/features/scratchpad.rs:44
-#: crates/ubikit-scratchpad/src/window.rs:87
+#: crates/ubikitd/src/features/scratchpad.rs:43
+#: crates/ubikit-scratchpad/src/window.rs:92
 #, c-format
 msgid "Scratchpad %d"
 msgstr "Karalama defteri %d"
 
-#: crates/ubikitd/src/features/scratchpad.rs:49
-#: crates/ubikit-scratchpad/src/window.rs:83
+#: crates/ubikitd/src/features/scratchpad.rs:48
+#: crates/ubikit-scratchpad/src/window.rs:88
 msgid "Your notes could not be opened. They were left unchanged."
 msgstr "Notlarınız açılamadı. Olduğu gibi bırakıldı."
 
-#: crates/ubikitd/src/features/scratchpad.rs:54
+#: crates/ubikitd/src/features/scratchpad.rs:53
 #: crates/ubikit-scratchpad/src/window.rs:52
 msgid "Your notes could not be saved. Copy them elsewhere before quitting."
 msgstr "Notlarınız kaydedilemedi. Çıkmadan önce başka bir yere kopyalayın."
 
-#: crates/ubikitd/src/features/scratchpad.rs:61
+#: crates/ubikitd/src/features/scratchpad.rs:60
+#: crates/ubikit-scratchpad/src/window.rs:57
+msgid "The notes file changed outside Ubikit. Try again to merge."
+msgstr ""
+"Not dosyası Ubikit dışında değişti. Birleştirmek için Tekrar dene'ye basın."
+
+#: crates/ubikitd/src/features/scratchpad.rs:75
 #, c-format
 msgid "You can keep up to %d scratchpad."
 msgid_plural "You can keep up to %d scratchpads."
 msgstr[0] "En çok %d karalama defteri tutabilirsiniz."
 msgstr[1] "En çok %d karalama defteri tutabilirsiniz."
 
-#: crates/ubikitd/src/features/scratchpad.rs:67
+#: crates/ubikitd/src/features/scratchpad.rs:81
 msgid "The last scratchpad can't be closed."
 msgstr "Son karalama defteri kapatılamaz."
 
-#: crates/ubikitd/src/features/scratchpad.rs:69
+#: crates/ubikitd/src/features/scratchpad.rs:83
 msgid "This note is too large; the last change was not saved."
 msgstr "Bu not çok büyük; son değişiklik kaydedilmedi."
 
-#: crates/ubikitd/src/features/scratchpad.rs:374
+#: crates/ubikitd/src/features/scratchpad.rs:426
 msgid "Your notes can be read, so there is nothing to set aside."
 msgstr "Notlarınız okunabiliyor; kenara alınacak bir şey yok."
 
-#: crates/ubikitd/src/features/scratchpad.rs:381
+#: crates/ubikitd/src/features/scratchpad.rs:433
 msgid "Could not set your notes aside: {}"
 msgstr "Notlarınız kenara alınamadı: {}"
 
-#: crates/ubikitd/src/features/scratchpad.rs:563
+#: crates/ubikitd/src/features/scratchpad.rs:634
 msgid "Could not open the scratchpad: {}"
 msgstr "Karalama defteri açılamadı: {}"
 
@@ -1447,7 +1453,7 @@ msgstr "İçe aktarma başarısız"
 #: crates/ubikit-settings/src/general.rs:313
 #: crates/ubikit-settings/src/install_package.rs:720
 #: crates/ubikit-shelf/src/window.rs:504
-#: crates/ubikit-scratchpad/src/window.rs:2016
+#: crates/ubikit-scratchpad/src/window.rs:2035
 #: extension/ubikit@furkan.github.io/history/quick-window.js:219
 #: extension/ubikit@furkan.github.io/launcher/launcher-panel.js:302
 #: extension/ubikit@furkan.github.io/launcher/launcher-panel.js:330
@@ -2071,10 +2077,10 @@ msgstr "Bu kısayolu GNOME “{}” için kullanıyor. Yine de kullanılsın mı
 #: crates/ubikit-settings/src/install_package.rs:364
 #: crates/ubikit-settings/src/install_package.rs:532
 #: crates/ubikit-settings/src/install_package.rs:722
-#: crates/ubikit-scratchpad/src/window.rs:757
-#: crates/ubikit-scratchpad/src/window.rs:1051
-#: crates/ubikit-scratchpad/src/window.rs:1155
-#: crates/ubikit-scratchpad/src/window.rs:1602
+#: crates/ubikit-scratchpad/src/window.rs:767
+#: crates/ubikit-scratchpad/src/window.rs:1061
+#: crates/ubikit-scratchpad/src/window.rs:1165
+#: crates/ubikit-scratchpad/src/window.rs:1613
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:321
 #: extension/ubikit@furkan.github.io/history/widgets.js:239
 #: extension/ubikit@furkan.github.io/history/widgets.js:340
@@ -2859,7 +2865,7 @@ msgstr "Nautilus, Dosyalar, bağlam menüsü, sürükle, bırak"
 
 #: crates/ubikit-settings/src/search.rs:808
 #: crates/ubikit-settings/src/nautilus_cut_paste.rs:179
-#: crates/ubikit-scratchpad/src/window.rs:1052
+#: crates/ubikit-scratchpad/src/window.rs:1062
 msgid "Rename"
 msgstr "Yeniden adlandırma"
 
@@ -3185,7 +3191,7 @@ msgstr "Defter açılırken yalnızca metni boşaltır, sekme kalır."
 
 #: crates/ubikit-settings/src/search.rs:1134
 #: crates/ubikit-settings/src/scratchpad.rs:199
-#: crates/ubikit-scratchpad/src/window.rs:2421
+#: crates/ubikit-scratchpad/src/window.rs:2440
 msgid "Close when I click outside"
 msgstr "Dışarı tıklayınca kapat"
 
@@ -3835,7 +3841,7 @@ msgid ""
 msgstr "Sabitlenenler ve bundan sonra kopyalananlar kalır. Bu geri alınamaz."
 
 #: crates/ubikit-settings/src/clipboard_history.rs:418
-#: crates/ubikit-scratchpad/src/window.rs:2164
+#: crates/ubikit-scratchpad/src/window.rs:2183
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:326
 #: extension/ubikit@furkan.github.io/history/widgets.js:346
 msgid "Clear"
@@ -3849,8 +3855,8 @@ msgstr "Sabitlenmeyenleri temizle"
 
 #: crates/ubikit-settings/src/clipboard_history.rs:477
 #: crates/ubikit-settings/src/scratchpad.rs:284
-#: crates/ubikit-scratchpad/src/window.rs:2043
-#: crates/ubikit-scratchpad/src/window.rs:2083
+#: crates/ubikit-scratchpad/src/window.rs:2062
+#: crates/ubikit-scratchpad/src/window.rs:2102
 msgid "Open folder"
 msgstr "Klasörü aç"
 
@@ -4193,7 +4199,7 @@ msgstr[0] "{} seçili"
 msgstr[1] "{} seçili"
 
 #: crates/ubikit-shelf/src/window.rs:493 crates/ubikit-shelf/src/window.rs:613
-#: crates/ubikit-scratchpad/src/window.rs:2423
+#: crates/ubikit-scratchpad/src/window.rs:2442
 msgid "Keep open"
 msgstr "Açık tut"
 
@@ -4297,7 +4303,7 @@ msgstr "Eklenecek bir şey yok."
 msgid "Could not store the dropped item."
 msgstr "Bırakılan öğe saklanamadı."
 
-#: crates/ubikit-scratchpad/src/window.rs:58
+#: crates/ubikit-scratchpad/src/window.rs:63
 msgid ""
 "Your notes can't be saved: the notes file can't be read. What you wrote is "
 "still in this window."
@@ -4305,7 +4311,7 @@ msgstr ""
 "Notlarınız kaydedilemiyor: not dosyası okunamıyor. Yazdıklarınız hâlâ bu "
 "pencerede."
 
-#: crates/ubikit-scratchpad/src/window.rs:65
+#: crates/ubikit-scratchpad/src/window.rs:70
 msgid ""
 "There is no room for another scratchpad, so some of your notes can't be "
 "saved. What you wrote is still in this window."
@@ -4313,77 +4319,77 @@ msgstr ""
 "Yeni bir karalama defterine yer yok, bu yüzden notlarınızın bir kısmı "
 "kaydedilemiyor. Yazdıklarınız hâlâ bu pencerede."
 
-#: crates/ubikit-scratchpad/src/window.rs:72
+#: crates/ubikit-scratchpad/src/window.rs:77
 msgid "{} (unsaved copy)"
 msgstr "{} (kaydedilmemiş kopya)"
 
-#: crates/ubikit-scratchpad/src/window.rs:398
+#: crates/ubikit-scratchpad/src/window.rs:404
 #: extension/ubikit@furkan.github.io/toggles/toggles-view.js:45
 msgid "Could not complete."
 msgstr "Tamamlanamadı."
 
-#: crates/ubikit-scratchpad/src/window.rs:752
+#: crates/ubikit-scratchpad/src/window.rs:762
 msgid "Unsaved notes will be lost."
 msgstr "Kaydedilmemiş notlar kaybolacak."
 
-#: crates/ubikit-scratchpad/src/window.rs:758
-#: crates/ubikit-scratchpad/src/window.rs:1423
-#: crates/ubikit-scratchpad/src/window.rs:2046
-#: crates/ubikit-scratchpad/src/window.rs:2162
+#: crates/ubikit-scratchpad/src/window.rs:768
+#: crates/ubikit-scratchpad/src/window.rs:1434
+#: crates/ubikit-scratchpad/src/window.rs:2065
+#: crates/ubikit-scratchpad/src/window.rs:2181
 msgid "Copy all"
 msgstr "Tümünü kopyala"
 
-#: crates/ubikit-scratchpad/src/window.rs:759
+#: crates/ubikit-scratchpad/src/window.rs:769
 msgid "Close anyway"
 msgstr "Yine de kapat"
 
-#: crates/ubikit-scratchpad/src/window.rs:1044
-#: crates/ubikit-scratchpad/src/window.rs:1928
-#: crates/ubikit-scratchpad/src/window.rs:1940
+#: crates/ubikit-scratchpad/src/window.rs:1054
+#: crates/ubikit-scratchpad/src/window.rs:1947
+#: crates/ubikit-scratchpad/src/window.rs:1959
 msgid "Rename scratchpad"
 msgstr "Karalama defterini yeniden adlandır"
 
-#: crates/ubikit-scratchpad/src/window.rs:1148
+#: crates/ubikit-scratchpad/src/window.rs:1158
 msgid "Delete “{}” and everything in it?"
 msgstr "“{}” ve içindeki her şey silinsin mi?"
 
-#: crates/ubikit-scratchpad/src/window.rs:1156
+#: crates/ubikit-scratchpad/src/window.rs:1166
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:251
 #: extension/ubikit@furkan.github.io/history/quick-window.js:817
 msgid "Delete"
 msgstr "Sil"
 
-#: crates/ubikit-scratchpad/src/window.rs:1264
+#: crates/ubikit-scratchpad/src/window.rs:1274
 msgid "Scratchpad is not installed"
 msgstr "Karalama defteri kurulu değil"
 
-#: crates/ubikit-scratchpad/src/window.rs:1306
+#: crates/ubikit-scratchpad/src/window.rs:1316
 msgid "You can keep up to {} scratchpad"
 msgid_plural "You can keep up to {} scratchpads"
 msgstr[0] "En çok {} karalama defteri tutabilirsiniz"
 msgstr[1] "En çok {} karalama defteri tutabilirsiniz"
 
-#: crates/ubikit-scratchpad/src/window.rs:1313
-#: crates/ubikit-scratchpad/src/window.rs:1927
-#: crates/ubikit-scratchpad/src/window.rs:1995
+#: crates/ubikit-scratchpad/src/window.rs:1323
+#: crates/ubikit-scratchpad/src/window.rs:1946
+#: crates/ubikit-scratchpad/src/window.rs:2014
 msgid "New scratchpad"
 msgstr "Yeni karalama defteri"
 
-#: crates/ubikit-scratchpad/src/window.rs:1348
+#: crates/ubikit-scratchpad/src/window.rs:1358
 msgid "Edit text"
 msgstr "Metni düzenle"
 
-#: crates/ubikit-scratchpad/src/window.rs:1350
-#: crates/ubikit-scratchpad/src/window.rs:2158
+#: crates/ubikit-scratchpad/src/window.rs:1360
+#: crates/ubikit-scratchpad/src/window.rs:2177
 msgid "Show formatting"
 msgstr "Biçimlendirmeyi göster"
 
-#: crates/ubikit-scratchpad/src/window.rs:1413
+#: crates/ubikit-scratchpad/src/window.rs:1424
 #: extension/ubikit@furkan.github.io/panel/clipboard-card.js:250
 msgid "Copied"
 msgstr "Kopyalandı"
 
-#: crates/ubikit-scratchpad/src/window.rs:1588
+#: crates/ubikit-scratchpad/src/window.rs:1599
 msgid ""
 "The unreadable file is kept as pads.json.bad-<time> and the scratchpads in "
 "this window are saved to a new file."
@@ -4391,7 +4397,7 @@ msgstr ""
 "Okunamayan dosya pads.json.bad-<zaman> adıyla saklanır ve bu penceredeki "
 "karalama defterleri yeni bir dosyaya kaydedilir."
 
-#: crates/ubikit-scratchpad/src/window.rs:1592
+#: crates/ubikit-scratchpad/src/window.rs:1603
 msgid ""
 "The unreadable file is kept as pads.json.bad-<time> and you start with an "
 "empty scratchpad."
@@ -4399,32 +4405,32 @@ msgstr ""
 "Okunamayan dosya pads.json.bad-<zaman> adıyla saklanır ve boş bir defterle "
 "başlanır."
 
-#: crates/ubikit-scratchpad/src/window.rs:1596
-#: crates/ubikit-scratchpad/src/window.rs:1603
-#: crates/ubikit-scratchpad/src/window.rs:2044
-#: crates/ubikit-scratchpad/src/window.rs:2084
+#: crates/ubikit-scratchpad/src/window.rs:1607
+#: crates/ubikit-scratchpad/src/window.rs:1614
+#: crates/ubikit-scratchpad/src/window.rs:2063
+#: crates/ubikit-scratchpad/src/window.rs:2103
 msgid "Set aside and start over"
 msgstr "Kenara al ve yeni başla"
 
-#: crates/ubikit-scratchpad/src/window.rs:1929
-#: crates/ubikit-scratchpad/src/window.rs:1941
+#: crates/ubikit-scratchpad/src/window.rs:1948
+#: crates/ubikit-scratchpad/src/window.rs:1960
 msgid "Close scratchpad"
 msgstr "Karalama defterini kapat"
 
-#: crates/ubikit-scratchpad/src/window.rs:1932
-#: crates/ubikit-scratchpad/src/window.rs:2163
+#: crates/ubikit-scratchpad/src/window.rs:1951
+#: crates/ubikit-scratchpad/src/window.rs:2182
 #: crates/ubikit-scratchpad/src/export.rs:19
 msgid "Save as file"
 msgstr "Dosya olarak kaydet"
 
-#: crates/ubikit-scratchpad/src/window.rs:1933
+#: crates/ubikit-scratchpad/src/window.rs:1952
 #: extension/ubikit@furkan.github.io/toggles/toggles-view.js:134
 msgid "Settings"
 msgstr "Ayarlar"
 
-#: crates/ubikit-scratchpad/src/window.rs:2042
-#: crates/ubikit-scratchpad/src/window.rs:2082
-#: crates/ubikit-scratchpad/src/window.rs:2116
+#: crates/ubikit-scratchpad/src/window.rs:2061
+#: crates/ubikit-scratchpad/src/window.rs:2101
+#: crates/ubikit-scratchpad/src/window.rs:2135
 #: extension/ubikit@furkan.github.io/panel/indicator.js:530
 #: extension/ubikit@furkan.github.io/panel/indicator.js:563
 #: extension/ubikit@furkan.github.io/panel/mixer.js:158
@@ -4435,11 +4441,11 @@ msgstr "Ayarlar"
 msgid "Try again"
 msgstr "Tekrar dene"
 
-#: crates/ubikit-scratchpad/src/window.rs:2153
+#: crates/ubikit-scratchpad/src/window.rs:2172
 msgid "Formatting"
 msgstr "Biçimlendirme"
 
-#: crates/ubikit-scratchpad/src/window.rs:2185
+#: crates/ubikit-scratchpad/src/window.rs:2204
 #: extension/ubikit@furkan.github.io/panel/scratchpad-card.js:23
 msgctxt "tool"
 msgid "Scratchpad"
@@ -5086,12 +5092,12 @@ msgstr[1] "%d sil"
 msgid "Clear selection"
 msgstr "Seçimi temizle"
 
-#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:201
-#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:202
+#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:213
+#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:214
 msgid "Could not lock the keyboard"
 msgstr "Klavye kilitlenemedi"
 
-#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:293
+#: extension/ubikit@furkan.github.io/cleaning/cleaning-mode.js:329
 msgid "Cleaning mode ended on its own"
 msgstr "Temizleme modu kendiliğinden kapandı"
 

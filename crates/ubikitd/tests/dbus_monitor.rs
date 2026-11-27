@@ -406,6 +406,25 @@ fn eject_respects_ejectability_and_exclusions() {
         .unwrap()
         .iter()
         .any(|c| c["op"] == "eject"));
+    // Final review R2: an excluded volume (or any volume of its drive) is not
+    // ejected one by one either; the refusal carries a translated reason.
+    let err = p
+        .invoke("monitor_disk", "eject", r#"{"id": "/dev/sdc1"}"#)
+        .unwrap_err();
+    assert_eq!(error_name(err), format!("{ERR}.Failed"));
+    assert!(!parse(t.calls().unwrap())
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["op"] == "eject"));
+    import(
+        &p,
+        json!({"io.github.furkan.Ubikit.monitor-disk/eject-excluded": []}),
+    )
+    .unwrap();
+    wait_until("not excluded", || {
+        state(&p, "monitor_disk")["volumes"][1]["excluded"] == false
+    });
     invoke(&p, "monitor_disk", "eject", json!({"id": "/dev/sdc1"}));
     wait_until("ejected", || {
         state(&p, "monitor_disk")["eject"]["last"]["outcome"] == "ejected"

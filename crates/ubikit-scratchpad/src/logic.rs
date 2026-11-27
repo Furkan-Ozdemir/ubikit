@@ -152,6 +152,9 @@ pub enum Band {
     Stranded,
     /// The file is fine but some text has no pad to go to (12 are full).
     NoRoom,
+    /// The daemon could not write because pads.json changed outside Ubikit
+    /// (R3): "Try again" reads the file and merges this window's text in.
+    Conflict,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,7 +170,7 @@ impl Band {
         use BandAction::*;
         match self {
             Band::Stranded => &[TryAgain, OpenFolder, SetAside, CopyAll],
-            Band::NoRoom => &[TryAgain, CopyAll],
+            Band::NoRoom | Band::Conflict => &[TryAgain, CopyAll],
             Band::Hidden | Band::Message => &[],
         }
     }
@@ -180,18 +183,40 @@ impl Band {
 
 /// `ready`: pads are shown; `writable`: the daemon can store them;
 /// `unsaved`: the queue owes it text; `window_only`: a pad the document lacks
-/// holds text; `message`: a notice or `save_error`.
-pub fn band(ready: bool, writable: bool, unsaved: bool, window_only: bool, message: bool) -> Band {
+/// holds text; `message`: a notice or `save_error`; `conflict`: the daemon's
+/// `save_error` is a file changed outside Ubikit.
+pub fn band(
+    ready: bool,
+    writable: bool,
+    unsaved: bool,
+    window_only: bool,
+    message: bool,
+    conflict: bool,
+) -> Band {
     if !ready {
         Band::Hidden
     } else if !writable && (unsaved || window_only) {
         Band::Stranded
     } else if window_only {
         Band::NoRoom
+    } else if conflict {
+        Band::Conflict
     } else if message {
         Band::Message
     } else {
         Band::Hidden
+    }
+}
+
+/// The sender an `Unwritten` mark is kept for. A `conflict` state's text is
+/// held as from an unknown process: "Try again" makes the daemon drop its
+/// memory and read the changed file, so its later `save_error: false` says
+/// nothing about this window's text; only a merge clears the mark (R3).
+pub fn mark_sender(sender: Option<&str>, conflict: bool) -> Option<&str> {
+    if conflict {
+        None
+    } else {
+        sender
     }
 }
 
@@ -795,13 +820,13 @@ mod tests {
     #[test]
     fn a_broken_file_with_unsent_text_strands_the_window_with_actions() {
         // ready, writable, unsaved, window-only text, message
-        assert_eq!(band(true, false, true, false, true), Band::Stranded);
-        assert_eq!(band(true, false, false, true, false), Band::Stranded);
-        assert_eq!(band(true, false, false, false, true), Band::Message);
-        assert_eq!(band(true, true, true, false, true), Band::Message);
-        assert_eq!(band(true, true, true, false, false), Band::Hidden);
-        assert_eq!(band(false, false, true, true, false), Band::Hidden);
-        assert_eq!(band(true, true, false, true, true), Band::NoRoom);
+        assert_eq!(band(true, false, true, false, true, false), Band::Stranded);
+        assert_eq!(band(true, false, false, true, false, false), Band::Stranded);
+        assert_eq!(band(true, false, false, false, true, false), Band::Message);
+        assert_eq!(band(true, true, true, false, true, false), Band::Message);
+        assert_eq!(band(true, true, true, false, false, false), Band::Hidden);
+        assert_eq!(band(false, false, true, true, false, false), Band::Hidden);
+        assert_eq!(band(true, true, false, true, true, false), Band::NoRoom);
         use BandAction::*;
         assert_eq!(
             Band::Stranded.actions(),
@@ -1077,6 +1102,40 @@ mod tests {
         assert_eq!(m.new_pads[0].name, copy("N"));
         u.merged();
         assert!(!u.active());
+    }
+
+    #[test]
+    fn a_changed_file_shows_the_conflict_band_with_try_again() {
+        // R3: the daemon could not write because pads.json changed outside
+        // Ubikit; the band offers the merge (Try again) and Copy all.
+        assert_eq!(band(true, true, true, false, true, true), Band::Conflict);
+        assert_eq!(
+            Band::Conflict.actions(),
+            &[BandAction::TryAgain, BandAction::CopyAll]
+        );
+        // Not over an unreadable file (stranded) or a full window (no room).
+        assert_eq!(band(true, false, true, false, true, true), Band::Stranded);
+        assert_eq!(band(true, true, false, true, true, true), Band::NoRoom);
+        assert_eq!(band(false, true, true, false, true, true), Band::Hidden);
+    }
+
+    #[test]
+    fn a_conflict_mark_is_cleared_only_by_a_merge() {
+        // The daemon drops its memory when "Try again" reads the changed
+        // file, so its later `save_error: false` says nothing about the text
+        // this window holds: the mark is held as from an unknown process.
+        assert_eq!(mark_sender(Some(":1.5"), false), Some(":1.5"));
+        assert_eq!(mark_sender(Some(":1.5"), true), None);
+        let mut u = Unwritten::default();
+        u.on_state_of(true, true, mark_sender(Some(":1.5"), true));
+        u.on_state_of(false, true, mark_sender(Some(":1.5"), false));
+        assert!(u.active(), "the same process's good state after the reload");
+        u.merged();
+        assert!(!u.active());
+        // Shown from hidden while the conflict stands: the same rule.
+        u.populated(true, mark_sender(Some(":1.5"), true));
+        u.on_state_of(false, true, Some(":1.5"));
+        assert!(u.active());
     }
 
     #[test]
