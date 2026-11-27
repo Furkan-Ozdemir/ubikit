@@ -233,8 +233,7 @@ fn draw_block(buffer: &gtk::TextBuffer, block: &Block, links: &mut Vec<Link>) {
     }
 }
 
-/// The target of the link under (x, y) in widget coordinates; an empty
-/// target (`[a]()`) is no link.
+/// The target of the link under (x, y) in widget coordinates, if it may open.
 fn link_at(view: &gtk::TextView, links: &[Link], x: f64, y: f64) -> Option<String> {
     let (bx, by) = view.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
     let iter = view.iter_at_location(bx, by)?;
@@ -243,5 +242,32 @@ fn link_at(view: &gtk::TextView, links: &[Link], x: f64, y: f64) -> Option<Strin
         .iter()
         .find(|(start, end, _)| *start <= at && at < *end)
         .map(|(_, _, url)| url.trim().to_string())
-        .filter(|url| !url.is_empty())
+        .filter(|url| openable(url))
+}
+
+/// Only web and mail links open: note text is untrusted, and `file://` or a
+/// custom handler could run something. An empty target (`[a]()`) is no link.
+fn openable(url: &str) -> bool {
+    glib::Uri::peek_scheme(url)
+        .is_some_and(|scheme| matches!(scheme.as_str(), "http" | "https" | "mailto"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::openable;
+
+    #[test]
+    fn only_web_and_mail_links_open() {
+        assert!(openable("https://example.org") && openable("HTTP://x") && openable("mailto:a@b"));
+        for url in [
+            "",
+            " ",
+            "file:///etc/passwd",
+            "example.org",
+            "ssh://h",
+            "javascript:x",
+        ] {
+            assert!(!openable(url), "{url}");
+        }
+    }
 }
