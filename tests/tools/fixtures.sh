@@ -98,13 +98,16 @@ ubk_trash_seed() {
 # A running scratchpad window saves its last text on SIGTERM and may take up
 # to 3 s for it (TERM_GRACE_MS). Wait until it is gone; never touch the notes
 # while it runs.
+# The kernel cuts process names to 15 characters ("ubikit-scratchp"), so
+# -x never matches; the command's first word is matched instead.
+UBK_SCRATCHPAD_RE='^([^ ]*/)?ubikit-scratchpad( |$)'
 _ubk_scratchpad_close() {
     local i
-    pgrep -x -u "$(id -u)" ubikit-scratchpad >/dev/null || return 0
+    pgrep -u "$(id -u)" -f "$UBK_SCRATCHPAD_RE" >/dev/null || return 0
     echo "closing the scratchpad window so it saves its notes"
-    pkill -x -u "$(id -u)" ubikit-scratchpad
+    pkill -u "$(id -u)" -f "$UBK_SCRATCHPAD_RE"
     for i in $(seq 50); do
-        pgrep -x -u "$(id -u)" ubikit-scratchpad >/dev/null || return 0
+        pgrep -u "$(id -u)" -f "$UBK_SCRATCHPAD_RE" >/dev/null || return 0
         sleep 0.2
     done
     echo "ubikit-scratchpad is still running after 10 s; the notes were not touched" >&2

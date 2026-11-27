@@ -18,11 +18,14 @@ render() { sed "s|@BINDIR@|$BINDIR|g" "$1" > "$2"; }
 # The scratchpad window sends its last unsaved text to ubikitd on SIGTERM
 # (it waits up to 3 s for that), so it is stopped, and waited for, while
 # ubikitd still runs.
+# The kernel cuts process names to 15 characters ("ubikit-scratchp"), so
+# -x never matches; the command's first word is matched instead.
+SCRATCHPAD_RE='^([^ ]*/)?ubikit-scratchpad( |$)'
 stop_scratchpad() {
     local i
-    pkill -x -u "$(id -u)" ubikit-scratchpad 2>/dev/null || return 0
+    pkill -u "$(id -u)" -f "$SCRATCHPAD_RE" 2>/dev/null || return 0
     for i in $(seq 50); do
-        pgrep -x -u "$(id -u)" ubikit-scratchpad >/dev/null || return 0
+        pgrep -u "$(id -u)" -f "$SCRATCHPAD_RE" >/dev/null || return 0
         sleep 0.2
     done
     return 1
