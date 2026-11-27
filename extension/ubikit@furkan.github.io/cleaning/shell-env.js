@@ -10,6 +10,7 @@ import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js'
 import * as LoginManager from 'resource:///org/gnome/shell/misc/loginManager.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {activeLauncherPanel} from '../launcher/active.js';
 import {clipboardCore, showOsd} from '../shortcuts.js';
 import {shellModalEnv} from '../ui/shell-env.js';
 import {CleaningOverlay} from './overlay.js';
@@ -64,6 +65,7 @@ export function shellCleaningEnv({closeMenu}) {
         osd: (iconName, text) => showOsd(iconName, _(text)),
         closeUbikitSurfaces: () => {
             clipboardCore()?.quickWindow?.close();
+            activeLauncherPanel()?.close('cleaning');
             closeMenu?.();
         },
         buildOverlay: options => new CleaningOverlay(options),

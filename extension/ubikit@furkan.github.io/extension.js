@@ -2,13 +2,15 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {CleaningMode} from './cleaning/cleaning-mode.js';
+import {activeCleaningMode, CleaningMode} from './cleaning/cleaning-mode.js';
 import {shellCleaningEnv} from './cleaning/shell-env.js';
 import {ClipboardCore} from './clipboard/core.js';
+import {LauncherPanel} from './launcher/launcher-panel.js';
 import {UbikitIndicator} from './panel/indicator.js';
 import {ScratchpadShell} from './scratchpad/scratchpad-shell.js';
 import {shellScratchpadEnv} from './scratchpad/shell-env.js';
 import {ShelfShell} from './shelf/shelf-shell.js';
+import {clipboardCore} from './shortcuts.js';
 
 export default class UbikitExtension extends Extension {
     enable() {
@@ -45,6 +47,23 @@ export default class UbikitExtension extends Extension {
             env: shellScratchpadEnv(),
         });
         this._scratchpad.enable();
+        // The quick panel (spec §7): the shortcut, the Tools card and the settings page open it.
+        this._launcherStates = new Map();
+        this._launcher = new LauncherPanel({
+            client,
+            extensionPath: this.path,
+            getStates: () => this._launcherStates,
+            // The indicator keeps the catalog with only the entries the user may see.
+            getCatalog: () => this._indicator?._catalog ?? null,
+            openers: {
+                quickWindow: () => clipboardCore()?.quickWindow?.open(),
+                cleaning: source => activeCleaningMode()?.start(source),
+            },
+        });
+        this._launcherListener = client.addStatesListener(states => {
+            this._launcherStates = states;
+            this._launcher?.onStates(states);
+        });
     }
 
     disable() {
@@ -59,6 +78,11 @@ export default class UbikitExtension extends Extension {
         this._indicator?.client?.removeStatesListener(this._scratchpadListener);
         this._scratchpadListener = 0;
         this._scratchpadStates = null;
+        this._indicator?.client?.removeStatesListener(this._launcherListener);
+        this._launcherListener = 0;
+        this._launcher?.destroy();
+        this._launcher = null;
+        this._launcherStates = null;
         this._shelfShell?.disable();
         this._shelfShell = null;
         this._indicator?.client?.removeStatesListener(this._shelfListener);

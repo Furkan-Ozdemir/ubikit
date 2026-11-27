@@ -343,3 +343,60 @@
 .ubikit-toggle-destructive:focus { background-color: #e01b24; }
 .ubikit-toggle-destructive:active { background-color: #a51d2d; }
 .ubikit-toggle-hidden-note { spacing: 6px; padding: 4px 8px; }
+
+/* Quick panel (Phase 6, spec §7.3–7.6). The width (420 px) is set in code. */
+.ubikit-launcher {
+    background-color: rgba(30, 30, 30, 0.98);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 22px;
+    padding: 12px 14px;
+    spacing: 10px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.ubikit-launcher-header { spacing: 8px; }
+.ubikit-launcher-title-box { spacing: 6px; }
+.ubikit-launcher-title { font-weight: bold; }
+.ubikit-launcher-edit:checked { background-color: rgba(53, 132, 228, 0.5); }
+.ubikit-launcher-body { spacing: 8px; }
+.ubikit-launcher-tile {
+    padding: 10px 4px 8px;
+    border-radius: 14px;
+    border-left: 3px solid transparent;
+    border-right: 3px solid transparent;
+}
+.ubikit-launcher-tile:hover { background-color: rgba(255, 255, 255, 0.06); }
+.ubikit-launcher-tile-selected,
+.ubikit-launcher-tile-selected:hover { background-color: rgba(53, 132, 228, 0.28); }
+.ubikit-launcher-drop-before { border-left-color: #3584e4; }
+.ubikit-launcher-drop-after { border-right-color: #3584e4; }
+.ubikit-launcher-tile-box { spacing: 6px; }
+.ubikit-launcher-icon { width: 46px; height: 46px; border-radius: 23px; background-color: rgba(255, 255, 255, 0.1); }
+.ubikit-launcher-name { font-size: 0.9em; text-align: center; max-height: 2.6em; }
+.ubikit-launcher-hint { font-size: 0.8em; text-align: center; color: #ff7b63; }
+.ubikit-launcher-badge { font-size: 0.75em; font-feature-settings: "tnum"; color: rgba(255, 255, 255, 0.55); }
+.ubikit-launcher-dot { width: 8px; height: 8px; border-radius: 4px; margin: 2px 6px; background-color: #33d17a; }
+.ubikit-launcher-hide {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border-radius: 9px;
+    background-color: #c01c28;
+    color: #ffffff;
+}
+.ubikit-launcher-hide:hover { background-color: #e01b24; }
+.ubikit-launcher-options {
+    spacing: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.ubikit-launcher-options-title { font-weight: bold; }
+.ubikit-launcher-options-row { spacing: 8px; }
+.ubikit-launcher-option { padding: 4px 8px; font-size: 0.9em; }
+.ubikit-launcher-section { font-size: 0.85em; font-weight: bold; color: rgba(255, 255, 255, 0.6); }
+.ubikit-launcher-chip { padding: 4px 10px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.1); }
+.ubikit-launcher-chip:hover { background-color: rgba(255, 255, 255, 0.16); }
+.ubikit-launcher-chip-box { spacing: 6px; }
+.ubikit-launcher-empty { padding: 12px; text-align: center; color: rgba(255, 255, 255, 0.6); }
+.ubikit-launcher-footer { spacing: 6px; font-size: 0.85em; color: rgba(255, 255, 255, 0.55); }
+.ubikit-launcher-key { padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px; }

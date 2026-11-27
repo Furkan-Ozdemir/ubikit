@@ -3,6 +3,7 @@
 // creates a card while the tab shows it; ids without a factory stay hidden.
 import {CleaningCard} from './cleaning-card.js';
 import {ClipboardCard} from './clipboard-card.js';
+import {LauncherCard} from './launcher-card.js';
 import {ScratchpadCard} from './scratchpad-card.js';
 import {ShelfCard} from './shelf-card.js';
 import {TogglesView} from '../toggles/toggles-view.js';
@@ -34,6 +35,8 @@ registerToolCard('scratchpad', ({client, extensionPath, getStates, closeMenu}) =
     new ScratchpadCard({client, extensionPath, closeMenu, getState: () => getStates().get('scratchpad') ?? null}));
 registerToolCard('cleaning', ({extensionPath, getStates, closeMenu}) =>
     new CleaningCard({extensionPath, closeMenu, getState: () => getStates().get('cleaning_mode') ?? null}));
+registerToolCard('launcher', ({extensionPath, getStates, closeMenu}) =>
+    new LauncherCard({extensionPath, closeMenu, getState: () => getStates().get('quick_launcher') ?? null}));
 // Not a Tools tab card (not in TOOL_CARDS): the Controls tab and the quick
 // panel host the quick toggles view through this registry.
 registerToolCard('toggles', ({client, extensionPath, getStates, closeMenu}) =>

@@ -39,7 +39,7 @@ const TAB_LABELS = {
     tools: () => _('Tools'),
 };
 
-const DURATIONS = [
+export const DURATIONS = [
     [15, () => _('For 15 minutes')],
     [60, () => _('For 1 hour')],
     [180, () => _('For 3 hours')],
