@@ -141,7 +141,7 @@ impl<B: SettingsBackend + 'static> Runtime<B> {
         let mut map = if slot.status == Status::Running {
             slot.feature.state()
         } else {
-            Map::new()
+            slot.feature.stopped_state()
         };
         map.insert("status".into(), json!(slot.status.as_str()));
         if let Some(message) = &slot.message {
@@ -442,6 +442,8 @@ mod tests {
         fail_start: Cell<bool>,
         /// State a feature reads from outside itself (like the sound hub).
         outside: Cell<u32>,
+        /// Set: the feature reports `{"left": true}` while not running.
+        left: Cell<bool>,
     }
 
     struct Fake {
@@ -499,6 +501,13 @@ mod tests {
         }
         async fn settings_changed(&mut self, _ctx: &FeatureCtx<'_>) {
             self.probe.log.borrow_mut().push("settings".into());
+        }
+        fn stopped_state(&self) -> Map<String, Value> {
+            let mut m = Map::new();
+            if self.probe.left.get() {
+                m.insert("left".into(), json!(true));
+            }
+            m
         }
         fn state(&self) -> Map<String, Value> {
             let mut m = Map::new();
@@ -864,6 +873,42 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(status(&rt, "keep_awake"), "stopped");
         assert_eq!(*probe.log.borrow(), vec!["start", "shutdown"]);
+    }
+
+    #[test]
+    fn stopped_states_carry_what_the_feature_leaves_behind() {
+        let (mut rt, probe) = runtime();
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        probe.left.set(true);
+        // Only while not running.
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "running", "count": 0})
+        );
+        let events = block_on(rt.set_installed("keep_awake", false)).unwrap();
+        assert!(events.contains(&Event::StateChanged {
+            feature: "keep_awake".into(),
+            state: json!({"status": "stopped", "left": true})
+        }));
+        // Shutting the daemon down publishes it too, it is not cleared.
+        block_on(rt.set_installed("keep_awake", true)).unwrap();
+        let events = block_on(rt.stop_all());
+        assert_eq!(
+            events,
+            vec![Event::StateChanged {
+                feature: "keep_awake".into(),
+                state: json!({"status": "stopped", "left": true})
+            }]
+        );
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "stopped", "left": true})
+        );
+        probe.left.set(false);
+        assert_eq!(
+            rt.state("keep_awake").unwrap(),
+            json!({"status": "stopped"})
+        );
     }
 
     #[test]
