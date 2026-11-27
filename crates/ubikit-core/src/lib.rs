@@ -9,6 +9,7 @@ pub mod monitor;
 pub mod packages;
 pub mod paths;
 pub mod presets;
+pub mod quick_launcher;
 pub mod runtime;
 pub mod scratchpad;
 pub mod settings;
