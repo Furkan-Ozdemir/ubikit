@@ -175,9 +175,10 @@ export class UbikitClient {
     /**
      * Parsed result, or null after reporting the error. `quiet` calls (lease
      * renewals, history fetches) only log: a feature that just stopped must
-     * not raise an error banner.
+     * not raise an error banner. `onError(message)`, if given, also gets the
+     * service's error text, so a caller can show it in place.
      */
-    async invoke(feature, action, args = {}, {quiet = false} = {}) {
+    async invoke(feature, action, args = {}, {quiet = false, onError = null} = {}) {
         if (!this._proxy || this._versionMismatch())
             return null;
         let json;
@@ -186,11 +187,17 @@ export class UbikitClient {
         } catch (e) {
             if (this._destroyed)
                 return null;
+            const message = messageOf(e);
+            try {
+                onError?.(message);
+            } catch (err) {
+                console.warn(`Ubikit: ${feature}.${action} error handler failed: ${err.message}`);
+            }
             if (quiet) {
-                console.debug(`Ubikit: ${feature}.${action}: ${messageOf(e)}`);
+                console.debug(`Ubikit: ${feature}.${action}: ${message}`);
                 return null;
             }
-            this._report(messageOf(e));
+            this._report(message);
             this._refreshAfterFailure();
             return null;
         }
