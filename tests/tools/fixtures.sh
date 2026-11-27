@@ -100,11 +100,11 @@ ubk_trash_seed() {
 # while it runs.
 _ubk_scratchpad_close() {
     local i
-    pgrep -x ubikit-scratchpad >/dev/null || return 0
+    pgrep -x -u "$(id -u)" ubikit-scratchpad >/dev/null || return 0
     echo "closing the scratchpad window so it saves its notes"
-    pkill -x ubikit-scratchpad
+    pkill -x -u "$(id -u)" ubikit-scratchpad
     for i in $(seq 50); do
-        pgrep -x ubikit-scratchpad >/dev/null || return 0
+        pgrep -x -u "$(id -u)" ubikit-scratchpad >/dev/null || return 0
         sleep 0.2
     done
     echo "ubikit-scratchpad is still running after 10 s; the notes were not touched" >&2
@@ -115,7 +115,7 @@ _ubk_scratchpad_close() {
 # asked only when the scratchpad feature runs (a call would start ubikitd,
 # and a stopped feature holds no notes).
 _ubk_notes_reload() {
-    pgrep -x ubikitd >/dev/null || return 0
+    pgrep -x -u "$(id -u)" ubikitd >/dev/null || return 0
     [[ "$(ubk_state scratchpad 2>/dev/null | jq -r '.status // empty' 2>/dev/null)" == running ]] || return 0
     if ! ubk_invoke scratchpad reload >/dev/null; then
         echo "ubikitd could not reload the scratchpad notes; restart it: systemctl --user restart ubikitd.service" >&2
@@ -123,19 +123,41 @@ _ubk_notes_reload() {
     fi
 }
 
+# The backup (or the no-notes marker), whichever exists.
+_ubk_notes_backup_path() {
+    if [[ -e "$UBK_NOTES_BACKUP" ]]; then
+        echo "$UBK_NOTES_BACKUP"
+    elif [[ -e "$UBK_NOTES_NONE" ]]; then
+        echo "$UBK_NOTES_NONE"
+    fi
+}
+
+# _ubk_notes_backup_retire SUFFIX → moves the backup aside under a dated
+# name (SUFFIX-<unix time>.<ns>); backups are never deleted.
+_ubk_notes_backup_retire() {
+    local old new
+    old="$(_ubk_notes_backup_path)"
+    [[ -n "$old" ]] || return 0
+    new="$old.$1-$(date +%s.%N)"
+    mv -T "$old" "$new" && echo "the backup is kept as $new"
+}
+
 # ubk_notes_backup [--force] → copies the scratchpad notes (with their
 # permissions) to $UBK_SNAP. With no notes it records that, so the restore
-# removes them. An existing backup is kept unless --force is given, so a
-# second run cannot replace the user's notes with acceptance data.
+# removes them. An earlier backup that was not restored yet is kept unless
+# --force is given (then it is moved aside, not deleted), so a second run
+# cannot replace the user's notes with acceptance data.
 ubk_notes_backup() {
-    if [[ "${1:-}" != --force && ( -e "$UBK_NOTES_BACKUP" || -e "$UBK_NOTES_NONE" ) ]]; then
-        echo "a notes backup already exists in $UBK_SNAP; restore it first or pass --force" >&2
+    local old
+    old="$(_ubk_notes_backup_path)"
+    if [[ -n "$old" && "${1:-}" != --force ]]; then
+        echo "an earlier backup from $(date -d "@$(stat -c %Y "$old")" '+%F %T') exists; pass --force to replace it" >&2
         return 1
     fi
     mkdir -p "$UBK_SNAP" && chmod 0700 "$UBK_SNAP" || return 1
     _ubk_scratchpad_close || return 1
     _ubk_notes_reload || return 1
-    rm -rf "$UBK_NOTES_BACKUP" "$UBK_NOTES_NONE"
+    _ubk_notes_backup_retire replaced || return 1
     if [[ -e "$UBK_NOTES" ]]; then
         cp -a "$UBK_NOTES" "$UBK_NOTES_BACKUP" || return 1
         echo "scratchpad notes saved in $UBK_NOTES_BACKUP"
@@ -146,9 +168,10 @@ ubk_notes_backup() {
 }
 
 # ubk_notes_restore → puts the notes back as they were at ubk_notes_backup
-# (removes them if there were none) and lets ubikitd read them again.
+# (removes them if there were none), moves the backup aside so the next
+# ubk_notes_backup starts fresh, and lets ubikitd read the notes again.
 ubk_notes_restore() {
-    if [[ ! -e "$UBK_NOTES_BACKUP" && ! -e "$UBK_NOTES_NONE" ]]; then
+    if [[ -z "$(_ubk_notes_backup_path)" ]]; then
         echo "no notes backup; run ubk_notes_backup first" >&2
         return 1
     fi
@@ -159,5 +182,6 @@ ubk_notes_restore() {
         cp -a "$UBK_NOTES_BACKUP" "$UBK_NOTES" || return 1
     fi
     echo "scratchpad notes restored"
+    _ubk_notes_backup_retire restored || return 1
     _ubk_notes_reload
 }
