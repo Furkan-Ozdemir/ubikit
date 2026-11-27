@@ -29,7 +29,7 @@ pub const ID: &str = "monitor_disk";
 const F: Family = Family::Disk;
 const CAP: Capability = Capability::DiskHealth;
 /// After UDisks2 could not be reached, ejects fail at once this long.
-const UDISKS_RETRY: Duration = Duration::from_secs(30);
+pub(crate) const UDISKS_RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct EjectOutcome {
@@ -50,7 +50,7 @@ pub struct MonitorDisk {
     messages: Messages,
 }
 
-fn unreachable_text() -> String {
+pub(crate) fn unreachable_text() -> String {
     gettext("Cannot reach the disk service")
 }
 
@@ -58,7 +58,7 @@ fn unreachable_text() -> String {
 /// translated text: `Failed` is built by the UDisks source from its
 /// translated messages (never UDisks' raw error text, which can name
 /// the drive's serial number).
-fn eject_message(e: &SourceError) -> String {
+pub(crate) fn eject_message(e: &SourceError) -> String {
     match e {
         SourceError::Failed(text) => text.clone(),
         SourceError::Unavailable(_) => unreachable_text(),
