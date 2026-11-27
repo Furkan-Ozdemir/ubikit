@@ -71,8 +71,9 @@ pub enum Msg {
     Restart(QuitReply),
     /// `Quit` (spec §28): quit the apps, then have systemd stop the unit.
     Quit(QuitReply),
-    /// An app did not quit: the Restart or Quit was given up, the service runs on.
-    QuitAborted,
+    /// The apps quit (`Ok`: the service now leaves) or one did not (`Err`:
+    /// given up, the service runs on); every waiting caller gets it.
+    QuitDone(Result<(), String>),
 }
 
 const SIGINT: i32 = 2;
@@ -127,35 +128,28 @@ async fn serve() -> anyhow::Result<()> {
     let apps = built.apps.clone();
     let unit = built.unit.clone();
     let quitting = built.quitting.clone();
-    // A Restart or Quit is under way: a second one changes nothing.
-    let mut restarting = false;
+    // A second Restart or Quit while one is under way waits for its result.
+    let mut waiters = QuitWaiters::default();
     while let Ok(msg) = rx.recv().await {
         match msg {
             Msg::Restart(reply) => {
-                if restarting {
-                    let _ = reply.send(Ok(()));
-                } else {
-                    restarting = true;
+                if waiters.join(reply) {
                     tracing::info!("restarting");
-                    glib::spawn_future_local(restart(apps.clone(), tx.clone(), reply));
+                    glib::spawn_future_local(restart(apps.clone(), tx.clone()));
                 }
             }
             Msg::Quit(reply) => {
-                if restarting {
-                    let _ = reply.send(Ok(()));
-                } else {
-                    restarting = true;
+                if waiters.join(reply) {
                     tracing::info!("quitting");
                     glib::spawn_future_local(quit(
                         apps.clone(),
                         unit.clone(),
                         quitting.clone(),
                         tx.clone(),
-                        reply,
                     ));
                 }
             }
-            Msg::QuitAborted => restarting = false,
+            Msg::QuitDone(result) => waiters.done(result),
             Msg::Call(call) => handle_call(&mut runtime, &conn, call).await,
             Msg::Testing(call) => handle_testing(
                 fake.as_deref(),
@@ -193,19 +187,40 @@ async fn serve() -> anyhow::Result<()> {
 /// with status 0 and `Restart=always` brings it back (spec §27); the apps
 /// start again, in the new language, the next time they are needed. An app
 /// that does not quit (the scratchpad holds notes disk lacks) gives it up.
-pub async fn restart(
-    apps: Rc<dyn crate::desktop::AppActivator>,
-    tx: async_channel::Sender<Msg>,
-    reply: QuitReply,
-) {
+pub async fn restart(apps: Rc<dyn crate::desktop::AppActivator>, tx: async_channel::Sender<Msg>) {
     if let Err(reason) = quit_apps(apps).await {
         tracing::warn!("restart given up: {reason}");
-        let _ = reply.send(Err(reason));
-        let _ = tx.send(Msg::QuitAborted).await;
+        let _ = tx.send(Msg::QuitDone(Err(reason))).await;
         return;
     }
-    let _ = reply.send(Ok(()));
+    let _ = tx.send(Msg::QuitDone(Ok(()))).await;
     let _ = tx.send(Msg::Shutdown).await;
+}
+
+/// The callers of a Restart or Quit under way; a later one waits for the
+/// same result instead of starting another.
+#[derive(Default)]
+pub struct QuitWaiters {
+    pending: Vec<QuitReply>,
+    under_way: bool,
+}
+
+impl QuitWaiters {
+    /// Adds a caller; true when the sequence must start now.
+    pub fn join(&mut self, reply: QuitReply) -> bool {
+        self.pending.push(reply);
+        !std::mem::replace(&mut self.under_way, true)
+    }
+
+    /// Answers every caller. After `Ok` the service leaves, so it stays under way.
+    pub fn done(&mut self, result: Result<(), String>) {
+        for reply in self.pending.drain(..) {
+            let _ = reply.send(result.clone());
+        }
+        if result.is_err() {
+            self.under_way = false;
+        }
+    }
 }
 
 /// `Quit` (spec §28): the apps quit with their saves (or it is given up),
@@ -219,16 +234,14 @@ pub async fn quit(
     unit: Rc<dyn crate::desktop::ServiceUnit>,
     quitting: Rc<Cell<bool>>,
     tx: async_channel::Sender<Msg>,
-    reply: QuitReply,
 ) {
     if let Err(reason) = quit_apps(apps).await {
         tracing::warn!("quit given up: {reason}");
-        let _ = reply.send(Err(reason));
-        let _ = tx.send(Msg::QuitAborted).await;
+        let _ = tx.send(Msg::QuitDone(Err(reason))).await;
         return;
     }
     quitting.set(true);
-    let _ = reply.send(Ok(()));
+    let _ = tx.send(Msg::QuitDone(Ok(()))).await;
     match unit.stop_own_unit().await {
         Ok(true) => tracing::info!("systemd stops the unit"),
         Ok(false) => {
@@ -507,10 +520,11 @@ mod tests {
         );
     }
 
-    type Answer = futures_channel::oneshot::Receiver<Result<(), String>>;
-
-    fn answer() -> (QuitReply, Answer) {
-        futures_channel::oneshot::channel()
+    fn done(rx: &async_channel::Receiver<Msg>) -> Option<Result<(), String>> {
+        match rx.try_recv() {
+            Ok(Msg::QuitDone(result)) => Some(result),
+            _ => None,
+        }
     }
 
     #[test]
@@ -518,8 +532,7 @@ mod tests {
         use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
         let desktop = FakeDesktop::new();
         let (tx, rx) = async_channel::unbounded::<Msg>();
-        let (reply, mut answer) = answer();
-        futures_executor::block_on(restart(desktop.clone(), tx, reply));
+        futures_executor::block_on(restart(desktop.clone(), tx));
         assert_eq!(
             desktop.calls(),
             vec![
@@ -527,7 +540,7 @@ mod tests {
                 json!({"call": "app_quit", "app": SHELF_APP_ID}),
             ]
         );
-        assert_eq!(answer.try_recv().unwrap(), Some(Ok(())));
+        assert_eq!(done(&rx), Some(Ok(())));
         assert!(matches!(rx.try_recv(), Ok(Msg::Shutdown)));
         assert!(rx.try_recv().is_err());
     }
@@ -539,14 +552,7 @@ mod tests {
         desktop.set_unit_stoppable(true);
         let (tx, rx) = async_channel::unbounded::<Msg>();
         let quitting = Rc::new(Cell::new(false));
-        let (reply, mut answer) = answer();
-        futures_executor::block_on(quit(
-            desktop.clone(),
-            desktop.clone(),
-            quitting.clone(),
-            tx,
-            reply,
-        ));
+        futures_executor::block_on(quit(desktop.clone(), desktop.clone(), quitting.clone(), tx));
         assert_eq!(
             desktop.calls(),
             vec![
@@ -555,7 +561,7 @@ mod tests {
                 json!({"call": "unit_stop"}),
             ]
         );
-        assert_eq!(answer.try_recv().unwrap(), Some(Ok(())));
+        assert_eq!(done(&rx), Some(Ok(())));
         // The features' stopped states say it was a Quit (cleaning lock, §28).
         assert!(quitting.get());
         // systemd stops the unit (SIGTERM → Shutdown); Restart=always does not apply.
@@ -566,15 +572,14 @@ mod tests {
     fn quit_without_systemd_shuts_down_itself() {
         let desktop = FakeDesktop::new();
         let (tx, rx) = async_channel::unbounded::<Msg>();
-        let (reply, _answer) = answer();
         futures_executor::block_on(quit(
             desktop.clone(),
             desktop.clone(),
             Rc::new(Cell::new(false)),
             tx,
-            reply,
         ));
         assert_eq!(desktop.calls().last(), Some(&json!({"call": "unit_stop"})));
+        assert_eq!(done(&rx), Some(Ok(())));
         assert!(matches!(rx.try_recv(), Ok(Msg::Shutdown)));
         assert!(rx.try_recv().is_err());
     }
@@ -588,28 +593,47 @@ mod tests {
             desktop.fail_quit(SCRATCHPAD_APP_ID);
             let (tx, rx) = async_channel::unbounded::<Msg>();
             let quitting = Rc::new(Cell::new(false));
-            let (reply, mut answer) = answer();
             if restarting {
-                futures_executor::block_on(restart(desktop.clone(), tx, reply));
+                futures_executor::block_on(restart(desktop.clone(), tx));
             } else {
                 futures_executor::block_on(quit(
                     desktop.clone(),
                     desktop.clone(),
                     quitting.clone(),
                     tx,
-                    reply,
                 ));
             }
             assert_eq!(
-                answer.try_recv().unwrap(),
+                done(&rx),
                 Some(Err("The scratchpad has unsaved notes".to_string()))
             );
             // The service keeps running: no stop, no shutdown.
             assert!(!desktop.calls().contains(&json!({"call": "unit_stop"})));
             assert!(!quitting.get());
-            assert!(matches!(rx.try_recv(), Ok(Msg::QuitAborted)));
             assert!(rx.try_recv().is_err());
         }
+    }
+
+    #[test]
+    fn a_second_caller_waits_for_the_same_result() {
+        let mut waiters = QuitWaiters::default();
+        let (first, mut first_answer) = oneshot::channel();
+        let (second, mut second_answer) = oneshot::channel();
+        assert!(waiters.join(first));
+        assert!(!waiters.join(second), "no second sequence");
+        assert_eq!(second_answer.try_recv().unwrap(), None, "no answer yet");
+        let given_up = Err("The scratchpad has unsaved notes".to_string());
+        waiters.done(given_up.clone());
+        assert_eq!(first_answer.try_recv().unwrap(), Some(given_up.clone()));
+        assert_eq!(second_answer.try_recv().unwrap(), Some(given_up));
+        // Given up: the next one starts again.
+        let (third, mut third_answer) = oneshot::channel();
+        assert!(waiters.join(third));
+        waiters.done(Ok(()));
+        assert_eq!(third_answer.try_recv().unwrap(), Some(Ok(())));
+        // The service leaves: a late caller waits for nothing new to start.
+        let (late, _late_answer) = oneshot::channel();
+        assert!(!waiters.join(late));
     }
 
     #[test]
