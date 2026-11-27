@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! ubikit-scratchpad: the Scratchpad window, D-Bus activated by ubikitd
 //! (spec §10.2). ubikitd calls the parameterless GApplication actions show,
-//! hide and toggle; the extension places the window.
+//! hide, toggle and quit (§27); the extension places the window.
 
 mod client;
 mod editor;
@@ -59,10 +59,12 @@ fn main() -> glib::ExitCode {
 }
 
 fn install_actions(app: &adw::Application, ui: &Rc<ScratchpadUi>) {
-    let actions: [(&str, window::UiAction); 3] = [
+    let actions: [(&str, window::UiAction); 4] = [
         ("show", |ui| ui.show()),
         ("hide", |ui| ui.request_hide(true)),
         ("toggle", |ui| ui.toggle()),
+        // ubikitd's Restart (spec §27): the SIGTERM path, saves first.
+        ("quit", |ui| ui.terminate(TERM_GRACE_MS)),
     ];
     for (name, f) in actions {
         let action = gio::SimpleAction::new(name, None);
