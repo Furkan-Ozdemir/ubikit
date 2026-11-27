@@ -2,6 +2,10 @@
 // The extension's language option (spec §27): the gettext wrapper follows
 // the `language` key, and a change rebuilds the UI, never while cleaning
 // mode is busy. Run: gjs -m tests/extension/language.test.js
+/* global TextDecoder */
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
 import {_, ngettext, pgettext, setTranslator} from '../../extension/ubikit@furkan.github.io/i18n/gettext.js';
 import {LanguageController, normalizeLanguage} from '../../extension/ubikit@furkan.github.io/i18n/language.js';
 import {Catalog} from '../../extension/ubikit@furkan.github.io/i18n/mo.js';
@@ -202,6 +206,37 @@ test('setTranslator(null) is English', () => {
     eq(_('Language'), 'sys:Language');
     setTranslator(null);
     eq(_('Language'), 'Language');
+});
+
+/** Every .js file under `dir`, recursively. */
+function jsFiles(dir) {
+    const out = [];
+    const children = dir.enumerate_children('standard::name,standard::type', Gio.FileQueryInfoFlags.NONE, null);
+    for (let info = children.next_file(null); info; info = children.next_file(null)) {
+        const child = dir.get_child(info.get_name());
+        if (info.get_file_type() === Gio.FileType.DIRECTORY)
+            out.push(...jsFiles(child));
+        else if (info.get_name().endsWith('.js'))
+            out.push(child);
+    }
+    return out;
+}
+
+test('every translated string goes through the wrapper', () => {
+    const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
+    const root = Gio.File.new_for_path(GLib.build_filenamev([here, '..', '..', 'extension', 'ubikit@furkan.github.io']));
+    const offenders = [];
+    let wrapped = 0;
+    for (const file of jsFiles(root)) {
+        const text = new TextDecoder().decode(file.load_contents(null)[1]);
+        const name = root.get_relative_path(file);
+        if (/\b(?:gettext|ngettext|pgettext)\b[^;]*from 'resource:\/\/\/org\/gnome\/shell\/extensions\/extension\.js'/.test(text))
+            offenders.push(name);
+        if (/from '(?:\.\.?\/)+(?:i18n\/)?gettext\.js'/.test(text))
+            wrapped++;
+    }
+    eq(offenders, []);
+    ok(wrapped >= 21, `only ${wrapped} files use the wrapper`);
 });
 
 done();

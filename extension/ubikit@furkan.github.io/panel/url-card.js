@@ -6,7 +6,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_} from '../i18n/gettext.js';
 
 import {writeClipboard} from '../clipboard/source.js';
 import {readMime} from '../clipboard/watcher.js';

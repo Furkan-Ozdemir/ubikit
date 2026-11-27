@@ -8,7 +8,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import {gettext as _, ngettext} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_, ngettext} from '../i18n/gettext.js';
 
 import {allHidden, FAIL_SHOW_MS, initialUi, noteResults, onCancel, onClick, onConfirm, onReply, ROW_IDS, rowModels}
     from './toggles-model.js';

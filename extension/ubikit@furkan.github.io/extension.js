@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {activeCleaningMode, CleaningMode} from './cleaning/cleaning-mode.js';
@@ -11,10 +14,89 @@ import {ScratchpadShell} from './scratchpad/scratchpad-shell.js';
 import {shellScratchpadEnv} from './scratchpad/shell-env.js';
 import {ShelfShell} from './shelf/shelf-shell.js';
 import {clipboardCore} from './shortcuts.js';
+import {LANGUAGE_KEY, LanguageController} from './i18n/language.js';
+import {parseMo} from './i18n/mo.js';
+
+const ROOT_SCHEMA = 'io.github.furkan.Ubikit';
 
 export default class UbikitExtension extends Extension {
     enable() {
         this.initTranslations('ubikit');
+        this._rebuildId = 0;
+        this._rebuildWaiting = false;
+        // Ubikit's language (spec §27): a change rebuilds the UI below.
+        this._language = new LanguageController({
+            settings: this._openLanguageSettings(),
+            system: {
+                gettext: msgid => this.gettext(msgid),
+                ngettext: (msgid, msgidPlural, n) => this.ngettext(msgid, msgidPlural, n),
+                pgettext: (context, msgid) => this.pgettext(context, msgid),
+            },
+            loadCatalog: language => this._loadCatalog(language),
+            rebuild: () => this._scheduleRebuild(),
+            isBusy: () => this._cleaning?.busy ?? false,
+        });
+        this._build();
+    }
+
+    disable() {
+        if (this._rebuildId) {
+            GLib.source_remove(this._rebuildId);
+            this._rebuildId = 0;
+        }
+        this._rebuildWaiting = false;
+        this._teardown();
+        this._language?.destroy();
+        this._language = null;
+    }
+
+    /** The root schema, read-only and only for `language`; null without it. */
+    _openLanguageSettings() {
+        try {
+            const settings = this.getSettings(ROOT_SCHEMA);
+            return settings.settings_schema.has_key(LANGUAGE_KEY) ? settings : null;
+        } catch (e) {
+            console.warn(`Ubikit: ${e.message}`);
+            return null;
+        }
+    }
+
+    /** ubikit.mo of `language`, from the directory initTranslations() binds. */
+    _loadCatalog(language) {
+        const own = this.dir.get_child('locale');
+        const base = own.query_exists(null) ? own : Gio.File.new_for_path(Config.LOCALEDIR);
+        const file = base.get_child(language).get_child('LC_MESSAGES').get_child('ubikit.mo');
+        if (!file.query_exists(null))
+            return null;
+        const [, bytes] = file.load_contents(null);
+        return parseMo(bytes);
+    }
+
+    /** Rebuilds once, when the main loop is idle; never under a cleaning lock. */
+    _scheduleRebuild() {
+        if (this._rebuildId)
+            return;
+        this._rebuildId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._rebuildId = 0;
+            if (this._cleaning?.busy) {
+                this._rebuildWaiting = true;
+            } else {
+                this._teardown();
+                this._build();
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _onCleaningIdle() {
+        this._language?.onIdle();
+        if (this._rebuildWaiting) {
+            this._rebuildWaiting = false;
+            this._scheduleRebuild();
+        }
+    }
+
+    _build() {
         this._indicator = new UbikitIndicator(this);
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         const client = this._indicator.client;
@@ -34,6 +116,7 @@ export default class UbikitExtension extends Extension {
         this._cleaning = new CleaningMode({
             client,
             env: shellCleaningEnv({closeMenu: () => this._indicator?.menu.close()}),
+            onIdle: () => this._onCleaningIdle(),
         });
         this._cleaningListener = client.addStatesListener(states => this._cleaning?.onStates(states));
         // Places the scratchpad window from the frame the daemon keeps (D36).
@@ -66,7 +149,7 @@ export default class UbikitExtension extends Extension {
         });
     }
 
-    disable() {
+    _teardown() {
         // First: a running lock ends synchronously, before anything else goes (spec §9.2).
         this._cleaning?.destroy();
         this._cleaning = null;

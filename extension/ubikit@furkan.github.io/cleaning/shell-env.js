@@ -6,7 +6,7 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 
-import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_} from '../i18n/gettext.js';
 import * as LoginManager from 'resource:///org/gnome/shell/misc/loginManager.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 

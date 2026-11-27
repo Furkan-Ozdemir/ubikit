@@ -4,7 +4,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 
-import {gettext as _, ngettext, pgettext} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {_, ngettext, pgettext} from '../i18n/gettext.js';
 
 import {scratchpadCardModel} from '../scratchpad/scratchpad-model.js';
 
