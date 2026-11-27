@@ -381,7 +381,7 @@ export class LauncherPanel {
             child: icon}));
         const name = new St.Label({style_class: 'ubikit-launcher-name', x_expand: true});
         name.clutter_text.line_wrap = true;
-        // Two lines at most (the CSS max-height), then an ellipsis.
+        // Two lines (the CSS height), then an ellipsis.
         name.clutter_text.ellipsize = Pango.EllipsizeMode.END;
         column.add_child(name);
         const hint = new St.Label({style_class: 'ubikit-launcher-hint', x_expand: true, visible: false});
