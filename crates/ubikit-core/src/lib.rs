@@ -14,6 +14,7 @@ pub mod settings;
 pub mod shelf;
 pub mod sound;
 pub mod text;
+pub mod toggles;
 pub mod transfer;
 pub mod unique_name;
 pub mod url_clean;
