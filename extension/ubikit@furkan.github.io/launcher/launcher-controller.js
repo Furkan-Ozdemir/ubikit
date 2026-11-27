@@ -3,7 +3,7 @@
 // a tile does, the key table, the Esc chain, edit mode and the layout sent to
 // the daemon. Every Shell call goes through the injected view, openers and
 // timers, so this file imports only pure modules.
-import {available, dismissesOnOutside, escapeStep, gridIndex, hasOptions, hiddenChips, hideItem, keyAction,
+import {available, dismissesOnOutside, emptyState, escapeStep, gridIndex, hasOptions, hiddenChips, hideItem, keyAction,
     launchDelay, moveItem, moveTo, restoreItem, RUN, tiles} from './launcher-model.js';
 import {followSeq} from '../ui/surface-model.js';
 
@@ -276,9 +276,6 @@ export class LauncherController {
         this._selected = Math.max(0, Math.min(this._selected, shown.length - 1));
         if (this._options !== null && !shown.some(t => t.id === this._options))
             this._options = null;
-        let empty = null;
-        if (shown.length === 0)
-            empty = chips.length > 0 ? 'all-hidden' : 'none-installed';
         this._view.render({
             tiles: shown,
             chips,
@@ -286,7 +283,7 @@ export class LauncherController {
             editing: this._editing,
             hosted: this._hosted?.card ?? null,
             options: this._options,
-            empty,
+            empty: emptyState(this._currentLayout(), this._features(), this._states()),
         });
     }
 

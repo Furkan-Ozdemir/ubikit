@@ -364,6 +364,13 @@ await atest('empty panels say why', () => {
     b.controller.open();
     eq(b.view.model.tiles, []);
     eq(b.view.model.empty, 'all-hidden');
+    // Installed but stopped is not "nothing installed".
+    b.states.set('quick_launcher', {...b.states.get('quick_launcher'), hidden: []});
+    for (const id of SHOWN)
+        b.states.set(id, {status: 'stopped'});
+    b.controller.onStates(b.states);
+    eq(b.view.model.tiles, []);
+    eq(b.view.model.empty, 'all-hidden');
     b.features = [];
     b.controller.onStates(b.states);
     eq(b.view.model.empty, 'none-installed');

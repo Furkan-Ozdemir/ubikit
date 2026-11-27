@@ -89,6 +89,23 @@ export function hiddenChips(layout, features, states) {
         .map(id => ({id, name: featureOf(id, features).name ?? id}));
 }
 
+/**
+ * Why the grid is empty (spec §7.3): null when it has tiles; 'none-installed'
+ * when no RUN item has a visible, implemented and installed catalog entry
+ * (the Features hub button); 'all-hidden' otherwise, stopped tools included.
+ *
+ * @returns {null|'all-hidden'|'none-installed'}
+ */
+export function emptyState(layout, features, states) {
+    if (tiles(layout, features, states).length > 0)
+        return null;
+    const installed = Object.keys(RUN).some(id => {
+        const feature = featureOf(id, features);
+        return feature?.implemented === true && feature.installed === true;
+    });
+    return installed ? 'all-hidden' : 'none-installed';
+}
+
 /** Vorssaint QuickToolsSupport.gridIndex: no wrapping; a short last row takes Down from the row above. */
 export function gridIndex(index, key, count, columns = COLUMNS) {
     if (count <= 0)

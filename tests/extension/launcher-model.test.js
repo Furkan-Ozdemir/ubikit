@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The pure rules of the quick panel (spec §7.2–7.7, §19.4).
 // Run: gjs -m tests/extension/launcher-model.test.js
-import {available, dismissesOnOutside, dotOn, escapeStep, gridIndex, hasOptions, hiddenChips, hideItem, keyAction,
+import {available, dismissesOnOutside, dotOn, emptyState, escapeStep, gridIndex, hasOptions, hiddenChips, hideItem, keyAction,
     launchDelay, moveItem, moveTo, restoreItem, RUN, tiles}
     from '../../extension/ubikit@furkan.github.io/launcher/launcher-model.js';
 import {done, eq, ok, readJson, test} from './harness.js';
@@ -151,6 +151,19 @@ test('moving keeps hidden and unavailable items in place', () => {
     eq(moveTo(layout, 'a', 2, ['a', 'b', 'c']), {order: ['b', 'h', 'c', 'u', 'a'], hidden: ['h']});
     eq(moveTo(layout, 'a', 99, ['a', 'b', 'c']), {order: ['b', 'h', 'c', 'u', 'a'], hidden: ['h']});
     eq(moveTo(layout, 'b', 1, ['a', 'b', 'c']), layout);
+});
+
+test('the empty state offers the hub only when no tool is installed', () => {
+    const layout = {order: ['keep_awake', 'mic_mute', 'screen_ocr'], hidden: []};
+    const states = new Map([['keep_awake', {status: 'stopped'}]]);
+    eq(emptyState(layout, [feature('keep_awake', {state: {status: 'stopped'}})], states), 'all-hidden',
+        'installed but stopped → all-hidden');
+    eq(emptyState({...layout, hidden: ['keep_awake']}, [feature('keep_awake')], new Map()), 'all-hidden');
+    eq(emptyState(layout, [feature('keep_awake')], new Map()), null);
+    eq(emptyState(layout, [feature('keep_awake', {installed: false}), feature('mic_mute', {implemented: false}),
+        feature('screen_ocr')], new Map()), 'none-installed');
+    eq(emptyState(layout, [feature('keep_awake', {planned: false})], new Map()), 'none-installed');
+    eq(emptyState(layout, [], new Map()), 'none-installed');
 });
 
 test('launch delays and outside clicks', () => {
