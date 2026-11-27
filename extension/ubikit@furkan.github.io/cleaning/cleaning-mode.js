@@ -38,10 +38,12 @@ export class CleaningMode {
      * @param {object} p
      * @param {object} p.client dbus/client.js (invoke)
      * @param {object} p.env shellCleaningEnv()
+     * @param {function(): void} [p.onIdle] called each time a start or lock is over (spec §27)
      */
-    constructor({client, env}) {
+    constructor({client, env, onIdle = null}) {
         this._client = client;
         this._env = env;
+        this._onIdle = onIdle;
         this._destroyed = false;
         // 'idle' → 'waiting' (for the mouse button, before locking) → 'locked' → 'stopping' → 'idle'
         this._phase = 'idle';
@@ -59,6 +61,11 @@ export class CleaningMode {
 
     get active() {
         return this._lock !== null;
+    }
+
+    /** From start() until the lock is over (or did not happen). */
+    get busy() {
+        return this._phase !== 'idle';
     }
 
     /**
@@ -189,6 +196,7 @@ export class CleaningMode {
             env.bell(_('Could not lock the keyboard'));
             env.osd('dialog-warning-symbolic', _('Could not lock the keyboard'));
             this._report(false, 'grab_failed');
+            this._becameIdle();
             return false;
         }
         const lock = {surface, overlay, counter: new UnlockCounter(), minutes, elapsed: 0,
@@ -277,6 +285,18 @@ export class CleaningMode {
         this._report(false, reason);
         if (reason === 'timeout')
             env.osd('input-keyboard-symbolic', _('Cleaning mode ended on its own'));
+        this._becameIdle();
+    }
+
+    /** Tells the owner, except while the extension is going away (destroy). */
+    _becameIdle() {
+        if (this._destroyed || !this._onIdle)
+            return;
+        try {
+            this._onIdle();
+        } catch (e) {
+            console.warn(`Ubikit: cleaning mode idle handler failed: ${e.message}`);
+        }
     }
 
     /** report_active, best effort: errors are ignored (§18). */

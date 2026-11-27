@@ -437,6 +437,37 @@ await atest('a failing report is ignored', async () => {
     mode.destroy();
 });
 
+await atest('busy from the start until idle again, then onIdle (spec §27)', async () => {
+    const timers = new FakeTimers();
+    const env = new FakeCleaningEnv(timers);
+    const client = {invoke: () => Promise.resolve({})};
+    const idles = [];
+    const mode = new CleaningMode({client, env, onIdle: () => idles.push(mode.busy)});
+    mode.onStates(statesOf({}));
+    eq(mode.busy, false);
+    env.buttonsHeld = true;
+    const started = mode.start('panel');
+    eq(mode.busy, true, 'waiting for the mouse counts as busy');
+    env.buttonsHeld = false;
+    timers.advance(15);
+    eq(await started, true);
+    eq(mode.busy, true);
+    mode.stop('escape');
+    eq(mode.busy, false);
+    eq(idles, [false]);
+
+    // A lock that cannot start is idle again too.
+    env.keyboard = false;
+    eq(await mode.start('panel'), false);
+    eq(idles, [false, false]);
+
+    // destroy (disable) is not an idle moment: nothing is rebuilt while the extension goes.
+    env.keyboard = true;
+    eq(await mode.start('panel'), true);
+    mode.destroy();
+    eq(idles, [false, false]);
+});
+
 if (failures > 0) {
     printerr(`${failures} test(s) failed`);
     System.exit(1);
