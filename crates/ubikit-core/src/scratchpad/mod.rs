@@ -349,11 +349,17 @@ mod tests {
         ];
         assert_eq!(next_default_number(&pads, T), 2);
         assert_eq!(default_name(T, 2), "Scratchpad 2");
+        // A translation that lost its %d still ends at once.
+        let same = [pad("a", "Scratchpad", ""), pad("b", "Scratchpad", "")];
+        assert_eq!(next_default_number(&same, "Scratchpad"), 3);
     }
 
     #[test]
     fn twelve_pads_at_most_and_new_ones_are_selected() {
         let mut d = Document::fresh("p0".into(), T);
+        assert_eq!(d.create("p0".into(), T), Err(PadError::UnknownId));
+        assert_eq!(d.create(String::new(), T), Err(PadError::UnknownId));
+        assert_eq!(d.pads.len(), 1);
         for i in 1..12 {
             d.create(format!("p{i}"), T).unwrap();
         }
@@ -446,12 +452,23 @@ mod tests {
     fn reorder_needs_every_id_once() {
         let mut d = doc(&["a", "b", "c"], "a");
         assert_eq!(d.reorder(&ids(&["c", "a", "b"])), Ok(true));
+        let order = |d: &Document| d.pads.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        assert_eq!(order(&d), ids(&["c", "a", "b"]));
+        assert_eq!(d.reorder(&ids(&["c", "a", "b"])), Ok(false));
         assert_eq!(d.reorder(&ids(&["a", "b"])), Err(PadError::NotPermutation));
         assert_eq!(
             d.reorder(&ids(&["a", "a", "b"])),
             Err(PadError::NotPermutation)
         );
+        assert_eq!(
+            d.reorder(&ids(&["a", "b", "x"])),
+            Err(PadError::NotPermutation)
+        );
+        assert_eq!(order(&d), ids(&["c", "a", "b"]));
         assert!(!d.requires_close_confirmation("a"));
+        d.save("a", "x", 1.0).unwrap();
+        assert!(d.requires_close_confirmation("a"));
+        assert!(!d.requires_close_confirmation("nope"));
     }
 
     #[test]

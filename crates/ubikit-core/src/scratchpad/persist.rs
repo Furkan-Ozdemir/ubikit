@@ -244,17 +244,46 @@ mod tests {
     use super::*;
     use crate::scratchpad::{Document, Pad, MAX_DOC_BYTES};
     use std::fs;
+    use std::ops::Deref;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
-    fn temp(name: &str) -> PathBuf {
+    /// A fresh temp folder, removed when the test ends.
+    struct Temp(PathBuf);
+
+    impl Deref for Temp {
+        type Target = Path;
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for Temp {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700));
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp(name: &str) -> Temp {
         let d =
             std::env::temp_dir().join(format!("ubikit-scratchpad-{}-{name}", std::process::id()));
         let _ = fs::set_permissions(&d, fs::Permissions::from_mode(0o700));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
-        d
+        Temp(d)
+    }
+
+    /// Permission bits do not stop root.
+    fn is_root() -> bool {
+        // SAFETY: geteuid has no preconditions.
+        unsafe { libc::geteuid() == 0 }
     }
 
     fn sample() -> Document {
@@ -283,12 +312,37 @@ mod tests {
 
     #[test]
     fn round_trip_with_private_modes() {
-        let dir = temp("round-trip").join("scratchpad");
+        let root = temp("round-trip");
+        let dir = root.join("scratchpad");
         let d = sample();
         write(&dir, &to_bytes(&d)).unwrap();
-        assert_eq!(load(&dir), Loaded::Doc(d));
+        assert_eq!(load(&dir), Loaded::Doc(d.clone()));
         assert_eq!(mode(&dir.join(FILE)), 0o600);
         assert_eq!(mode(&dir), 0o700);
+
+        fs::set_permissions(dir.join(FILE), fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        write(&dir, &to_bytes(&d)).unwrap();
+        assert_eq!(mode(&dir.join(FILE)), 0o600);
+        assert_eq!(mode(&dir), 0o700);
+    }
+
+    #[test]
+    fn a_file_without_read_permission_is_unreadable_and_kept() {
+        if is_root() {
+            return;
+        }
+        let dir = temp("no-permission");
+        let path = dir.join(FILE);
+        let bytes = to_bytes(&sample());
+        fs::write(&path, &bytes).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(
+            load(&dir),
+            Loaded::Unreadable(Unreadable::Io(io::ErrorKind::PermissionDenied))
+        );
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 
     #[test]
@@ -458,6 +512,9 @@ mod tests {
     fn write_fails_in_a_read_only_folder() {
         // write() re-applies 0700 to its own folder (§12), so the read-only
         // folder is the one that has to hold it.
+        if is_root() {
+            return;
+        }
         let parent = temp("read-only");
         let dir = parent.join("scratchpad");
         fs::set_permissions(&parent, fs::Permissions::from_mode(0o500)).unwrap();
