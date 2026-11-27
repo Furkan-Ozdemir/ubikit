@@ -14,7 +14,10 @@ pub fn init() {
         home.as_deref(),
         std::env::var_os("UBIKIT_LOCALEDIR"),
     );
-    // SAFETY: called first thing in main, before any other thread exists.
+    // SAFETY: called once at start-up, before any thread of ours. Reading the
+    // `language` key may have started dconf's worker thread, which reads the
+    // environment (the bus address) while `apply` and setlocale run; glibc
+    // keeps the arrays a concurrent reader walks valid, so this is benign.
     unsafe { setlocale(LocaleCategory::LcAll, "") };
     if let Err(e) = bindtextdomain(DOMAIN, dir) {
         eprintln!("ubikit-shelf: cannot bind translations: {e}");
@@ -25,7 +28,7 @@ pub fn init() {
 
 /// The root `language` key (spec §27); `None` without the schema or the key,
 /// which `language::apply` treats as `system`. GSettings may start dconf's
-/// worker thread here; it does not read the environment `apply` then sets.
+/// worker thread here (see the SAFETY note in `init`).
 fn language_key() -> Option<String> {
     use ubikit_core::{catalog::ROOT_SCHEMA, settings::KEY_LANGUAGE};
     let schema = gio::SettingsSchemaSource::default()?.lookup(ROOT_SCHEMA, true)?;
