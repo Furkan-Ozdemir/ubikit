@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Scratchpad document rules (spec §10.5): pads, names and limits.
 
+pub mod marks;
 pub mod persist;
 pub mod retention;
 
