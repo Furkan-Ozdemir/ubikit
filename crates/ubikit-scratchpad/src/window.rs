@@ -1720,14 +1720,20 @@ async fn merge_document(weak: Weak<ScratchpadUi>, client: Client, doc: Value) {
     ui.set_save_notice(None);
     // The window's text is kept (as copies where the file differs).
     ui.unwritten.borrow_mut().merged();
+    // A new process (or a file turned readable) came in meanwhile: the
+    // reload's own merge sends selection and order to it, after it has seen
+    // this window's pads.
+    let reloading = ui.reload_after.get();
     ui.done_loading();
-    if let Some(pad) = ui.current() {
-        if !is_window_only(&pad.id) {
-            ui.send("select", json!({"id": pad.id}));
+    if !reloading {
+        if let Some(pad) = ui.current() {
+            if !is_window_only(&pad.id) {
+                ui.send("select", json!({"id": pad.id}));
+            }
         }
+        // Keep the window's order once every pad is in the document.
+        ui.reordered();
     }
-    // Keep the window's order once every pad is in the document.
-    ui.reordered();
     ui.update_tabs();
 }
 
