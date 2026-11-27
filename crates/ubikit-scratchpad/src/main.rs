@@ -63,8 +63,9 @@ fn install_actions(app: &adw::Application, ui: &Rc<ScratchpadUi>) {
         ("show", |ui| ui.show()),
         ("hide", |ui| ui.request_hide(true)),
         ("toggle", |ui| ui.toggle()),
-        // ubikitd's Restart (spec §27): the SIGTERM path, saves first.
-        ("quit", |ui| ui.terminate(TERM_GRACE_MS)),
+        // ubikitd's Restart and Quit (spec §27, §28): leaves only once
+        // everything is saved; SIGTERM keeps the best-effort `terminate`.
+        ("quit", |ui| ui.quit_saved()),
     ];
     for (name, f) in actions {
         let action = gio::SimpleAction::new(name, None);

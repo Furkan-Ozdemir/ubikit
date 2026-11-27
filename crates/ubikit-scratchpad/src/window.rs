@@ -23,8 +23,9 @@ use crate::export;
 use crate::format_bar;
 use crate::i18n::fill;
 use crate::logic::{
-    after_flush, band, discard_confirmed, hide_request, merge, opacity_alpha, tab_title, Band,
-    BandAction, FocusHold, HideStep, PadAction, SaveQueue, Settle, Unwritten, WindowPad, COPIED_MS,
+    after_flush, after_quit_saves, band, discard_confirmed, hide_request, merge, opacity_alpha,
+    quit_step, tab_title, Band, BandAction, FocusHold, HideStep, PadAction, QuitStep, SaveQueue,
+    Settle, Unwritten, WindowPad, COPIED_MS,
 };
 use crate::preview::Preview;
 
@@ -800,6 +801,51 @@ impl ScratchpadUi {
         *self.focus_hold.borrow_mut() = FocusHold::default();
         self.send("report_visible", json!({"visible": false}));
         w.window.destroy();
+    }
+
+    /// ubikitd's Restart and Quit (§27, §28): leaves only once disk has
+    /// everything the window shows. Otherwise the window stays with its band
+    /// (and "Unsaved notes will be lost." for a stranded one) and the app
+    /// keeps its bus name, so ubikitd gives up and keeps running.
+    pub fn quit_saved(&self) {
+        let step = quit_step(
+            self.has_window_only(),
+            self.unwritten.borrow().active(),
+            self.holds_text(),
+            self.queue.borrow().has_unsaved(),
+        );
+        match step {
+            QuitStep::Leave => return self.app.quit(),
+            QuitStep::Refuse => return self.refuse_quit(),
+            QuitStep::Save => {}
+        }
+        if let Some(id) = self.save_timer.borrow_mut().take() {
+            id.remove();
+        }
+        let items = self.queue.borrow_mut().flush();
+        let weak = self.me.clone();
+        let client = self.client();
+        glib::spawn_future_local(async move {
+            let saves = items
+                .into_iter()
+                .map(|(id, text)| save_one(weak.clone(), client.clone(), id, text));
+            let all_ok = join_all(saves).await.into_iter().all(|ok| ok);
+            let Some(ui) = weak.upgrade() else { return };
+            let unsaved = ui.queue.borrow().has_unsaved();
+            let unwritten = ui.unwritten.borrow().active();
+            match after_quit_saves(all_ok, unsaved, unwritten) {
+                QuitStep::Leave => ui.app.quit(),
+                _ => ui.refuse_quit(),
+            }
+        });
+    }
+
+    fn refuse_quit(&self) {
+        eprintln!("ubikit-scratchpad: quit refused, the window holds unsaved notes");
+        self.show();
+        if self.holds_text() {
+            self.ask_discard();
+        }
     }
 
     /// SIGTERM (§21): try to send what is unsent, then leave.

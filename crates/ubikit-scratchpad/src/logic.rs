@@ -344,6 +344,38 @@ pub fn after_flush(all_ok: bool, unsaved: bool, refocused: bool) -> HideStep {
     }
 }
 
+/// ubikitd's Restart and Quit (spec §27, §28) ask the app to leave; unlike
+/// SIGTERM (logout, §21) it leaves only when disk has everything it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuitStep {
+    /// Stay, show the window and its band (or "Unsaved notes will be
+    /// lost."); ubikitd then gives up and keeps running.
+    Refuse,
+    /// Send what is queued first, then decide with `after_quit_saves`.
+    Save,
+    Leave,
+}
+
+/// `window_only`: pads that exist only in the window; `unwritten`: the
+/// daemon accepted text it could not write; `holds_text`: the stranded band.
+pub fn quit_step(window_only: bool, unwritten: bool, holds_text: bool, queued: bool) -> QuitStep {
+    if window_only || unwritten || holds_text {
+        QuitStep::Refuse
+    } else if queued {
+        QuitStep::Save
+    } else {
+        QuitStep::Leave
+    }
+}
+
+pub fn after_quit_saves(all_ok: bool, unsaved: bool, unwritten: bool) -> QuitStep {
+    if all_ok && !unsaved && !unwritten {
+        QuitStep::Leave
+    } else {
+        QuitStep::Refuse
+    }
+}
+
 /// The response of the "Unsaved notes will be lost." dialog that hides.
 pub fn discard_confirmed(response: &str) -> bool {
     response == "close"
@@ -507,6 +539,30 @@ pub fn changed_span(old: &str, new: &str) -> (usize, usize, String) {
         .count();
     let inserted: String = b[prefix..b.len() - suffix].iter().collect();
     (prefix, a.len() - suffix, inserted)
+}
+
+#[cfg(test)]
+mod quit_tests {
+    use super::*;
+
+    #[test]
+    fn quit_refuses_while_the_window_holds_text_disk_lacks() {
+        assert_eq!(quit_step(false, false, false, false), QuitStep::Leave);
+        assert_eq!(quit_step(false, false, false, true), QuitStep::Save);
+        // Window-only pads, writes that fail, the stranded band.
+        assert_eq!(quit_step(true, false, false, false), QuitStep::Refuse);
+        assert_eq!(quit_step(false, true, false, true), QuitStep::Refuse);
+        assert_eq!(quit_step(false, false, true, false), QuitStep::Refuse);
+    }
+
+    #[test]
+    fn quit_leaves_only_after_every_save_landed() {
+        assert_eq!(after_quit_saves(true, false, false), QuitStep::Leave);
+        assert_eq!(after_quit_saves(false, false, false), QuitStep::Refuse);
+        // Typed while saving, or the daemon only accepted the text.
+        assert_eq!(after_quit_saves(true, true, false), QuitStep::Refuse);
+        assert_eq!(after_quit_saves(true, false, true), QuitStep::Refuse);
+    }
 }
 
 #[cfg(test)]
