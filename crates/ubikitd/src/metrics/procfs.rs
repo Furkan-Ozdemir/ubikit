@@ -724,6 +724,8 @@ impl SystemSource for ProcSource {
                 cgroup: entry.cgroup.clone(),
                 rss,
                 pss: None,
+                start: (stat.start != 0).then_some(stat.start),
+                zombie: stat.state == 'Z',
             });
             if entry.stat.is_some() {
                 held += 1;
@@ -1205,6 +1207,16 @@ mod tests {
         let scan = cpu_scan(&s);
         assert_eq!(scan[&50].0, Some(3));
         assert!(scan[&50].1.ends_with("other-7.scope"), "{scan:?}");
+        // An unreaped child reports state Z: listed as a zombie (Review Focus 1).
+        t.file(
+            "proc/50/stat",
+            &stat_line(50, 3, 90_000).replacen(" S ", " Z ", 1),
+        );
+        let p = s.processes(ProcWant {
+            cpu: true,
+            memory: false,
+        });
+        assert_eq!((p[0].start, p[0].zombie), (Some(90_000), true));
     }
 
     #[test]
@@ -1332,6 +1344,7 @@ mod tests {
             .unwrap()
             .ends_with("vte-spawn-a.scope"));
         assert_eq!(p[0].rss, Some(50 * s.page));
+        assert_eq!((p[0].start, p[0].zombie), (Some(1), false));
         // Our own file, so PSS is read.
         assert_eq!(p[0].pss, Some(150 * 1024));
         assert!(s.mountinfo().unwrap().contains("/dev/sdb2"));

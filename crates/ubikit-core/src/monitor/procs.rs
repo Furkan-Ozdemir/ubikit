@@ -30,11 +30,20 @@ pub struct ProcSample {
     pub rss: Option<u64>,
     /// Bytes, own processes among the top memory candidates only.
     pub pss: Option<u64>,
+    /// `stat` field 22 (clock ticks after boot); `None` when unreadable.
+    /// With the pid it is the process identity (§3.3).
+    #[serde(default)]
+    pub start: Option<u64>,
+    /// State `Z`: exited, not yet reaped by its parent.
+    #[serde(default)]
+    pub zombie: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PidStat {
     pub comm: String,
+    /// Field 3: `R`, `S`, `D`, `Z`, ...
+    pub state: char,
     pub ppid: u32,
     pub ticks: u64,
     /// Field 22, clock ticks after boot: with the pid it names one process
@@ -50,8 +59,10 @@ pub fn parse_pid_stat(text: &str) -> Option<PidStat> {
     let comm = text.get(open + 1..close)?.to_string();
     let rest: Vec<&str> = text.get(close + 1..)?.split_whitespace().collect();
     let field = |n: usize| rest.get(n - 3).and_then(|v| v.parse::<u64>().ok());
+    let state = rest.first()?.chars().next()?;
     Some(PidStat {
         comm,
+        state,
         ppid: field(4)? as u32,
         ticks: field(14)? + field(15)?,
         start: field(22).unwrap_or(0),
@@ -382,6 +393,21 @@ mod tests {
             parse_smaps_pss("Rss:  1 kB\nPss:                 748 kB\n"),
             Some(748 * 1024)
         );
+    }
+
+    #[test]
+    fn pid_stat_reads_the_state() {
+        // Review Focus 1: an exited process its parent has not reaped yet.
+        let s = parse_pid_stat(
+            "4242 (sleep) Z 1 4242 4100 0 -1 4227084 0 0 0 0 0 0 0 0 20 0 1 0 5000 0 0",
+        )
+        .unwrap();
+        assert_eq!((s.state, s.ppid, s.start), ('Z', 1, 5000));
+        assert_eq!(
+            parse_pid_stat("9 (x) S 1 9 9 0 -1 0 0 0 0 0 5 6").map(|s| s.state),
+            Some('S')
+        );
+        assert!(parse_pid_stat("9 (x)").is_none());
     }
 
     #[test]
