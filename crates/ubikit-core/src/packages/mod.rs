@@ -5,6 +5,7 @@
 pub mod appimage;
 pub mod deb;
 pub mod downloads;
+pub mod flatpak;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackageKind {
