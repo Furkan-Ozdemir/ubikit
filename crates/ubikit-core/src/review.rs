@@ -83,6 +83,9 @@ pub fn may_trash(
     let (Some(path), Some(root)) = (item.path.as_deref(), item.root.as_deref()) else {
         return Verdict::Changed;
     };
+    if !is_plain(path) || !is_plain(root) {
+        return Verdict::Changed;
+    }
     let meta = match now {
         Ok(Some(meta)) => meta,
         Ok(None) => return Verdict::AlreadyGone,
@@ -107,6 +110,17 @@ pub fn may_trash(
         return Verdict::Changed;
     }
     Verdict::Ok
+}
+
+/// Absolute and made of plain names only: no `.` or `..` segment, which
+/// `Path::components`/`parent` would hide (`/a/b/..` has parent `/a/b` and
+/// names `/a`). Repeated slashes are harmless and allowed.
+fn is_plain(p: &Path) -> bool {
+    let bytes = p.as_os_str().as_bytes();
+    bytes.first() == Some(&b'/')
+        && bytes
+            .split(|b| *b == b'/')
+            .all(|segment| segment != b"." && segment != b"..")
 }
 
 /// Paths of `$HOME` that are never an item (§3.2), besides `$HOME` itself
@@ -171,7 +185,12 @@ impl Critical {
 
     /// `p` is a CRITICAL root, an ancestor of one (moving it would move
     /// the root too), or a `ubikit*` entry of the cache dir.
+    /// A path that is not absolute and made of plain names only (`.`/`..`)
+    /// counts as critical: its text does not say what it names.
     pub fn contains(&self, p: &Path) -> bool {
+        if !is_plain(p) {
+            return true;
+        }
         if self.paths.iter().any(|c| c.starts_with(p)) {
             return true;
         }
@@ -465,6 +484,16 @@ mod tests {
             resolve_root(Path::new("/home/u/.local/share"), &canonical),
             Some(PathBuf::from("/home/u/.local/share"))
         );
+    }
+
+    #[test]
+    fn critical_refuses_dot_segments() {
+        let c = critical();
+        assert!(c.contains(Path::new("/home/u/.cache/..")));
+        assert!(c.contains(Path::new("/home/u/Documents/x/..")));
+        assert!(c.contains(Path::new("/home/u/x/./y")));
+        assert!(c.contains(Path::new("relative/x")));
+        assert!(!c.contains(Path::new("/home/u/.cache//thumbnails")));
     }
 
     #[test]
