@@ -237,34 +237,40 @@ pub fn start_opts(
     (daemon, conn)
 }
 
-/// Waits until the daemon owns its bus name; panics if it exits first.
+/// Waits until the daemon owns its bus name; panics if it exits first or if
+/// the name stays with another process. Nothing is asked about the name
+/// before name_has_owner reports an owner (that call never activates
+/// anything). Right after a daemon restart the bus may still list the old
+/// owner for a moment, so a foreign pid is only fatal at the deadline.
 fn wait_ready(daemon: &mut Daemon) -> zbus::blocking::Connection {
     let conn = zbus::blocking::Connection::session().expect("session bus");
     let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !dbus
-        .name_has_owner("io.github.furkan.Ubikit1".try_into().unwrap())
-        .unwrap()
-    {
+    let ours = daemon.child.id();
+    let mut foreign = None;
+    loop {
+        let name = || "io.github.furkan.Ubikit1".try_into().unwrap();
+        if dbus.name_has_owner(name()).unwrap() {
+            // NameHasNoOwner here means the old owner just left: poll again.
+            match dbus.get_connection_unix_process_id(name()) {
+                Ok(owner) if owner == ours => return conn,
+                Ok(owner) => foreign = Some(owner),
+                Err(_) => {}
+            }
+        }
         if let Some(status) = daemon.child.try_wait().expect("poll ubikitd") {
             panic!("ubikitd exited early with {status}");
         }
-        assert!(
-            Instant::now() < deadline,
-            "ubikitd did not appear on the bus"
-        );
+        if Instant::now() >= deadline {
+            match foreign {
+                Some(owner) => panic!(
+                    "io.github.furkan.Ubikit1 belongs to pid {owner}, not the test daemon {ours}"
+                ),
+                None => panic!("ubikitd did not appear on the bus"),
+            }
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
-    // Only now that the name has an owner is it safe to ask about it
-    // (name_has_owner above never activates anything): it must be ours.
-    let owner = dbus
-        .get_connection_unix_process_id("io.github.furkan.Ubikit1".try_into().unwrap())
-        .expect("owner pid of io.github.furkan.Ubikit1");
-    let ours = daemon.child.id();
-    if owner != ours {
-        panic!("io.github.furkan.Ubikit1 belongs to pid {owner}, not the test daemon {ours}");
-    }
-    conn
 }
 
 pub fn proxy(conn: &zbus::blocking::Connection) -> UbikitProxyBlocking<'static> {
