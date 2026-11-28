@@ -113,11 +113,11 @@ struct FakeSignals {
     zombie: BTreeSet<u32>,
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone, Deserialize)]
 struct FakeUnit {
     unit: String,
     #[serde(default)]
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     cgroup: String,
     #[serde(default = "active")]
     active: String,
@@ -302,7 +302,6 @@ fn not_available() -> PkFailure {
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 fn not_loaded(unit: &str) -> String {
     format!("Unit {unit} not loaded.")
 }
@@ -313,7 +312,6 @@ fn app_scope(unit: &str) -> bool {
     (unit.starts_with("app-") || unit.starts_with("snap.")) && unit.ends_with(".scope")
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 fn sig_name(sig: Sig) -> &'static str {
     match sig {
         Sig::Term => "TERM",
@@ -364,7 +362,6 @@ pub struct FakeDesktop {
     signals: RefCell<FakeSignals>,
     signal_sink: RefCell<Option<SignalSink>>,
     units: RefCell<FakeUnits>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     removed_sinks: RemovedSinks,
     apps: RefCell<Vec<AppFile>>,
     app_sinks: ChangeSinks,
@@ -539,7 +536,6 @@ impl FakeDesktop {
     }
 
     /// Unloads a user unit and tells the `UnitRemoved` watchers.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn remove_user_unit(&self, unit: &str) {
         let removed = {
             let mut units = self.units.borrow_mut();

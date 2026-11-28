@@ -5,7 +5,6 @@
 //! cannot be reused, so the signal reaches the process that was checked.
 //! Kernels without pidfds (`ENOSYS`) fall back to the same check and
 //! `kill(2)`, with the known narrow race.
-#![cfg_attr(not(test), allow(dead_code))] // used by Task 12
 
 use std::fs;
 use std::io;

@@ -25,6 +25,8 @@ pub mod nautilus_cut_paste;
 pub mod output_switcher;
 pub mod package_installer;
 pub mod paste_plain;
+pub mod port_manager;
+pub mod proc_actions;
 pub mod quick_launcher;
 pub mod quick_toggles;
 pub mod scratchpad;
@@ -57,6 +59,8 @@ use crate::metrics::procfs::ProcSource;
 use crate::metrics::udisks::UDisksService;
 use crate::metrics::upower::UPowerSource;
 use crate::metrics::{GlibSpawner, GlibTicker, MonotonicClock, Sources};
+use blocking::GioBlocking;
+use shared::{MgmtDeps, SharedFacts};
 use state_file::JsonStateFile;
 use timer::{GlibScheduler, GlibTimer};
 
@@ -205,6 +209,23 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
             ),
         )),
     ]);
+    let home = glib::home_dir();
+    let mgmt = MgmtDeps {
+        desktop: desktop.clone(),
+        hub: monitor.clone(),
+        facts: Rc::new(SharedFacts::default()),
+        blocking: Rc::new(GioBlocking),
+        spawner: monitor.sources().spawner.clone(),
+        state_dir: ubikit_core::paths::state_dir(std::env::var_os("XDG_STATE_HOME"), Some(&home)),
+        home,
+        own_pid: std::process::id(),
+        // SAFETY: getuid cannot fail.
+        own_uid: unsafe { libc::getuid() },
+    };
+    features.push(Box::new(port_manager::PortManager::new(
+        &mgmt,
+        post(port_manager::ID),
+    )));
     Built {
         features,
         fake,

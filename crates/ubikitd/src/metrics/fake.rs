@@ -140,7 +140,6 @@ pub struct FakeSockets {
 }
 
 impl FakeSockets {
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn table(&self, proto: Proto) -> &Option<String> {
         match proto {
             Proto::Tcp => &self.tcp,
@@ -494,7 +493,7 @@ impl FakeSystem {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn own_pid(&self, pid: u32) -> bool {
         let snap = self.snap.borrow();
         snap.processes

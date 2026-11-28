@@ -258,7 +258,6 @@ pub struct PkFailure {
 #[async_trait(?Send)]
 pub trait Apt {
     /// `org.freedesktop.PackageKit` is activatable on the system bus (D19).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     async fn available(&self) -> bool;
     /// One read transaction with `interactive=false`: polkit never asks.
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
@@ -302,7 +301,6 @@ pub struct SnapReply {
 #[async_trait(?Send)]
 pub trait Snaps {
     /// The socket exists and accepts a connection (D19).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     async fn available(&self) -> bool;
     /// `GET`; the response's `result` field. `store` (`/v2/find`) gives the
     /// request 8 s instead of 10.
@@ -325,7 +323,6 @@ pub trait Flatpaks {
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     fn available(&self) -> bool;
     /// Looks for the binary again (`refresh_env`); the new `available`.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn probe(&self) -> bool;
     /// Runs one command; its stdout, or its error text. `lines` gets each
     /// stdout line as it comes (progress).
@@ -436,7 +433,6 @@ pub enum SysGlob {
 
 pub trait SysFiles {
     /// The file's text; `None` when it is missing or unreadable.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn read(&self, f: SysFile) -> Option<String>;
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     fn exists(&self, f: SysFile) -> bool;
@@ -459,7 +455,6 @@ pub trait DesktopLauncher {
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     fn open_settings(&self, page: &str) -> Result<(), String>;
     /// Starts `program` (looked up in `PATH`) with `args` in its own scope.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn spawn_app(&self, program: &str, args: &[&str]) -> Result<(), String>;
 }
 
@@ -529,12 +524,10 @@ pub trait EnvProbe {
     fn userns_restricted(&self) -> bool;
     fn python_nautilus(&self) -> bool;
     /// `gnome-system-monitor` is in `PATH`.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn system_monitor(&self) -> bool;
 }
 
 /// The two signals the kill flow sends (§3.3).
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sig {
     Term,
@@ -542,7 +535,6 @@ pub enum Sig {
 }
 
 /// What became of one signal.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Delivery {
     Sent,
@@ -556,15 +548,12 @@ pub enum Delivery {
 /// Signals to one process identity, never to a bare pid that may have been
 /// reused (§3.3, D27).
 pub trait Signals {
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn send(&self, id: Identity, sig: Sig) -> Delivery;
     /// The identity still names a running process; a zombie is not alive.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn alive(&self, id: Identity) -> bool;
 }
 
 /// Which systemd manager: the user's (session bus) or the system's.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UnitBus {
@@ -573,7 +562,6 @@ pub enum UnitBus {
 }
 
 impl UnitBus {
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub fn as_str(self) -> &'static str {
         match self {
             UnitBus::User => "user",
@@ -582,7 +570,6 @@ impl UnitBus {
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnitError {
     /// polkit authorization was cancelled or refused.
@@ -608,17 +595,15 @@ pub trait Units {
     async fn kill_unit(&self, unit: &str, signal: i32) -> Result<(), String>;
     /// `StopUnit(unit, "replace")`, then its job's `JobRemoved` (at most
     /// 30 s); on the system manager with ALLOW_INTERACTIVE_AUTHORIZATION.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     async fn stop_unit(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError>;
     /// `(unit, ControlGroup)` of the user manager's `app-*.scope` and
     /// `snap.*.scope` units.
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     async fn scopes(&self) -> Result<Vec<(String, String)>, String>;
     /// `ActiveState` of a loaded unit; `None` when it is not loaded.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 40: no consumer planned (Task 12 report)
     async fn active_state(&self, bus: UnitBus, unit: &str) -> Result<Option<String>, String>;
     /// The system manager's active `*.socket` units.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     async fn system_sockets(&self) -> Result<Vec<SocketUnit>, String>;
     /// `StopUnit`, `DisableUnitFiles([unit], false)` and `Reload` on the
     /// user manager.
@@ -734,21 +719,15 @@ pub struct Desktop {
     pub apps: Rc<dyn AppActivator>,
     pub unit: Rc<dyn ServiceUnit>,
     pub env: Rc<dyn EnvProbe>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub signals: Rc<dyn Signals>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub units: Rc<dyn Units>,
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub apps_source: Rc<dyn AppSource>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub apt: Rc<dyn Apt>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub snaps: Rc<dyn Snaps>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub flatpaks: Rc<dyn Flatpaks>,
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub tools: Rc<dyn Tools>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     pub sysfiles: Rc<dyn SysFiles>,
 }
 

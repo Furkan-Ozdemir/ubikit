@@ -121,7 +121,6 @@ pub struct ProcWant {
 
 /// One of the user's own processes holding a socket (`/proc/<pid>/fd/*` →
 /// `socket:[inode]`; Phase 8 §7.2).
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SocketOwner {
     pub inode: u64,
@@ -171,17 +170,15 @@ pub trait SystemSource {
     fn ncpu(&self) -> usize;
     fn clk_tck(&self) -> u64;
     /// The raw `/proc/net/{tcp,tcp6,udp,udp6}` table (Phase 8 §7.2).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn proc_net(&self, proto: ubikit_core::sockets::Proto) -> Result<String, SourceError>;
     /// Every `socket:[N]` fd of the processes whose uid is ours, one entry
     /// per (inode, pid); other users' fds are never read.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
     fn own_socket_inodes(&self) -> Vec<SocketOwner>;
     /// `/proc/<pid>/exe` of one of the user's own processes (else `None`).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn exe_path(&self, pid: u32) -> Option<PathBuf>;
     /// `argv[0]` of one of the user's own processes (else `None`).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn cmdline_first(&self, pid: u32) -> Option<String>;
 }
 

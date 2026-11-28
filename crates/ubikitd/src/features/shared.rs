@@ -8,8 +8,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use serde::Serialize;
+use serde_json::{json, Value};
+use ubikit_core::packages::snapd::{SnapWrites, SNAP_WRITES};
+
 use super::blocking::Blocking;
-use crate::desktop::Desktop;
+use crate::desktop::{Desktop, Post};
 use crate::metrics::hub::MetricsHub;
 use crate::metrics::Spawner;
 
@@ -49,19 +53,82 @@ impl SharedFacts {
 }
 
 /// The ports and context of the app management features.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 #[derive(Clone)]
 pub struct MgmtDeps {
     pub desktop: Rc<Desktop>,
     pub hub: Rc<MetricsHub>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     pub facts: Rc<SharedFacts>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub blocking: Rc<dyn Blocking>,
     pub spawner: Rc<dyn Spawner>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub home: PathBuf,
     /// `${XDG_STATE_HOME:-~/.local/state}/ubikit`; `None` without a home.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     pub state_dir: Option<PathBuf>,
     pub own_pid: u32,
     pub own_uid: u32,
+}
+
+/// Which backends this machine has (§15.1 `env`); a missing one is hidden
+/// on every surface (D19).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Env {
+    pub packagekit: bool,
+    pub snapd: bool,
+    pub flatpak: bool,
+    pub system_monitor: bool,
+    pub snap_writes: &'static str,
+}
+
+impl Env {
+    /// What can be known without waiting: the System Monitor binary and
+    /// the snap write mode (the package backends come with `probe_env`).
+    pub fn quick(desktop: &Desktop) -> Env {
+        Env {
+            system_monitor: desktop.env.system_monitor(),
+            snap_writes: SNAP_WRITES.as_str(),
+            ..Env::default()
+        }
+    }
+
+    /// The `env` of an `_env {gen, env}` post.
+    pub fn from_json(v: &Value) -> Env {
+        let flag = |k: &str| v[k].as_bool().unwrap_or(false);
+        let interactive = SnapWrites::Interactive.as_str();
+        Env {
+            packagekit: flag("packagekit"),
+            snapd: flag("snapd"),
+            flatpak: flag("flatpak"),
+            system_monitor: flag("system_monitor"),
+            snap_writes: if v["snap_writes"] == interactive {
+                interactive
+            } else {
+                SnapWrites::AppCenter.as_str()
+            },
+        }
+    }
+}
+
+/// Asks every backend whether it is there.
+pub async fn probe_env(desktop: &Desktop) -> Env {
+    Env {
+        packagekit: desktop.apt.available().await,
+        snapd: desktop.snaps.available().await,
+        flatpak: desktop.flatpaks.probe(),
+        system_monitor: desktop.env.system_monitor(),
+        snap_writes: SNAP_WRITES.as_str(),
+    }
+}
+
+/// Probes the backends on `deps.spawner` and posts `_env {gen, env}`.
+pub fn spawn_env_probe(deps: &MgmtDeps, post: Rc<dyn Post>, gen: u64) {
+    let desktop = deps.desktop.clone();
+    deps.spawner.spawn(Box::pin(async move {
+        let env = probe_env(&desktop).await;
+        post.post("_env", json!({"gen": gen, "env": env}));
+    }));
 }
 
 #[cfg(test)]
@@ -90,5 +157,38 @@ mod tests {
         facts.bump_packages();
         facts.bump_packages();
         assert_eq!(facts.packages_changed(), 2);
+    }
+
+    #[test]
+    fn env_probes_every_backend_and_round_trips() {
+        use crate::desktop::fake::FakeDesktop;
+        use futures_executor::block_on;
+        let fake = FakeDesktop::new();
+        let desktop = Desktop::fake(&fake);
+        // The acceptance machine: apt and snapd, no Flatpak, System Monitor.
+        let env = block_on(probe_env(&desktop));
+        assert_eq!(
+            env,
+            Env {
+                packagekit: true,
+                snapd: true,
+                flatpak: false,
+                system_monitor: true,
+                snap_writes: "app_center",
+            }
+        );
+        let v = serde_json::to_value(&env).unwrap();
+        assert_eq!(
+            v,
+            json!({"packagekit": true, "snapd": true, "flatpak": false,
+                   "system_monitor": true, "snap_writes": "app_center"})
+        );
+        assert_eq!(Env::from_json(&v), env);
+        assert_eq!(Env::from_json(&json!({})).snap_writes, "app_center");
+        fake.apply(&json!({"op": "desk_env", "system_monitor": false}))
+            .unwrap();
+        let quick = Env::quick(&desktop);
+        assert!(!quick.system_monitor && !quick.packagekit);
+        assert_eq!(quick.snap_writes, "app_center");
     }
 }

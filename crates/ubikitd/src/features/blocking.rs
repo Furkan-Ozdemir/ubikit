@@ -22,7 +22,6 @@ pub trait Blocking {
 
 /// `gio::spawn_blocking`: the result comes back on the main context the
 /// call was made on.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 pub struct GioBlocking;
 
 impl Blocking for GioBlocking {

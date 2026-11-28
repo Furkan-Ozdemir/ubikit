@@ -324,7 +324,6 @@ impl EnvProbe for RealEnv {
 }
 
 /// The error of every `Unavailable` call.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 const NOT_YET: &str = "not available yet";
 
 /// Stands in for the real systemd units (Task 11), app source (Task 15),
