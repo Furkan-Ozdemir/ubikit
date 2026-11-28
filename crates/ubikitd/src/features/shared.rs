@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use ubikit_core::packages::snapd::{SnapWrites, SNAP_WRITES};
 
+use super::app_index::AppIndex;
 use super::blocking::Blocking;
 use crate::desktop::{Desktop, Post};
 use crate::metrics::hub::MetricsHub;
@@ -59,16 +60,19 @@ pub struct MgmtDeps {
     pub hub: Rc<MetricsHub>,
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     pub facts: Rc<SharedFacts>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 29
     pub blocking: Rc<dyn Blocking>,
     pub spawner: Rc<dyn Spawner>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 32
     pub home: PathBuf,
     /// `${XDG_STATE_HOME:-~/.local/state}/ubikit`; `None` without a home.
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
     pub state_dir: Option<PathBuf>,
     pub own_pid: u32,
     pub own_uid: u32,
+    /// The desktop app index (§6.4), one for every feature.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
+    pub apps: Rc<AppIndex>,
 }
 
 /// Which backends this machine has (§15.1 `env`); a missing one is hidden

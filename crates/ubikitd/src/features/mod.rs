@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every daemon-side feature this build ships.
 
+pub mod app_index;
 pub mod appimage_install;
 pub mod args;
 pub mod audio_priority;
@@ -210,6 +211,11 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         )),
     ]);
     let home = glib::home_dir();
+    let apps = app_index::AppIndex::new(
+        desktop.apps_source.clone(),
+        monitor.sources().clock.clone(),
+        home.clone(),
+    );
     let mgmt = MgmtDeps {
         desktop: desktop.clone(),
         hub: monitor.clone(),
@@ -221,6 +227,7 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         own_pid: std::process::id(),
         // SAFETY: getuid cannot fail.
         own_uid: unsafe { libc::getuid() },
+        apps,
     };
     features.push(Box::new(port_manager::PortManager::new(
         &mgmt,

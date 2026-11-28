@@ -13,6 +13,7 @@ use ubikit_core::catalog::schema_id;
 use ubikit_core::feature::{Feature, FeatureCtx, InvokeError, SettingWrite};
 use ubikit_core::settings::{MemoryBackend, SettingValue, SettingsBackend};
 
+use super::app_index::AppIndex;
 use super::blocking::InlineBlocking;
 use super::shared::{MgmtDeps, SharedFacts};
 use super::timer::{ManualTimer, Scheduler};
@@ -279,6 +280,9 @@ pub struct MgmtHarness {
     pub state_dir: PathBuf,
     pub own_pid: u32,
     pub own_uid: u32,
+    /// The app index over the fake desktop's `desk_apps`, on the fake
+    /// system's clock (`advance` ages its cache).
+    pub apps: Rc<AppIndex>,
     /// Keeps the hub's channel open; its messages are the hub's own.
     pub rx: async_channel::Receiver<Msg>,
 }
@@ -309,6 +313,7 @@ impl MgmtHarness {
         for dir in [&home, &state_dir] {
             std::fs::create_dir_all(dir).expect("harness directory");
         }
+        let apps = AppIndex::new(desktop.apps_source.clone(), system.clone(), home.clone());
         MgmtHarness {
             desk,
             desktop,
@@ -326,6 +331,7 @@ impl MgmtHarness {
             state_dir,
             own_pid: MGMT_OWN_PID,
             own_uid: MGMT_OWN_UID,
+            apps,
             rx,
         }
     }
@@ -342,6 +348,7 @@ impl MgmtHarness {
             state_dir: Some(self.state_dir.clone()),
             own_pid: self.own_pid,
             own_uid: self.own_uid,
+            apps: self.apps.clone(),
         }
     }
 
@@ -497,5 +504,28 @@ mod tests {
         let id = ubikit_core::procs_kill::Identity { pid: 7, start: 70 };
         assert_eq!(h.desktop.signals.send(id, Sig::Kill), Delivery::Sent);
         assert!(h.system.processes(ProcWant::default()).is_empty());
+    }
+
+    #[test]
+    fn mgmt_harness_shares_one_app_index_on_the_fake_clock() {
+        use super::super::app_index::CACHE_MS;
+        let h = MgmtHarness::new();
+        let (a, b) = (h.deps(), h.deps());
+        assert!(Rc::ptr_eq(&a.apps, &b.apps), "every feature sees one index");
+        let entry = |name: &str| {
+            json!({"id": format!("{name}.desktop"), "path": format!("/usr/share/applications/{name}.desktop"),
+                   "keys": {"name": name, "no_display": false, "hidden": false}, "owner": null})
+        };
+        h.desk
+            .apply(&json!({"op": "desk_apps", "entries": [entry("one")]}))
+            .unwrap();
+        let first = futures_executor::block_on(a.apps.apps());
+        assert_eq!(first[0].name, "one");
+        h.desk
+            .apply(&json!({"op": "desk_apps", "entries": [entry("two")]}))
+            .unwrap();
+        h.advance(CACHE_MS);
+        let again = futures_executor::block_on(b.apps.apps());
+        assert_eq!(again[0].name, "two", "advance ages the cache");
     }
 }

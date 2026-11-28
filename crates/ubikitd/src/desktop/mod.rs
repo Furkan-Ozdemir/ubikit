@@ -11,6 +11,7 @@
 //! `UBIKIT_DESKTOP_FAKE=1` swaps all of them for `fake::FakeDesktop`, which
 //! the Testing object drives.
 
+pub mod apps;
 pub mod fake;
 pub mod filechooser;
 pub mod images;
@@ -350,7 +351,6 @@ pub enum SimAction {
 }
 
 /// The read-only tools whose output Ubikit parses (Phase 8 §5.4).
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 15
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tool {
     /// `apt-get -s <action> <packages…>`.
@@ -380,7 +380,6 @@ pub enum Tool {
 
 impl Tool {
     /// The tool's name without its arguments (`desk_tools` key, logs).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub fn key(&self) -> &'static str {
         match self {
             Tool::AptGetSimulate { action, .. } => match action {
@@ -404,7 +403,6 @@ impl Tool {
 /// (D42), 30 s timeout, stdout at most 16 MiB; stdout, or the error text.
 #[async_trait(?Send)]
 pub trait Tools {
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     async fn run(&self, tool: &Tool) -> Result<String, String>;
 }
 
@@ -632,11 +630,9 @@ pub struct AppFile {
 pub trait AppSource {
     /// In XDG order, the first file of a desktop id wins and `Hidden=true`
     /// ones are dropped; `owner` is the dpkg package.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     async fn scan(&self) -> Vec<AppFile>;
     /// Calls `sink` when an `applications/` directory changes, until the
     /// handle drops.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     fn watch(&self, sink: Rc<dyn Fn()>) -> WatchHandle;
 }
 
@@ -724,12 +720,11 @@ pub struct Desktop {
     pub env: Rc<dyn EnvProbe>,
     pub signals: Rc<dyn Signals>,
     pub units: Rc<dyn Units>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub apps_source: Rc<dyn AppSource>,
     pub apt: Rc<dyn Apt>,
     pub snaps: Rc<dyn Snaps>,
     pub flatpaks: Rc<dyn Flatpaks>,
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
     pub tools: Rc<dyn Tools>,
     pub sysfiles: Rc<dyn SysFiles>,
 }
@@ -769,6 +764,7 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         let fake = FakeDesktop::new();
         return (Rc::new(Desktop::fake(&fake)), Some(fake));
     }
+    let tools: Rc<dyn Tools> = Rc::new(real::Unavailable);
     let desktop = Desktop {
         clock: Rc::new(real::SystemClock),
         timers: Rc::new(GlibTicker),
@@ -784,11 +780,11 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         env: Rc::new(real::RealEnv::new("/")),
         signals: Rc::new(signals::PidfdSignals::new("/")),
         units: Rc::new(units::ZbusUnits::new(conn.clone())),
-        apps_source: Rc::new(real::Unavailable),
+        apps_source: Rc::new(apps::XdgAppSource::from_env(tools.clone())),
         apt: Rc::new(real::Unavailable),
         snaps: Rc::new(real::Unavailable),
         flatpaks: Rc::new(real::Unavailable),
-        tools: Rc::new(real::Unavailable),
+        tools,
         sysfiles: Rc::new(real::Unavailable),
     };
     (Rc::new(desktop), None)

@@ -16,7 +16,6 @@ use futures_util::future::LocalBoxFuture;
 pub type AnyBox = Box<dyn std::any::Any + Send>;
 
 pub trait Blocking {
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     fn run(&self, job: Box<dyn FnOnce() -> AnyBox + Send>) -> LocalBoxFuture<'static, AnyBox>;
 }
 
@@ -42,7 +41,6 @@ impl Blocking for GioBlocking {
 }
 
 /// Runs `f` through `b` and resolves to its result.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 15
 pub fn blocking<T: Send + 'static>(
     b: &dyn Blocking,
     f: impl FnOnce() -> T + Send + 'static,
