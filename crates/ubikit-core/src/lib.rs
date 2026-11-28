@@ -11,6 +11,7 @@ pub mod monitor;
 pub mod packages;
 pub mod paths;
 pub mod presets;
+pub mod procs_kill;
 pub mod quick_launcher;
 pub mod runtime;
 pub mod schedule;
