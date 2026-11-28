@@ -173,6 +173,54 @@ pub fn unit_protected(unit: &str) -> bool {
     PROTECTED_UNITS.iter().any(|p| glob(p, unit))
 }
 
+/// Units the systemd port never stops, kills or disables, whatever the
+/// operation (D28): stopping them takes the session or the system down.
+pub const REFUSED_UNITS: &[&str] = &[
+    "*.slice",
+    "*.target",
+    "*.mount",
+    "*.device",
+    "*.swap",
+    "session-*.scope",
+    "init.scope",
+    "org.gnome.Shell*",
+    "gnome-session*",
+    "dbus*",
+    "systemd-*",
+    "gdm*",
+    "polkit*",
+];
+
+/// What the systemd port does with a unit (§3.3, §12.2, D29, D31).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitOp {
+    /// `KillUnit` on the user manager: an app's scope (D29).
+    Kill,
+    /// `StopUnit` on the system manager: a service or a socket (D31).
+    StopSystem,
+    /// `StopUnit` on the user manager: a service (§12.2).
+    StopUser,
+    /// `DisableUnitFiles` on the user manager: a service (§12.2).
+    DisableUser,
+}
+
+/// A D28 protected unit or one of `REFUSED_UNITS`.
+pub fn unit_refused(unit: &str) -> bool {
+    unit_protected(unit) || REFUSED_UNITS.iter().any(|p| glob(p, unit))
+}
+
+/// The unit types each operation may touch, and never a refused unit.
+pub fn unit_allowed(op: UnitOp, unit: &str) -> bool {
+    if unit_refused(unit) {
+        return false;
+    }
+    match op {
+        UnitOp::Kill => glob("app-*.scope", unit) || glob("snap.*.scope", unit),
+        UnitOp::StopSystem => unit.ends_with(".service") || unit.ends_with(".socket"),
+        UnitOp::StopUser | UnitOp::DisableUser => unit.ends_with(".service"),
+    }
+}
+
 /// Scope units (from `(unit, control group)`) whose cgroup app key equals `app_key` ("app:<id>").
 pub fn app_scopes(scopes: &[(String, String)], app_key: &str) -> Vec<String> {
     scopes
@@ -360,6 +408,67 @@ mod tests {
             ["app-gnome-org.gnome.TextEditor-77.scope"]
         );
         assert!(app_scopes(&scopes, "app:org.gnome.Nautilus").is_empty());
+    }
+
+    #[test]
+    fn unit_operations_allow_only_their_unit_types() {
+        use UnitOp::*;
+        for unit in [
+            "app-gnome-org.gnome.Terminal-4321.scope",
+            "snap.firefox.firefox-1234.scope",
+        ] {
+            assert!(unit_allowed(Kill, unit), "{unit}");
+        }
+        for unit in [
+            "org.gnome.Shell@wayland.service",
+            "app.slice",
+            "session.slice",
+            "session-2.scope",
+            "pipewire.service",
+            "vte-spawn-1.scope",
+            "init.scope",
+        ] {
+            assert!(!unit_allowed(Kill, unit), "{unit}");
+        }
+        for unit in ["cups.service", "cups.socket", "postgresql@16-main.service"] {
+            assert!(unit_allowed(StopSystem, unit), "{unit}");
+        }
+        for unit in [
+            "dbus.socket",
+            "systemd-journald.socket",
+            "session-2.scope",
+            "user.slice",
+            "user-1000.slice",
+            "graphical.target",
+            "multi-user.target",
+            "-.mount",
+            "dev-sda.device",
+            "swapfile.swap",
+            "init.scope",
+            "polkit.socket",
+            "gdm3.service",
+            "dbus.service",
+            "cups.timer",
+        ] {
+            assert!(!unit_allowed(StopSystem, unit), "{unit}");
+        }
+        for op in [StopUser, DisableUser] {
+            assert!(unit_allowed(op, "orphan.service"));
+            for unit in [
+                "orphan.socket",
+                "app-x-1.scope",
+                "org.gnome.Shell@wayland.service",
+                "gnome-session-manager@ubuntu.service",
+                "dbus-broker.service",
+                "systemd-tmpfiles-clean.service",
+                "ubikitd.service",
+                "default.target",
+            ] {
+                assert!(!unit_allowed(op, unit), "{op:?} {unit}");
+            }
+        }
+        assert!(unit_refused("dbus.service") && unit_refused("gnome-session-x.service"));
+        assert!(!unit_refused("cups.service"));
     }
 
     #[test]
