@@ -4,8 +4,10 @@
 //! toggle-message-tray, PackageKit, notifications with actions, launchers,
 //! the Trash, the GTK file chooser `show-hidden` preference, activation of
 //! Ubikit's own apps (ubikit-shelf, ubikit-scratchpad; D20), environment
-//! probes and, for app management (Phase 8 §5.4, §6.4, §6.5), process
-//! signals, systemd units and the desktop app source.
+//! probes and, for app management (Phase 8 §5.4, §6.1–§6.5), process
+//! signals, systemd units, the desktop app source, the package backends
+//! (apt through PackageKit, snapd, Flatpak), the parsed tools and the
+//! read-only system files.
 //! `UBIKIT_DESKTOP_FAKE=1` swaps all of them for `fake::FakeDesktop`, which
 //! the Testing object drives.
 
@@ -27,6 +29,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ubikit_core::apps::desktop::DesktopKeys;
+use ubikit_core::packages::flatpak::FlatpakCmd;
 use ubikit_core::procs_kill::Identity;
 
 use crate::app::Msg;
@@ -119,8 +122,23 @@ pub trait ForeignKeybindings {
 pub enum PkEvent {
     Percentage(u32),
     Authorizing,
-    Error { code: String, details: String },
-    Finished { success: bool },
+    Error {
+        code: String,
+        details: String,
+    },
+    Finished {
+        success: bool,
+    },
+    /// `Package(info, package_id, summary)` (Phase 8 §6.1).
+    Package {
+        info: u32,
+        id: String,
+        summary: String,
+    },
+    /// The transaction's `Status` (PkStatusEnum).
+    Status(u32),
+    /// `RequireRestart(type, package_id)`: the PkRestartEnum type.
+    RequireRestart(u32),
 }
 
 #[async_trait(?Send)]
@@ -146,6 +164,288 @@ pub trait ActionNotifier {
     /// `sink(notification id, action id)` for every invoked action, until the
     /// handle drops.
     fn on_action(&self, sink: Rc<dyn Fn(u32, String)>) -> WatchHandle;
+}
+
+/// One package as PackageKit's `Package` signal gives it: PkInfoEnum,
+/// `name;version;arch;data` and the summary.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PkPackage {
+    pub info: u32,
+    pub id: String,
+    pub summary: String,
+}
+
+/// PackageKit's `Details` of one package; `size` in bytes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PkDetails {
+    pub id: String,
+    pub summary: String,
+    pub description: String,
+    pub license: String,
+    pub url: String,
+    pub size: u64,
+}
+
+/// The read methods (Phase 8 §6.1); the `u64` is the PkFilterEnum bit field,
+/// the `u32` of `TimeSinceAction` the PkRoleEnum.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+#[derive(Clone, Debug, PartialEq)]
+pub enum PkQuery {
+    /// `GetPackages(filter)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 29
+    Packages(u64),
+    /// `SearchNames(filter, terms)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 29
+    SearchNames(u64, Vec<String>),
+    /// `Resolve(filter, names)`.
+    Resolve(u64, Vec<String>),
+    /// `GetDetails(package_ids)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 29
+    Details(Vec<String>),
+    /// `GetUpdates(filter)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    Updates(u64),
+    /// `GetTimeSinceAction(role)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    TimeSinceAction(u32),
+}
+
+/// What a read gave: its `Package`s, its `Details` and, for
+/// `TimeSinceAction`, the seconds.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 21
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PkReply {
+    pub packages: Vec<PkPackage>,
+    pub details: Vec<PkDetails>,
+    pub seconds: Option<u32>,
+}
+
+/// The write methods (Phase 8 §6.1); ids are package ids.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+#[derive(Clone, Debug, PartialEq)]
+pub enum PkWrite {
+    /// `InstallPackages(ONLY_TRUSTED, ids)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 29
+    Install(Vec<String>),
+    /// `RemovePackages(ONLY_TRUSTED, ids, allow_deps, autoremove)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 29
+    Remove {
+        ids: Vec<String>,
+        allow_deps: bool,
+        autoremove: bool,
+    },
+    /// `UpdatePackages(ONLY_TRUSTED, ids)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    Update(Vec<String>),
+    /// `RefreshCache(false)`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    RefreshCache,
+}
+
+/// A PackageKit call that failed: `code` is `packagekit::error_name` of its
+/// `ErrorCode`, or `not-available` when PackageKit cannot be reached;
+/// `details` is PackageKit's own text (not translated).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PkFailure {
+    pub code: String,
+    pub details: String,
+}
+
+/// The apt backend through PackageKit (Phase 8 §6.1). Every transaction
+/// gets the `locale=` hint of `ubikit_core::language::started()`.
+#[async_trait(?Send)]
+pub trait Apt {
+    /// `org.freedesktop.PackageKit` is activatable on the system bus (D19).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    async fn available(&self) -> bool;
+    /// One read transaction with `interactive=false`: polkit never asks.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    async fn query(&self, q: PkQuery) -> Result<PkReply, PkFailure>;
+    /// ONLY_TRUSTED always for Install/Remove/Update; `simulate` adds SIMULATE and interactive=false; RefreshCache interactive=false;
+    /// every other write interactive=true.
+    /// The transaction's signals reach `events` in order; an `ErrorCode`
+    /// makes the result `Err` with that code.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    async fn write(
+        &self,
+        w: PkWrite,
+        simulate: bool,
+        events: Rc<dyn Fn(PkEvent)>,
+    ) -> Result<(), PkFailure>;
+    /// `Cancel` on the running transaction, if any.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    fn cancel(&self);
+}
+
+/// A snapd error response: the HTTP status, `result.kind` and
+/// `result.message` (Phase 8 §6.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapError {
+    pub status: u16,
+    pub kind: Option<String>,
+    pub message: String,
+}
+
+/// A snapd write response; an async one (202) names its `change`.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 23
+#[derive(Clone, Debug, PartialEq)]
+pub struct SnapReply {
+    pub status: u16,
+    pub change: Option<String>,
+    pub result: Value,
+}
+
+/// snapd's REST API on `/run/snapd.socket` (Phase 8 §6.2): one connection
+/// per request, `Connection: close`, body at most 16 MiB, 10 s read timeout.
+#[async_trait(?Send)]
+pub trait Snaps {
+    /// The socket exists and accepts a connection (D19).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    async fn available(&self) -> bool;
+    /// `GET`; the response's `result` field. `store` (`/v2/find`) gives the
+    /// request 8 s instead of 10.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    async fn get(&self, path_and_query: &str, store: bool) -> Result<Value, SnapError>;
+    /// `POST` with `X-Allow-Interaction: true`; 202 → `change`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    async fn post(&self, path: &str, body: Value) -> Result<SnapReply, SnapError>;
+    /// `GET /v2/changes/<id>`: the change's `result`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    async fn change(&self, id: &str) -> Result<Value, SnapError>;
+}
+
+/// The `flatpak` CLI (Phase 8 §6.3): no shell, an argument list,
+/// `LC_ALL=C` and `LANGUAGE=` (D42), stdout at most 16 MiB, 30 s timeout
+/// except for install and update.
+#[async_trait(?Send)]
+pub trait Flatpaks {
+    /// The last probe found `flatpak` in `PATH` (D19).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    fn available(&self) -> bool;
+    /// Looks for the binary again (`refresh_env`); the new `available`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn probe(&self) -> bool;
+    /// Runs one command; its stdout, or its error text. `lines` gets each
+    /// stdout line as it comes (progress).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    async fn run(
+        &self,
+        cmd: FlatpakCmd,
+        lines: Option<Rc<dyn Fn(String)>>,
+    ) -> Result<String, String>;
+    /// SIGTERM to the running child, if any.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    fn cancel(&self);
+}
+
+/// What `apt-get -s` simulates (§4.2 G2 fallback, §12.2).
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SimAction {
+    Install,
+    RemoveAutoremove,
+    Remove,
+    Upgrade,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 36
+    Autoremove,
+}
+
+/// The read-only tools whose output Ubikit parses (Phase 8 §5.4).
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tool {
+    /// `apt-get -s <action> <packages…>`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    AptGetSimulate {
+        action: SimAction,
+        packages: Vec<String>,
+    },
+    /// `apt-cache policy <packages…>`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    AptCachePolicy(Vec<String>),
+    /// `apt-config dump`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    AptConfigDump,
+    /// `dpkg-query -S <paths…>`.
+    DpkgOwners(Vec<PathBuf>),
+    /// `dpkg-query -W -f=… <packages…>`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    DpkgFields(Vec<String>),
+    /// `dpkg-query -W -f=…` over every package (`db:Status-Abbrev`).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 36
+    DpkgStatusAbbrev,
+    /// `journalctl --disk-usage`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 36
+    JournalDiskUsage,
+}
+
+impl Tool {
+    /// The tool's name without its arguments (`desk_tools` key, logs).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    pub fn key(&self) -> &'static str {
+        match self {
+            Tool::AptGetSimulate { action, .. } => match action {
+                SimAction::Install => "apt_get_simulate_install",
+                SimAction::RemoveAutoremove => "apt_get_simulate_remove_autoremove",
+                SimAction::Remove => "apt_get_simulate_remove",
+                SimAction::Upgrade => "apt_get_simulate_upgrade",
+                SimAction::Autoremove => "apt_get_simulate_autoremove",
+            },
+            Tool::AptCachePolicy(_) => "apt_cache_policy",
+            Tool::AptConfigDump => "apt_config_dump",
+            Tool::DpkgOwners(_) => "dpkg_owners",
+            Tool::DpkgFields(_) => "dpkg_fields",
+            Tool::DpkgStatusAbbrev => "dpkg_status_abbrev",
+            Tool::JournalDiskUsage => "journal_disk_usage",
+        }
+    }
+}
+
+/// Runs a `Tool`: no shell, an argument list, `LC_ALL=C` and `LANGUAGE=`
+/// (D42), 30 s timeout, stdout at most 16 MiB; stdout, or the error text.
+#[async_trait(?Send)]
+pub trait Tools {
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    async fn run(&self, tool: &Tool) -> Result<String, String>;
+}
+
+/// The read-only system files (global constraints: read only through
+/// `SysFiles`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SysFile {
+    /// `/var/lib/apt/extended_states`.
+    ExtendedStates,
+    /// `/etc/os-release`.
+    OsRelease,
+    /// `/var/run/reboot-required`.
+    RebootRequired,
+    /// `/etc/passwd`.
+    Passwd,
+}
+
+/// The globs whose allocated size the cleaner shows (§12.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SysGlob {
+    /// `/var/cache/apt/archives/*.deb`.
+    AptArchives,
+    /// `/var/crash/*.crash`.
+    Crash,
+}
+
+pub trait SysFiles {
+    /// The file's text; `None` when it is missing or unreadable.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn read(&self, f: SysFile) -> Option<String>;
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    fn exists(&self, f: SysFile) -> bool;
+    /// The matches' allocated bytes and count; `None` when the directory
+    /// cannot be read.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 36
+    fn glob_size(&self, g: SysGlob) -> Option<(u64, u32)>;
+    /// Calls `sink` when the `/etc/localtime` link itself changes, until
+    /// the handle drops.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    fn watch_timezone(&self, sink: Rc<dyn Fn()>) -> WatchHandle;
 }
 
 pub trait DesktopLauncher {
@@ -438,6 +738,16 @@ pub struct Desktop {
     pub units: Rc<dyn Units>,
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
     pub apps_source: Rc<dyn AppSource>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub apt: Rc<dyn Apt>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub snaps: Rc<dyn Snaps>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub flatpaks: Rc<dyn Flatpaks>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    pub tools: Rc<dyn Tools>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub sysfiles: Rc<dyn SysFiles>,
 }
 
 impl Desktop {
@@ -459,6 +769,11 @@ impl Desktop {
             signals: fake.clone(),
             units: fake.clone(),
             apps_source: fake.clone(),
+            apt: fake.clone(),
+            snaps: fake.clone(),
+            flatpaks: fake.clone(),
+            tools: fake.clone(),
+            sysfiles: fake.clone(),
         }
     }
 }
@@ -486,6 +801,11 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         signals: Rc::new(real::Unavailable),
         units: Rc::new(real::Unavailable),
         apps_source: Rc::new(real::Unavailable),
+        apt: Rc::new(real::Unavailable),
+        snaps: Rc::new(real::Unavailable),
+        flatpaks: Rc::new(real::Unavailable),
+        tools: Rc::new(real::Unavailable),
+        sysfiles: Rc::new(real::Unavailable),
     };
     (Rc::new(desktop), None)
 }
@@ -543,6 +863,18 @@ mod tests {
             Ok(Some("active".to_string()))
         );
         assert!(block_on(desktop.apps_source.scan()).is_empty());
+        // The package backends of the acceptance machine: apt and snapd, no Flatpak.
+        assert!(block_on(desktop.apt.available()) && block_on(desktop.snaps.available()));
+        assert!(!desktop.flatpaks.available() && !desktop.flatpaks.probe());
+        assert_eq!(
+            block_on(desktop.tools.run(&Tool::DpkgStatusAbbrev)),
+            Ok(String::new())
+        );
+        fake.apply(
+            &json!({"op": "desk_sysfiles", "files": {"passwd": "root:x:0:0::/root:/bin/sh\n"}}),
+        )
+        .unwrap();
+        assert!(desktop.sysfiles.exists(SysFile::Passwd));
         assert_eq!(UnitBus::System.as_str(), "system");
         assert_eq!(serde_json::to_value(UnitBus::User).unwrap(), json!("user"));
     }

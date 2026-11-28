@@ -335,6 +335,10 @@ fn pk_args(job: u64, event: &PkEvent) -> Value {
         PkEvent::Finished { success } => {
             json!({"job": job, "event": "finished", "success": success})
         }
+        // Phase 8 events (§6.1): nothing the installer shows; `on_pk` drops them.
+        PkEvent::Package { .. } | PkEvent::Status(_) | PkEvent::RequireRestart(_) => {
+            json!({"job": job, "event": "other"})
+        }
     }
 }
 

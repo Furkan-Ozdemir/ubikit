@@ -3,8 +3,9 @@
 //! apps and environment probes. Session events, GNOME keybindings,
 //! PackageKit, the Trash and the file chooser preference live in
 //! `screensaver`, `keybindings`, `packagekit`, `trash` and `filechooser`.
-//! `Unavailable` stands in for the process signal, systemd unit and app
-//! source ports until their real sides land.
+//! `Unavailable` stands in for the process signal, systemd unit, app
+//! source, package backend, tool and system file ports until their real
+//! sides land: no backend is there, so every feature hides it (D19).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,9 +15,13 @@ use async_trait::async_trait;
 use gio::prelude::*;
 
 use super::{
-    AppActivator, AppFile, AppSource, Delivery, DesktopLauncher, EnvProbe, ServiceUnit, Sig,
-    Signals, SocketUnit, UnitBus, UnitError, Units, WallClock, WatchHandle,
+    AppActivator, AppFile, AppSource, Apt, Delivery, DesktopLauncher, EnvProbe, Flatpaks, PkEvent,
+    PkFailure, PkQuery, PkReply, PkWrite, ServiceUnit, Sig, Signals, SnapError, SnapReply, Snaps,
+    SocketUnit, SysFile, SysFiles, SysGlob, Tool, Tools, UnitBus, UnitError, Units, WallClock,
+    WatchHandle,
 };
+use serde_json::Value;
+use ubikit_core::packages::flatpak::FlatpakCmd;
 use ubikit_core::procs_kill::Identity;
 
 pub struct SystemClock;
@@ -323,8 +328,9 @@ impl EnvProbe for RealEnv {
 const NOT_YET: &str = "not available yet";
 
 /// Stands in for the real process signals (Task 10), systemd units
-/// (Task 11) and app source (Task 15): every call fails, nothing is alive
-/// and nothing is found.
+/// (Task 11), app source (Task 15), apt, tools and system files (Task 21),
+/// snapd (Task 23) and Flatpak (Task 24): every call fails, nothing is
+/// alive, available or found.
 pub struct Unavailable;
 
 impl Signals for Unavailable {
@@ -375,6 +381,110 @@ impl AppSource for Unavailable {
     }
 
     fn watch(&self, _sink: std::rc::Rc<dyn Fn()>) -> WatchHandle {
+        WatchHandle::none()
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+fn pk_not_yet() -> PkFailure {
+    PkFailure {
+        code: "not-available".into(),
+        details: NOT_YET.into(),
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+fn snap_not_yet() -> SnapError {
+    SnapError {
+        status: 0,
+        kind: None,
+        message: NOT_YET.into(),
+    }
+}
+
+#[async_trait(?Send)]
+impl Apt for Unavailable {
+    async fn available(&self) -> bool {
+        false
+    }
+
+    async fn query(&self, _q: PkQuery) -> Result<PkReply, PkFailure> {
+        Err(pk_not_yet())
+    }
+
+    async fn write(
+        &self,
+        _w: PkWrite,
+        _simulate: bool,
+        _events: std::rc::Rc<dyn Fn(PkEvent)>,
+    ) -> Result<(), PkFailure> {
+        Err(pk_not_yet())
+    }
+
+    fn cancel(&self) {}
+}
+
+#[async_trait(?Send)]
+impl Snaps for Unavailable {
+    async fn available(&self) -> bool {
+        false
+    }
+
+    async fn get(&self, _path_and_query: &str, _store: bool) -> Result<Value, SnapError> {
+        Err(snap_not_yet())
+    }
+
+    async fn post(&self, _path: &str, _body: Value) -> Result<SnapReply, SnapError> {
+        Err(snap_not_yet())
+    }
+
+    async fn change(&self, _id: &str) -> Result<Value, SnapError> {
+        Err(snap_not_yet())
+    }
+}
+
+#[async_trait(?Send)]
+impl Flatpaks for Unavailable {
+    fn available(&self) -> bool {
+        false
+    }
+
+    fn probe(&self) -> bool {
+        false
+    }
+
+    async fn run(
+        &self,
+        _cmd: FlatpakCmd,
+        _lines: Option<std::rc::Rc<dyn Fn(String)>>,
+    ) -> Result<String, String> {
+        Err(NOT_YET.into())
+    }
+
+    fn cancel(&self) {}
+}
+
+#[async_trait(?Send)]
+impl Tools for Unavailable {
+    async fn run(&self, _tool: &Tool) -> Result<String, String> {
+        Err(NOT_YET.into())
+    }
+}
+
+impl SysFiles for Unavailable {
+    fn read(&self, _f: SysFile) -> Option<String> {
+        None
+    }
+
+    fn exists(&self, _f: SysFile) -> bool {
+        false
+    }
+
+    fn glob_size(&self, _g: SysGlob) -> Option<(u64, u32)> {
+        None
+    }
+
+    fn watch_timezone(&self, _sink: std::rc::Rc<dyn Fn()>) -> WatchHandle {
         WatchHandle::none()
     }
 }
@@ -503,6 +613,32 @@ mod tests {
         drop(Unavailable.watch_removed(std::rc::Rc::new(|_| {})));
         assert!(block_on(Unavailable.scan()).is_empty());
         drop(AppSource::watch(&Unavailable, std::rc::Rc::new(|| {})));
+        // No package backend, tool or system file: nothing real is called.
+        assert!(!block_on(Apt::available(&Unavailable)));
+        assert_eq!(
+            block_on(Unavailable.query(PkQuery::Packages(0))),
+            Err(pk_not_yet())
+        );
+        assert_eq!(
+            block_on(Unavailable.write(PkWrite::RefreshCache, true, std::rc::Rc::new(|_| {}))),
+            Err(pk_not_yet())
+        );
+        Apt::cancel(&Unavailable);
+        assert!(!block_on(Snaps::available(&Unavailable)));
+        assert_eq!(
+            block_on(Unavailable.get("/v2/snaps", false)),
+            Err(snap_not_yet())
+        );
+        assert!(block_on(Unavailable.post("/v2/snaps", Value::Null)).is_err());
+        assert!(block_on(Unavailable.change("1")).is_err());
+        assert!(!Flatpaks::available(&Unavailable) && !Unavailable.probe());
+        assert!(block_on(Flatpaks::run(&Unavailable, FlatpakCmd::ListApps, None)).is_err());
+        Flatpaks::cancel(&Unavailable);
+        assert!(block_on(Tools::run(&Unavailable, &Tool::AptConfigDump)).is_err());
+        assert_eq!(Unavailable.read(SysFile::Passwd), None);
+        assert!(!Unavailable.exists(SysFile::RebootRequired));
+        assert_eq!(Unavailable.glob_size(SysGlob::Crash), None);
+        drop(Unavailable.watch_timezone(std::rc::Rc::new(|| {})));
     }
 
     #[test]

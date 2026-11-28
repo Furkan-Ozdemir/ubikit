@@ -25,6 +25,25 @@
 //! leaves the list and its `UnitRemoved` reaches the watchers; a stopped
 //! system unit turns `inactive`. `desk_apps` replaces the app source's desktop
 //! files and tells its watchers.
+//!
+//! Package backends (Phase 8 §15.8): `desk_apt` holds PackageKit's tables
+//! (`packages`, `updates`, `details`, the `seconds` of `TimeSinceAction`),
+//! the `script` every write plays (kept for the next write; an `error` step
+//! fails the write with its code), a `fail` that fails every call until it
+//! is set to null, and `available` (the same flag as `desk_pk_available`).
+//! Filters are not applied. Writes are recorded, reads are not.
+//! `desk_snap` answers snapd's GET paths from `snaps`, `revisions`
+//! (`?select=all`), `refresh`, `find` (`?q=` gives all of it, `?name=` the
+//! exact name); a POST is recorded and starts change "1", "2", …, whose
+//! polls take the statuses of `changes[id]` one by one (the last stays; an
+//! unknown change is Done). `fail` maps a path (with or without its query)
+//! to a SnapError; `auth: "cancel"` refuses every POST with 401.
+//! `desk_flatpak` (no Flatpak by default, like the acceptance machine)
+//! answers each command from `outputs[key]` or `fail[key]` and feeds
+//! `script` to the line sink. `desk_tools` outputs and `desk_sysfiles`
+//! entries merge (null removes one); `desk_unattended` sets `apt_config_dump`
+//! and `os_release`; `desk_timezone` calls the timezone watchers. In every
+//! other op a given field replaces the old value.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,11 +58,14 @@ use serde_json::{json, Value};
 use ubikit_core::procs_kill::Identity;
 
 use super::filechooser::{GTK3_SCHEMA, GTK4_SCHEMA};
+use ubikit_core::packages::flatpak::FlatpakCmd;
+
 use super::{
-    ActionNotifier, AppActivator, AppFile, AppSource, Delivery, DesktopLauncher, EnvProbe,
-    FileChooserPrefs, ForeignKeybindings, PackageKit, PkEvent, ServiceUnit, SessionEvent,
-    SessionEvents, SessionWants, Sig, Signals, SocketUnit, Trash, TrashEmptied, TrashError,
-    UnitBus, UnitError, Units, WallClock, WatchHandle,
+    ActionNotifier, AppActivator, AppFile, AppSource, Apt, Delivery, DesktopLauncher, EnvProbe,
+    FileChooserPrefs, Flatpaks, ForeignKeybindings, PackageKit, PkDetails, PkEvent, PkFailure,
+    PkPackage, PkQuery, PkReply, PkWrite, ServiceUnit, SessionEvent, SessionEvents, SessionWants,
+    Sig, Signals, SnapError, SnapReply, Snaps, SocketUnit, SysFile, SysFiles, SysGlob, Tool, Tools,
+    Trash, TrashEmptied, TrashError, UnitBus, UnitError, Units, WallClock, WatchHandle,
 };
 use crate::metrics::{TickHandle, Ticker};
 
@@ -125,6 +147,156 @@ impl Default for FakeUnits {
 
 const STOP_RESULTS: [&str; 3] = ["done", "auth-cancelled", "failed"];
 
+/// PackageKit's tables and the script of its writes.
+#[derive(Default)]
+struct FakeApt {
+    packages: Vec<PkPackage>,
+    updates: Vec<PkPackage>,
+    details: Vec<PkDetails>,
+    seconds: Option<u32>,
+    script: Vec<Value>,
+    fail: Option<PkFailure>,
+}
+
+struct FakeSnap {
+    available: bool,
+    snaps: Vec<Value>,
+    revisions: Vec<Value>,
+    refresh: Vec<Value>,
+    find: Vec<Value>,
+    /// The statuses (or whole change objects) the next polls return.
+    changes: BTreeMap<String, Vec<Value>>,
+    auth_cancel: bool,
+    fail: BTreeMap<String, SnapError>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+    next_change: u64,
+}
+
+impl Default for FakeSnap {
+    fn default() -> Self {
+        FakeSnap {
+            available: true,
+            snaps: Vec::new(),
+            revisions: Vec::new(),
+            refresh: Vec::new(),
+            find: Vec::new(),
+            changes: BTreeMap::new(),
+            auth_cancel: false,
+            fail: BTreeMap::new(),
+            next_change: 1,
+        }
+    }
+}
+
+#[derive(Default)]
+struct FakeFlatpak {
+    available: bool,
+    outputs: BTreeMap<String, String>,
+    script: Vec<String>,
+    fail: BTreeMap<String, String>,
+}
+
+/// `desk_sysfiles` names of the files and globs.
+const SYS_FILES: [(&str, SysFile); 4] = [
+    ("extended_states", SysFile::ExtendedStates),
+    ("os_release", SysFile::OsRelease),
+    ("reboot_required", SysFile::RebootRequired),
+    ("passwd", SysFile::Passwd),
+];
+const SYS_GLOBS: [(&str, SysGlob); 2] = [
+    ("apt_archives", SysGlob::AptArchives),
+    ("crash", SysGlob::Crash),
+];
+
+#[derive(Default)]
+struct FakeSysFiles {
+    files: BTreeMap<String, String>,
+    globs: BTreeMap<String, (u64, u32)>,
+}
+
+/// `op[field]` told apart: absent (`None`), null (`Some(None)`) or a value.
+fn nullable<T: DeserializeOwned>(op: &Value, field: &str) -> Result<Option<Option<T>>, String> {
+    match op.get(field) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(v) => serde_json::from_value(v.clone())
+            .map(|v| Some(Some(v)))
+            .map_err(|e| format!("{}: {field}: {e}", op["op"].as_str().unwrap_or_default())),
+    }
+}
+
+/// `{status, kind?, message?}` as a SnapError.
+fn snap_error(v: &Value) -> Result<SnapError, String> {
+    let status = v["status"]
+        .as_u64()
+        .and_then(|s| u16::try_from(s).ok())
+        .ok_or("desk_snap: a SnapError needs a status")?;
+    Ok(SnapError {
+        status,
+        kind: v["kind"].as_str().map(str::to_string),
+        message: v["message"].as_str().unwrap_or_default().to_string(),
+    })
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+fn snap_not_found() -> SnapError {
+    SnapError {
+        status: 404,
+        kind: Some("snap-not-found".into()),
+        message: "snap not found".into(),
+    }
+}
+
+/// snapd's `Status.Ready()`.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+fn change_ready(status: &str) -> bool {
+    matches!(status, "Done" | "Error" | "Undone" | "Hold")
+}
+
+/// The package name of a `name;version;arch;data` id.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+fn pk_name(id: &str) -> &str {
+    id.split(';').next().unwrap_or_default()
+}
+
+/// The `Calls()` record of one PackageKit write.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+fn pk_write_call(w: &PkWrite, simulate: bool) -> Value {
+    let (method, ids, trusted) = match w {
+        PkWrite::Install(ids) => ("InstallPackages", ids.clone(), true),
+        PkWrite::Remove { ids, .. } => ("RemovePackages", ids.clone(), true),
+        PkWrite::Update(ids) => ("UpdatePackages", ids.clone(), true),
+        PkWrite::RefreshCache => ("RefreshCache", Vec::new(), false),
+    };
+    let mut flags = Vec::new();
+    if trusted {
+        flags.push("only-trusted");
+        if simulate {
+            flags.push("simulate");
+        }
+    }
+    let mut call = json!({"call": "pk", "method": method, "flags": flags, "ids": ids,
+        "simulate": simulate, "interactive": trusted && !simulate});
+    if let PkWrite::Remove {
+        allow_deps,
+        autoremove,
+        ..
+    } = w
+    {
+        call["allow_deps"] = json!(allow_deps);
+        call["autoremove"] = json!(autoremove);
+    }
+    call
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 25
+fn not_available() -> PkFailure {
+    PkFailure {
+        code: "not-available".into(),
+        details: String::new(),
+    }
+}
+
 #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 fn not_loaded(unit: &str) -> String {
     format!("Unit {unit} not loaded.")
@@ -191,6 +363,12 @@ pub struct FakeDesktop {
     removed_sinks: RemovedSinks,
     apps: RefCell<Vec<AppFile>>,
     app_sinks: ChangeSinks,
+    apt: RefCell<FakeApt>,
+    snap: RefCell<FakeSnap>,
+    flatpak: RefCell<FakeFlatpak>,
+    tools: RefCell<BTreeMap<String, Result<String, String>>>,
+    sysfiles: RefCell<FakeSysFiles>,
+    timezone_sinks: ChangeSinks,
 }
 
 impl FakeDesktop {
@@ -228,6 +406,12 @@ impl FakeDesktop {
             removed_sinks: Rc::default(),
             apps: RefCell::new(Vec::new()),
             app_sinks: Rc::default(),
+            apt: RefCell::default(),
+            snap: RefCell::default(),
+            flatpak: RefCell::default(),
+            tools: RefCell::default(),
+            sysfiles: RefCell::default(),
+            timezone_sinks: Rc::default(),
         })
     }
 
@@ -428,6 +612,248 @@ impl FakeDesktop {
         Ok(())
     }
 
+    fn apply_apt(&self, op: &Value) -> Result<(), String> {
+        let packages: Option<Vec<PkPackage>> = optional(op, "packages")?;
+        let updates: Option<Vec<PkPackage>> = optional(op, "updates")?;
+        let details: Option<Vec<PkDetails>> = optional(op, "details")?;
+        let seconds: Option<Option<u32>> = nullable(op, "seconds")?;
+        let script: Option<Vec<Value>> = optional(op, "script")?;
+        let fail = match nullable::<Value>(op, "fail")? {
+            None => None,
+            Some(None) => Some(None),
+            Some(Some(v)) => Some(Some(PkFailure {
+                code: v["code"]
+                    .as_str()
+                    .ok_or("desk_apt: fail needs a code")?
+                    .to_string(),
+                details: v["details"].as_str().unwrap_or_default().to_string(),
+            })),
+        };
+        let available: Option<bool> = optional(op, "available")?;
+        let mut apt = self.apt.borrow_mut();
+        if let Some(v) = packages {
+            apt.packages = v;
+        }
+        if let Some(v) = updates {
+            apt.updates = v;
+        }
+        if let Some(v) = details {
+            apt.details = v;
+        }
+        if let Some(v) = seconds {
+            apt.seconds = v;
+        }
+        if let Some(v) = script {
+            apt.script = v;
+        }
+        if let Some(v) = fail {
+            apt.fail = v;
+        }
+        if let Some(v) = available {
+            self.pk_available.set(v);
+        }
+        Ok(())
+    }
+
+    fn apply_snap(&self, op: &Value) -> Result<(), String> {
+        let available: Option<bool> = optional(op, "available")?;
+        let snaps: Option<Vec<Value>> = optional(op, "snaps")?;
+        let revisions: Option<Vec<Value>> = optional(op, "revisions")?;
+        let refresh: Option<Vec<Value>> = optional(op, "refresh")?;
+        let find: Option<Vec<Value>> = optional(op, "find")?;
+        let changes: Option<BTreeMap<String, Vec<Value>>> = optional(op, "changes")?;
+        let auth = match optional::<String>(op, "auth")?.as_deref() {
+            None => None,
+            Some("ok") => Some(false),
+            Some("cancel") => Some(true),
+            Some(other) => return Err(format!("desk_snap: unknown auth {other:?}")),
+        };
+        let fail = match optional::<BTreeMap<String, Value>>(op, "fail")? {
+            None => None,
+            Some(map) => Some(
+                map.iter()
+                    .map(|(path, e)| Ok((path.clone(), snap_error(e)?)))
+                    .collect::<Result<BTreeMap<_, _>, String>>()?,
+            ),
+        };
+        let mut snap = self.snap.borrow_mut();
+        if let Some(v) = available {
+            snap.available = v;
+        }
+        if let Some(v) = snaps {
+            snap.snaps = v;
+        }
+        if let Some(v) = revisions {
+            snap.revisions = v;
+        }
+        if let Some(v) = refresh {
+            snap.refresh = v;
+        }
+        if let Some(v) = find {
+            snap.find = v;
+        }
+        if let Some(v) = changes {
+            snap.changes = v;
+        }
+        if let Some(v) = auth {
+            snap.auth_cancel = v;
+        }
+        if let Some(v) = fail {
+            snap.fail = v;
+        }
+        Ok(())
+    }
+
+    fn apply_flatpak(&self, op: &Value) -> Result<(), String> {
+        let available: Option<bool> = optional(op, "available")?;
+        let outputs: Option<BTreeMap<String, String>> = optional(op, "outputs")?;
+        let script: Option<Vec<String>> = optional(op, "script")?;
+        let fail: Option<BTreeMap<String, String>> = optional(op, "fail")?;
+        let mut flatpak = self.flatpak.borrow_mut();
+        if let Some(v) = available {
+            flatpak.available = v;
+        }
+        if let Some(v) = outputs {
+            flatpak.outputs = v;
+        }
+        if let Some(v) = script {
+            flatpak.script = v;
+        }
+        if let Some(v) = fail {
+            flatpak.fail = v;
+        }
+        Ok(())
+    }
+
+    fn apply_tools(&self, op: &Value) -> Result<(), String> {
+        let outputs: BTreeMap<String, Value> = optional(op, "outputs")?.unwrap_or_default();
+        let mut parsed = Vec::new();
+        for (key, v) in outputs {
+            let output = match &v {
+                Value::Null => None,
+                Value::String(text) => Some(Ok(text.clone())),
+                _ => match v["error"].as_str() {
+                    Some(e) => Some(Err(e.to_string())),
+                    None => return Err(format!("desk_tools: {key} needs a text or {{error}}")),
+                },
+            };
+            parsed.push((key, output));
+        }
+        let mut tools = self.tools.borrow_mut();
+        for (key, output) in parsed {
+            match output {
+                Some(o) => tools.insert(key, o),
+                None => tools.remove(&key),
+            };
+        }
+        Ok(())
+    }
+
+    fn apply_sysfiles(&self, op: &Value) -> Result<(), String> {
+        let files: BTreeMap<String, Option<String>> = optional(op, "files")?.unwrap_or_default();
+        let globs: BTreeMap<String, Option<(u64, u32)>> =
+            optional(op, "globs")?.unwrap_or_default();
+        if let Some(name) = files
+            .keys()
+            .find(|f| !SYS_FILES.iter().any(|(n, _)| n == f))
+        {
+            return Err(format!("desk_sysfiles: unknown file {name:?}"));
+        }
+        if let Some(name) = globs
+            .keys()
+            .find(|g| !SYS_GLOBS.iter().any(|(n, _)| n == g))
+        {
+            return Err(format!("desk_sysfiles: unknown glob {name:?}"));
+        }
+        let mut sys = self.sysfiles.borrow_mut();
+        for (name, text) in files {
+            match text {
+                Some(t) => sys.files.insert(name, t),
+                None => sys.files.remove(&name),
+            };
+        }
+        for (name, size) in globs {
+            match size {
+                Some(v) => sys.globs.insert(name, v),
+                None => sys.globs.remove(&name),
+            };
+        }
+        Ok(())
+    }
+
+    fn apply_unattended(&self, op: &Value) -> Result<(), String> {
+        let dump: Option<Option<String>> = nullable(op, "dump")?;
+        let os_release: Option<Option<String>> = nullable(op, "os_release")?;
+        if let Some(dump) = dump {
+            let mut tools = self.tools.borrow_mut();
+            match dump {
+                Some(t) => tools.insert("apt_config_dump".into(), Ok(t)),
+                None => tools.remove("apt_config_dump"),
+            };
+        }
+        if let Some(text) = os_release {
+            let mut sys = self.sysfiles.borrow_mut();
+            match text {
+                Some(t) => sys.files.insert("os_release".into(), t),
+                None => sys.files.remove("os_release"),
+            };
+        }
+        Ok(())
+    }
+
+    fn emit_timezone(&self) {
+        let sinks: Vec<_> = self.timezone_sinks.borrow().values().cloned().collect();
+        for sink in sinks {
+            sink();
+        }
+    }
+
+    /// The next status of a change (the last one stays), as snapd's change.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    fn poll_change(&self, id: &str) -> Value {
+        let step = {
+            let mut snap = self.snap.borrow_mut();
+            match snap.changes.get_mut(id) {
+                Some(steps) if steps.len() > 1 => steps.remove(0),
+                Some(steps) if !steps.is_empty() => steps[0].clone(),
+                _ => json!("Done"),
+            }
+        };
+        let mut change = match step {
+            Value::String(status) => json!({ "status": status }),
+            other => other,
+        };
+        let ready = change_ready(change["status"].as_str().unwrap_or_default());
+        change["id"] = json!(id);
+        if change.get("ready").is_none() {
+            change["ready"] = json!(ready);
+        }
+        change
+    }
+
+    /// Fails when snapd is gone or `fail` names this path (with or without
+    /// its query).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    fn snap_fail(&self, path_and_query: &str) -> Result<(), SnapError> {
+        let snap = self.snap.borrow();
+        if !snap.available {
+            return Err(SnapError {
+                status: 0,
+                kind: None,
+                message: "snapd is not available".into(),
+            });
+        }
+        let path = path_and_query.split('?').next().unwrap_or_default();
+        match snap
+            .fail
+            .get(path_and_query)
+            .or_else(|| snap.fail.get(path))
+        {
+            Some(e) => Err(e.clone()),
+            None => Ok(()),
+        }
+    }
+
     pub fn apply(&self, op: &Value) -> Result<(), String> {
         let name = op["op"].as_str().unwrap_or_default();
         let missing = |field: &str| format!("{name} needs {field}");
@@ -548,6 +974,13 @@ impl FakeDesktop {
             "desk_signals" => self.apply_signals(op)?,
             "desk_units" => self.apply_units(op)?,
             "desk_apps" => self.apply_apps(op)?,
+            "desk_apt" => self.apply_apt(op)?,
+            "desk_snap" => self.apply_snap(op)?,
+            "desk_flatpak" => self.apply_flatpak(op)?,
+            "desk_tools" => self.apply_tools(op)?,
+            "desk_sysfiles" => self.apply_sysfiles(op)?,
+            "desk_unattended" => self.apply_unattended(op)?,
+            "desk_timezone" => self.emit_timezone(),
             other => return Err(format!("unknown desktop op {other:?}")),
         }
         Ok(())
@@ -617,6 +1050,20 @@ impl ForeignKeybindings for FakeDesktop {
 }
 
 fn pk_event(step: &Value) -> Option<PkEvent> {
+    let u32_of = |field: &str| step[field].as_u64().map(|v| v.min(u32::MAX as u64) as u32);
+    if let Some(id) = step["package"].as_str() {
+        return Some(PkEvent::Package {
+            info: u32_of("info").unwrap_or(0),
+            id: id.to_string(),
+            summary: step["summary"].as_str().unwrap_or_default().to_string(),
+        });
+    }
+    if let Some(status) = u32_of("status") {
+        return Some(PkEvent::Status(status));
+    }
+    if let Some(kind) = u32_of("require_restart") {
+        return Some(PkEvent::RequireRestart(kind));
+    }
     if let Some(p) = step["percent"].as_u64() {
         return Some(PkEvent::Percentage(p.min(100) as u32));
     }
@@ -983,15 +1430,265 @@ impl AppSource for FakeDesktop {
     }
 }
 
+#[async_trait(?Send)]
+impl Apt for FakeDesktop {
+    async fn available(&self) -> bool {
+        self.pk_available.get()
+    }
+
+    async fn query(&self, q: PkQuery) -> Result<PkReply, PkFailure> {
+        if !self.pk_available.get() {
+            return Err(not_available());
+        }
+        let apt = self.apt.borrow();
+        if let Some(fail) = &apt.fail {
+            return Err(fail.clone());
+        }
+        let packages = |keep: &dyn Fn(&PkPackage) -> bool| PkReply {
+            packages: apt.packages.iter().filter(|p| keep(p)).cloned().collect(),
+            ..PkReply::default()
+        };
+        Ok(match q {
+            PkQuery::Packages(_) => packages(&|_| true),
+            PkQuery::SearchNames(_, terms) => packages(&|p| {
+                let name = pk_name(&p.id).to_lowercase();
+                terms.iter().any(|t| name.contains(&t.to_lowercase()))
+            }),
+            PkQuery::Resolve(_, names) => packages(&|p| names.iter().any(|n| n == pk_name(&p.id))),
+            PkQuery::Details(ids) => PkReply {
+                details: apt
+                    .details
+                    .iter()
+                    .filter(|d| ids.contains(&d.id))
+                    .cloned()
+                    .collect(),
+                ..PkReply::default()
+            },
+            PkQuery::Updates(_) => PkReply {
+                packages: apt.updates.clone(),
+                ..PkReply::default()
+            },
+            PkQuery::TimeSinceAction(_) => PkReply {
+                seconds: apt.seconds,
+                ..PkReply::default()
+            },
+        })
+    }
+
+    async fn write(
+        &self,
+        w: PkWrite,
+        simulate: bool,
+        events: Rc<dyn Fn(PkEvent)>,
+    ) -> Result<(), PkFailure> {
+        self.record(pk_write_call(&w, simulate));
+        if !self.pk_available.get() {
+            return Err(not_available());
+        }
+        let mut script = {
+            let apt = self.apt.borrow();
+            if let Some(fail) = &apt.fail {
+                return Err(fail.clone());
+            }
+            apt.script.clone()
+        };
+        if script.is_empty() {
+            script.push(json!({"finished": "success"}));
+        }
+        let mut failure = None;
+        for step in &script {
+            if let Some(event) = pk_event(step) {
+                if let PkEvent::Error { code, details } = &event {
+                    failure.get_or_insert_with(|| PkFailure {
+                        code: code.clone(),
+                        details: details.clone(),
+                    });
+                }
+                events(event);
+            }
+        }
+        failure.map_or(Ok(()), Err)
+    }
+
+    fn cancel(&self) {
+        self.record(json!({"call": "pk_cancel"}));
+    }
+}
+
+#[async_trait(?Send)]
+impl Snaps for FakeDesktop {
+    async fn available(&self) -> bool {
+        self.snap.borrow().available
+    }
+
+    async fn get(&self, path_and_query: &str, _store: bool) -> Result<Value, SnapError> {
+        self.snap_fail(path_and_query)?;
+        let (path, query) = match path_and_query.split_once('?') {
+            Some((p, q)) => (p, Some(q)),
+            None => (path_and_query, None),
+        };
+        if let Some(id) = path.strip_prefix("/v2/changes/") {
+            return Ok(self.poll_change(id));
+        }
+        let snap = self.snap.borrow();
+        let named = |list: &[Value], name: &str| -> Vec<Value> {
+            list.iter().filter(|s| s["name"] == name).cloned().collect()
+        };
+        match (path, query) {
+            ("/v2/snaps", None) => Ok(json!(snap.snaps)),
+            ("/v2/snaps", Some("select=all")) => Ok(json!(snap.revisions)),
+            ("/v2/find", Some("select=refresh")) => Ok(json!(snap.refresh)),
+            ("/v2/find", Some(q)) if q.starts_with("q=") => Ok(json!(snap.find)),
+            ("/v2/find", Some(q)) if q.starts_with("name=") => {
+                let found = named(&snap.find, &q["name=".len()..]);
+                if found.is_empty() {
+                    Err(snap_not_found())
+                } else {
+                    Ok(json!(found))
+                }
+            }
+            (p, None) if p.starts_with("/v2/snaps/") => {
+                named(&snap.snaps, &p["/v2/snaps/".len()..])
+                    .into_iter()
+                    .next()
+                    .ok_or_else(snap_not_found)
+            }
+            _ => Err(SnapError {
+                status: 404,
+                kind: None,
+                message: "not found".into(),
+            }),
+        }
+    }
+
+    async fn post(&self, path: &str, body: Value) -> Result<SnapReply, SnapError> {
+        self.record(
+            json!({"call": "snapd", "method": "POST", "path": path, "body": body, "interaction": true}),
+        );
+        self.snap_fail(path)?;
+        let mut snap = self.snap.borrow_mut();
+        if snap.auth_cancel {
+            return Err(SnapError {
+                status: 401,
+                kind: Some("auth-cancelled".into()),
+                message: "authorization was cancelled".into(),
+            });
+        }
+        // An abort answers at once (200) instead of starting a change.
+        if let Some(id) = path.strip_prefix("/v2/changes/") {
+            return Ok(SnapReply {
+                status: 200,
+                change: None,
+                result: json!({ "id": id }),
+            });
+        }
+        let id = snap.next_change.to_string();
+        snap.next_change += 1;
+        Ok(SnapReply {
+            status: 202,
+            change: Some(id),
+            result: Value::Null,
+        })
+    }
+
+    async fn change(&self, id: &str) -> Result<Value, SnapError> {
+        self.snap_fail(&format!("/v2/changes/{id}"))?;
+        Ok(self.poll_change(id))
+    }
+}
+
+#[async_trait(?Send)]
+impl Flatpaks for FakeDesktop {
+    fn available(&self) -> bool {
+        self.flatpak.borrow().available
+    }
+
+    fn probe(&self) -> bool {
+        self.flatpak.borrow().available
+    }
+
+    async fn run(
+        &self,
+        cmd: FlatpakCmd,
+        lines: Option<Rc<dyn Fn(String)>>,
+    ) -> Result<String, String> {
+        // Until Task 24's `packages::flatpak::argv`, the command's Debug form.
+        self.record(json!({"call": "flatpak", "argv": format!("{cmd:?}")}));
+        let (output, script) = {
+            let flatpak = self.flatpak.borrow();
+            if !flatpak.available {
+                return Err("flatpak is not installed".into());
+            }
+            if let Some(e) = flatpak.fail.get(cmd.key()) {
+                return Err(e.clone());
+            }
+            let output = flatpak.outputs.get(cmd.key()).cloned().unwrap_or_default();
+            (output, flatpak.script.clone())
+        };
+        if let Some(sink) = lines {
+            for line in script {
+                sink(line);
+            }
+        }
+        Ok(output)
+    }
+
+    fn cancel(&self) {
+        self.record(json!({"call": "flatpak_cancel"}));
+    }
+}
+
+#[async_trait(?Send)]
+impl Tools for FakeDesktop {
+    async fn run(&self, tool: &Tool) -> Result<String, String> {
+        self.record(json!({"call": "tool", "key": tool.key()}));
+        self.tools
+            .borrow()
+            .get(tool.key())
+            .cloned()
+            .unwrap_or_else(|| Ok(String::new()))
+    }
+}
+
+impl SysFiles for FakeDesktop {
+    fn read(&self, f: SysFile) -> Option<String> {
+        let name = SYS_FILES.iter().find(|(_, v)| *v == f)?.0;
+        self.sysfiles.borrow().files.get(name).cloned()
+    }
+
+    fn exists(&self, f: SysFile) -> bool {
+        self.read(f).is_some()
+    }
+
+    fn glob_size(&self, g: SysGlob) -> Option<(u64, u32)> {
+        let name = SYS_GLOBS.iter().find(|(_, v)| *v == g)?.0;
+        self.sysfiles.borrow().globs.get(name).copied()
+    }
+
+    fn watch_timezone(&self, sink: Rc<dyn Fn()>) -> WatchHandle {
+        let id = self.id();
+        self.timezone_sinks.borrow_mut().insert(id, sink);
+        let sinks = self.timezone_sinks.clone();
+        WatchHandle::new(move || {
+            sinks.borrow_mut().remove(&id);
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::desktop::{SCRATCHPAD_APP_ID, SHELF_APP_ID};
+    use crate::desktop::{
+        Apt, Flatpaks, PkDetails, PkFailure, PkPackage, PkQuery, PkReply, PkWrite, SimAction,
+        SnapError, SnapReply, Snaps, SysFile, SysFiles, SysGlob, Tool, Tools, SCRATCHPAD_APP_ID,
+        SHELF_APP_ID,
+    };
     use futures_executor::block_on;
     use serde_json::json;
     use std::cell::RefCell;
     use std::time::Duration;
     use ubikit_core::apps::desktop::DesktopKeys;
+    use ubikit_core::packages::flatpak::FlatpakCmd;
 
     #[test]
     fn wall_clock_and_timers_follow_desk_ops() {
@@ -1154,7 +1851,7 @@ mod tests {
                 PkEvent::Finished { success: false },
             ]
         );
-        d.cancel();
+        PackageKit::cancel(&*d);
         assert_eq!(
             d.calls(),
             vec![
@@ -1508,6 +2205,465 @@ mod tests {
         d.apply(&json!({"op": "desk_trash", "available": false}))
             .unwrap();
         assert_eq!(block_on(d.allocated_size()), Err(TrashError::Unavailable));
+    }
+
+    fn pk(id: &str, info: u32, summary: &str) -> PkPackage {
+        PkPackage {
+            info,
+            id: id.into(),
+            summary: summary.into(),
+        }
+    }
+
+    const GIMP: &str = "gimp;2.10.36-3build1;amd64;installed:ubuntu-noble-main";
+    const GIMP_NEW: &str = "gimp;2.10.38-1;amd64;ubuntu-noble-updates-main";
+    const VLC: &str = "vlc;3.0.20-3build6;amd64;installed:ubuntu-noble-universe";
+
+    #[test]
+    fn apt_fake_scripts_writes_and_records_flags() {
+        let d = FakeDesktop::new();
+        d.apply(&json!({"op": "desk_apt",
+            "packages": [
+                {"info": 1, "id": GIMP, "summary": "GNU Image Manipulation Program"},
+                {"info": 1, "id": VLC, "summary": "multimedia player"}
+            ],
+            "updates": [{"info": 8, "id": GIMP_NEW, "summary": "GNU Image Manipulation Program"}],
+            "details": [{"id": GIMP, "summary": "GNU Image Manipulation Program",
+                "description": "An image editor", "license": "GPL-3.0+", "url": "https://www.gimp.org",
+                "size": 20_000_000}],
+            "seconds": 3600,
+            "script": [
+                {"status": 8}, {"authorizing": true}, {"percent": 40},
+                {"package": GIMP_NEW, "info": 12, "summary": "GNU Image Manipulation Program"},
+                {"require_restart": 2}, {"finished": "success"}
+            ]
+        }))
+        .unwrap();
+        assert!(block_on(Apt::available(&*d)));
+        // Queries read the tables; none is recorded.
+        let ids = |r: PkReply| r.packages.into_iter().map(|p| p.id).collect::<Vec<_>>();
+        assert_eq!(
+            ids(block_on(d.query(PkQuery::Packages(4))).unwrap()),
+            [GIMP, VLC]
+        );
+        assert_eq!(
+            ids(block_on(d.query(PkQuery::SearchNames(0, vec!["GIM".into()]))).unwrap()),
+            [GIMP]
+        );
+        assert_eq!(
+            ids(block_on(d.query(PkQuery::Resolve(4, vec!["vlc".into(), "nope".into()]))).unwrap()),
+            [VLC]
+        );
+        assert_eq!(
+            block_on(d.query(PkQuery::Updates(0))).unwrap().packages,
+            vec![pk(GIMP_NEW, 8, "GNU Image Manipulation Program")]
+        );
+        let details = block_on(d.query(PkQuery::Details(vec![GIMP.into(), VLC.into()]))).unwrap();
+        assert_eq!(
+            details.details,
+            vec![PkDetails {
+                id: GIMP.into(),
+                summary: "GNU Image Manipulation Program".into(),
+                description: "An image editor".into(),
+                license: "GPL-3.0+".into(),
+                url: "https://www.gimp.org".into(),
+                size: 20_000_000,
+            }]
+        );
+        assert_eq!(
+            block_on(d.query(PkQuery::TimeSinceAction(15))).unwrap(),
+            PkReply {
+                seconds: Some(3600),
+                ..PkReply::default()
+            }
+        );
+        assert!(d.calls().is_empty());
+        // A write plays the script, in order.
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let e = events.clone();
+        let sink: Rc<dyn Fn(PkEvent)> = Rc::new(move |ev| e.borrow_mut().push(ev));
+        block_on(d.write(PkWrite::Install(vec![GIMP_NEW.into()]), false, sink.clone())).unwrap();
+        assert_eq!(
+            *events.borrow(),
+            vec![
+                PkEvent::Status(8),
+                PkEvent::Authorizing,
+                PkEvent::Percentage(40),
+                PkEvent::Package {
+                    info: 12,
+                    id: GIMP_NEW.into(),
+                    summary: "GNU Image Manipulation Program".into()
+                },
+                PkEvent::RequireRestart(2),
+                PkEvent::Finished { success: true },
+            ]
+        );
+        // The script stays for the next write (a preview, then the real one).
+        block_on(d.write(PkWrite::Install(vec![GIMP_NEW.into()]), true, sink.clone())).unwrap();
+        assert_eq!(events.borrow().len(), 12);
+        let remove = PkWrite::Remove {
+            ids: vec![VLC.into()],
+            allow_deps: true,
+            autoremove: false,
+        };
+        block_on(d.write(remove, true, sink.clone())).unwrap();
+        block_on(d.write(PkWrite::Update(vec![GIMP_NEW.into()]), false, sink.clone())).unwrap();
+        block_on(d.write(PkWrite::RefreshCache, false, sink.clone())).unwrap();
+        Apt::cancel(&*d);
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "pk", "method": "InstallPackages", "flags": ["only-trusted"],
+                    "ids": [GIMP_NEW], "simulate": false, "interactive": true}),
+                json!({"call": "pk", "method": "InstallPackages", "flags": ["only-trusted", "simulate"],
+                    "ids": [GIMP_NEW], "simulate": true, "interactive": false}),
+                json!({"call": "pk", "method": "RemovePackages", "flags": ["only-trusted", "simulate"],
+                    "ids": [VLC], "allow_deps": true, "autoremove": false,
+                    "simulate": true, "interactive": false}),
+                json!({"call": "pk", "method": "UpdatePackages", "flags": ["only-trusted"],
+                    "ids": [GIMP_NEW], "simulate": false, "interactive": true}),
+                json!({"call": "pk", "method": "RefreshCache", "flags": [], "ids": [],
+                    "simulate": false, "interactive": false}),
+                json!({"call": "pk_cancel"}),
+            ]
+        );
+        // An error event in the script fails the write with its code.
+        d.apply(&json!({"op": "desk_apt", "script": [
+            {"error": "not-authorized", "details": "no"}, {"finished": "failed"}
+        ]}))
+        .unwrap();
+        let failure = PkFailure {
+            code: "not-authorized".into(),
+            details: "no".into(),
+        };
+        assert_eq!(
+            block_on(d.write(PkWrite::Update(vec![]), false, sink.clone())),
+            Err(failure)
+        );
+        // `fail` fails every call until it is cleared.
+        d.apply(&json!({"op": "desk_apt", "fail": {"code": "no-network", "details": "offline"}}))
+            .unwrap();
+        let offline = PkFailure {
+            code: "no-network".into(),
+            details: "offline".into(),
+        };
+        assert_eq!(block_on(d.query(PkQuery::Updates(0))), Err(offline.clone()));
+        assert_eq!(
+            block_on(d.write(PkWrite::RefreshCache, false, sink.clone())),
+            Err(offline)
+        );
+        d.apply(&json!({"op": "desk_apt", "fail": null})).unwrap();
+        assert!(block_on(d.query(PkQuery::Updates(0))).is_ok());
+        // Without PackageKit nothing is answered (and the installer's probe agrees).
+        d.apply(&json!({"op": "desk_apt", "available": false}))
+            .unwrap();
+        assert!(!block_on(Apt::available(&*d)) && !EnvProbe::packagekit(&*d));
+        let missing = PkFailure {
+            code: "not-available".into(),
+            details: String::new(),
+        };
+        assert_eq!(
+            block_on(d.query(PkQuery::Packages(0))),
+            Err(missing.clone())
+        );
+        assert_eq!(
+            block_on(d.write(PkWrite::RefreshCache, false, sink)),
+            Err(missing)
+        );
+        assert!(d
+            .apply(&json!({"op": "desk_apt", "packages": [{"id": 1}]}))
+            .is_err());
+    }
+
+    #[test]
+    fn snap_fake_auth_cancel() {
+        let d = FakeDesktop::new();
+        let firefox = json!({"name": "firefox", "revision": "5091", "version": "133.0"});
+        d.apply(&json!({"op": "desk_snap",
+            "snaps": [firefox],
+            "revisions": [firefox, {"name": "firefox", "revision": "5020", "status": "disabled"}],
+            "refresh": [{"name": "firefox", "revision": "5120"}],
+            "find": [{"name": "vlc"}, {"name": "vlc-remote"}],
+            "changes": {"1": ["Doing", {"status": "Done", "tasks": []}]}
+        }))
+        .unwrap();
+        assert!(block_on(Snaps::available(&*d)));
+        let get = |path: &str, store: bool| block_on(Snaps::get(&*d, path, store));
+        assert_eq!(get("/v2/snaps", false), Ok(json!([firefox])));
+        assert_eq!(
+            get("/v2/snaps?select=all", false)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(get("/v2/snaps/firefox", false), Ok(firefox.clone()));
+        assert_eq!(
+            get("/v2/snaps/vlc", false),
+            Err(SnapError {
+                status: 404,
+                kind: Some("snap-not-found".into()),
+                message: "snap not found".into(),
+            })
+        );
+        assert_eq!(
+            get("/v2/find?select=refresh", true),
+            Ok(json!([{"name": "firefox", "revision": "5120"}]))
+        );
+        assert_eq!(
+            get("/v2/find?q=vlc", true)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(get("/v2/find?name=vlc", true), Ok(json!([{"name": "vlc"}])));
+        assert_eq!(get("/v2/find?name=nope", true).unwrap_err().status, 404);
+        // A write starts a change; its statuses come one per poll, the last stays.
+        let body = json!({"action": "install", "channel": "stable"});
+        assert_eq!(
+            block_on(d.post("/v2/snaps/vlc", body.clone())),
+            Ok(SnapReply {
+                status: 202,
+                change: Some("1".into()),
+                result: Value::Null,
+            })
+        );
+        assert_eq!(
+            block_on(d.change("1")),
+            Ok(json!({"id": "1", "status": "Doing", "ready": false}))
+        );
+        let done = json!({"id": "1", "status": "Done", "ready": true, "tasks": []});
+        assert_eq!(block_on(d.change("1")), Ok(done.clone()));
+        assert_eq!(block_on(d.change("1")), Ok(done));
+        assert_eq!(block_on(d.change("9")).unwrap()["status"], "Done");
+        // A cancelled polkit prompt is snapd's 401 auth-cancelled.
+        d.apply(&json!({"op": "desk_snap", "auth": "cancel"}))
+            .unwrap();
+        let refresh = json!({"action": "refresh", "snaps": ["firefox"]});
+        assert_eq!(
+            block_on(d.post("/v2/snaps", refresh.clone())),
+            Err(SnapError {
+                status: 401,
+                kind: Some("auth-cancelled".into()),
+                message: "authorization was cancelled".into(),
+            })
+        );
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "snapd", "method": "POST", "path": "/v2/snaps/vlc", "body": body,
+                    "interaction": true}),
+                json!({"call": "snapd", "method": "POST", "path": "/v2/snaps", "body": refresh,
+                    "interaction": true}),
+            ]
+        );
+        d.apply(&json!({"op": "desk_snap", "auth": "ok",
+            "fail": {"/v2/snaps": {"status": 500, "kind": "internal", "message": "boom"}}}))
+            .unwrap();
+        let boom = SnapError {
+            status: 500,
+            kind: Some("internal".into()),
+            message: "boom".into(),
+        };
+        assert_eq!(get("/v2/snaps", false), Err(boom.clone()));
+        assert_eq!(block_on(d.post("/v2/snaps", json!({}))), Err(boom));
+        assert!(get("/v2/snaps/firefox", false).is_ok(), "fail is per path");
+        d.apply(&json!({"op": "desk_snap", "available": false}))
+            .unwrap();
+        assert!(!block_on(Snaps::available(&*d)));
+        assert!(get("/v2/snaps/firefox", false).is_err());
+        assert!(d
+            .apply(&json!({"op": "desk_snap", "auth": "maybe"}))
+            .is_err());
+    }
+
+    #[test]
+    fn flatpak_fake_unavailable_hides() {
+        let d = FakeDesktop::new();
+        // The acceptance machine has no Flatpak.
+        assert!(!Flatpaks::available(&*d));
+        assert!(!d.probe());
+        assert!(block_on(Flatpaks::run(&*d, FlatpakCmd::ListApps, None)).is_err());
+        let list = "org.gimp.GIMP\tGIMP\t2.10.38\tstable\tflathub\tsystem\t312.0 MB\n";
+        d.apply(&json!({"op": "desk_flatpak", "available": true,
+            "outputs": {"list_apps": list},
+            "script": ["Installing 1/1… 40%", "Installing 1/1… 100%"],
+            "fail": {"uninstall": "error: org.gimp.GIMP/*unspecified*/* not installed"}}))
+            .unwrap();
+        assert!(Flatpaks::available(&*d) && d.probe());
+        assert_eq!(
+            block_on(Flatpaks::run(&*d, FlatpakCmd::ListApps, None)),
+            Ok(list.to_string())
+        );
+        let lines = Rc::new(RefCell::new(Vec::new()));
+        let l = lines.clone();
+        let install = FlatpakCmd::Install {
+            installation: "system".into(),
+            remote: "flathub".into(),
+            id: "org.gimp.GIMP".into(),
+        };
+        assert_eq!(
+            block_on(Flatpaks::run(
+                &*d,
+                install.clone(),
+                Some(Rc::new(move |s| l.borrow_mut().push(s)))
+            )),
+            Ok(String::new())
+        );
+        assert_eq!(
+            *lines.borrow(),
+            ["Installing 1/1… 40%", "Installing 1/1… 100%"]
+        );
+        let uninstall = FlatpakCmd::Uninstall {
+            installation: "system".into(),
+            id: "org.gimp.GIMP".into(),
+        };
+        assert_eq!(
+            block_on(Flatpaks::run(&*d, uninstall, None)),
+            Err("error: org.gimp.GIMP/*unspecified*/* not installed".to_string())
+        );
+        Flatpaks::cancel(&*d);
+        let calls = d.calls();
+        assert_eq!(calls[0], json!({"call": "flatpak", "argv": "ListApps"}));
+        assert_eq!(
+            calls[2],
+            json!({"call": "flatpak", "argv": format!("{install:?}")})
+        );
+        assert_eq!(calls.len(), 5);
+        assert_eq!(calls[4], json!({"call": "flatpak_cancel"}));
+        // Flatpak removed: the next probe finds nothing.
+        d.apply(&json!({"op": "desk_flatpak", "available": false}))
+            .unwrap();
+        assert!(!d.probe() && !Flatpaks::available(&*d));
+        assert!(block_on(Flatpaks::run(&*d, FlatpakCmd::Search("gimp".into()), None)).is_err());
+    }
+
+    #[test]
+    fn tools_fake_outputs_and_errors() {
+        let d = FakeDesktop::new();
+        let s = |v: &str| v.to_string();
+        let policy = "gimp:\n  Installed: 2.10.36-3build1\n  Candidate: 2.10.38-1\n";
+        d.apply(&json!({"op": "desk_tools", "outputs": {
+            "apt_cache_policy": policy,
+            "dpkg_owners": {"error": "dpkg-query: no path found matching pattern"}
+        }}))
+        .unwrap();
+        assert_eq!(
+            block_on(Tools::run(&*d, &Tool::AptCachePolicy(vec![s("gimp")]))),
+            Ok(policy.to_string())
+        );
+        assert_eq!(
+            block_on(Tools::run(&*d, &Tool::DpkgOwners(vec!["/opt/x".into()]))),
+            Err(s("dpkg-query: no path found matching pattern"))
+        );
+        // A tool without a scripted output prints nothing.
+        assert_eq!(
+            block_on(Tools::run(&*d, &Tool::JournalDiskUsage)),
+            Ok(String::new())
+        );
+        // desk_unattended is desk_tools apt_config_dump + desk_sysfiles os_release.
+        let dump = "APT::Periodic::Unattended-Upgrade \"1\";\n";
+        d.apply(&json!({"op": "desk_unattended", "dump": dump, "os_release": "ID=ubuntu\n"}))
+            .unwrap();
+        assert_eq!(
+            block_on(Tools::run(&*d, &Tool::AptConfigDump)),
+            Ok(dump.to_string())
+        );
+        assert_eq!(d.read(SysFile::OsRelease), Some(s("ID=ubuntu\n")));
+        // Outputs merge; the policy is still there.
+        assert_eq!(
+            block_on(Tools::run(&*d, &Tool::AptCachePolicy(vec![]))),
+            Ok(policy.to_string())
+        );
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "tool", "key": "apt_cache_policy"}),
+                json!({"call": "tool", "key": "dpkg_owners"}),
+                json!({"call": "tool", "key": "journal_disk_usage"}),
+                json!({"call": "tool", "key": "apt_config_dump"}),
+                json!({"call": "tool", "key": "apt_cache_policy"}),
+            ]
+        );
+        let sim = |action| Tool::AptGetSimulate {
+            action,
+            packages: vec![s("gimp")],
+        };
+        let keys = [
+            (sim(SimAction::Install), "apt_get_simulate_install"),
+            (
+                sim(SimAction::RemoveAutoremove),
+                "apt_get_simulate_remove_autoremove",
+            ),
+            (sim(SimAction::Remove), "apt_get_simulate_remove"),
+            (sim(SimAction::Upgrade), "apt_get_simulate_upgrade"),
+            (sim(SimAction::Autoremove), "apt_get_simulate_autoremove"),
+            (Tool::AptCachePolicy(vec![]), "apt_cache_policy"),
+            (Tool::AptConfigDump, "apt_config_dump"),
+            (Tool::DpkgOwners(vec![]), "dpkg_owners"),
+            (Tool::DpkgFields(vec![s("gimp")]), "dpkg_fields"),
+            (Tool::DpkgStatusAbbrev, "dpkg_status_abbrev"),
+            (Tool::JournalDiskUsage, "journal_disk_usage"),
+        ];
+        for (tool, key) in &keys {
+            assert_eq!(tool.key(), *key, "{tool:?}");
+        }
+        assert!(d
+            .apply(&json!({"op": "desk_tools", "outputs": {"apt_config_dump": 1}}))
+            .is_err());
+    }
+
+    #[test]
+    fn sysfiles_fake_and_timezone_event() {
+        let d = FakeDesktop::new();
+        assert_eq!(d.read(SysFile::Passwd), None);
+        assert!(!d.exists(SysFile::RebootRequired));
+        assert_eq!(d.glob_size(SysGlob::Crash), None);
+        let passwd =
+            "root:x:0:0:root:/root:/bin/bash\nfurkan:x:1000:1000::/home/furkan:/bin/bash\n";
+        d.apply(&json!({"op": "desk_sysfiles",
+            "files": {"reboot_required": "*** System restart required ***\n", "passwd": passwd,
+                "extended_states": "Package: gimp\nArchitecture: amd64\nAuto-Installed: 0\n"},
+            "globs": {"apt_archives": [1_048_576, 3], "crash": [0, 0]}}))
+            .unwrap();
+        assert!(d.exists(SysFile::RebootRequired));
+        assert_eq!(d.read(SysFile::Passwd).as_deref(), Some(passwd));
+        assert!(d
+            .read(SysFile::ExtendedStates)
+            .unwrap()
+            .contains("Auto-Installed: 0"));
+        assert!(!d.exists(SysFile::OsRelease));
+        assert_eq!(d.glob_size(SysGlob::AptArchives), Some((1_048_576, 3)));
+        assert_eq!(d.glob_size(SysGlob::Crash), Some((0, 0)));
+        // Given entries replace, null removes, the rest stay.
+        d.apply(
+            &json!({"op": "desk_sysfiles", "files": {"reboot_required": null},
+            "globs": {"crash": null}}),
+        )
+        .unwrap();
+        assert!(!d.exists(SysFile::RebootRequired));
+        assert_eq!(d.read(SysFile::RebootRequired), None);
+        assert!(d.exists(SysFile::Passwd));
+        assert_eq!(d.glob_size(SysGlob::Crash), None);
+        assert_eq!(d.glob_size(SysGlob::AptArchives), Some((1_048_576, 3)));
+        let changes = Rc::new(Cell::new(0));
+        let c = changes.clone();
+        let watch = d.watch_timezone(Rc::new(move || c.set(c.get() + 1)));
+        d.apply(&json!({"op": "desk_timezone"})).unwrap();
+        assert_eq!(changes.get(), 1);
+        drop(watch);
+        d.apply(&json!({"op": "desk_timezone"})).unwrap();
+        assert_eq!(changes.get(), 1, "a dropped watch hears nothing");
+        assert!(d
+            .apply(&json!({"op": "desk_sysfiles", "files": {"shadow": "x"}}))
+            .is_err());
+        assert!(d
+            .apply(&json!({"op": "desk_sysfiles", "globs": {"crash": [1]}}))
+            .is_err());
+        assert!(d.calls().is_empty(), "reads are not recorded");
     }
 
     #[test]
