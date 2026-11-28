@@ -12,6 +12,7 @@ pub mod paths;
 pub mod presets;
 pub mod quick_launcher;
 pub mod runtime;
+pub mod schedule;
 pub mod scratchpad;
 pub mod settings;
 pub mod shelf;
