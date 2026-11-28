@@ -6,11 +6,20 @@
 //! manager carries ALLOW_INTERACTIVE_AUTHORIZATION, so systemd's own polkit
 //! prompt does the authorization; reads need none. A stop waits for its
 //! job's `JobRemoved` (subscribed before the call, at most `JOB_TIMEOUT`).
-//! Every unit name is checked before it is sent, and the D28 protected
-//! units are never stopped, killed or disabled.
-#![cfg_attr(not(test), allow(dead_code))] // used by Task 12
+//! Before any call a unit name is checked, and each operation takes only
+//! its own unit types (D28a, `procs_kill::unit_allowed`): `KillUnit` app
+//! scopes, a system stop services and sockets (a socket only when none of
+//! its `Triggers` is refused), a user stop or disable services; the D28
+//! protected and the refused units never.
+//! `watch_removed` subscribes asynchronously: a `UnitRemoved` sent before
+//! its match rule is in place (one bus round trip) is missed, so a caller
+//! that watches and then acts keeps its own fallback (§8.3: the processes
+//! are gone). The user manager's `Subscribe` is held while any watcher
+//! lives and released (`Unsubscribe`) with the last one.
+// Tasks 12, 16 and 37 consume the port; the last of them removes this.
+#![cfg_attr(not(test), allow(dead_code))] // used by Task 37
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -18,7 +27,7 @@ use async_trait::async_trait;
 use futures_util::future::{select, Either};
 use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
-use ubikit_core::procs_kill::unit_protected;
+use ubikit_core::procs_kill::{unit_allowed, unit_refused, UnitOp};
 use zbus::proxy::{CacheProperties, MethodFlags};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Type};
 
@@ -91,11 +100,11 @@ fn check_name(unit: &str) -> Result<(), String> {
     }
 }
 
-/// A name that may be stopped, killed or disabled: valid and not D28's.
-fn check_target(unit: &str) -> Result<(), String> {
+/// A valid name of a unit type `op` may touch, and not a refused one.
+fn check_target(op: UnitOp, unit: &str) -> Result<(), String> {
     check_name(unit)?;
-    if unit_protected(unit) {
-        return Err(format!("{unit} is protected"));
+    if !unit_allowed(op, unit) {
+        return Err(format!("{unit} may not be changed"));
     }
     Ok(())
 }
@@ -193,11 +202,6 @@ async fn list(
 async fn removed_units(conn: zbus::Connection, sink: Rc<dyn Fn(String)>) -> zbus::Result<()> {
     let manager = manager(&conn).await?;
     let mut removed = manager.receive_signal("UnitRemoved").await?;
-    // systemd sends unit signals to subscribed clients only. A second
-    // Subscribe from the same connection is refused, which is harmless.
-    if let Err(e) = call::<_, ()>(&manager, "Subscribe", false, &()).await {
-        tracing::debug!("systemd Subscribe: {e}");
-    }
     while let Some(message) = removed.next().await {
         if let Ok((id, _)) = message.body().deserialize::<(String, OwnedObjectPath)>() {
             sink(id);
@@ -206,12 +210,53 @@ async fn removed_units(conn: zbus::Connection, sink: Rc<dyn Fn(String)>) -> zbus
     Ok(())
 }
 
+/// `GetUnit(unit)`; `None` when it is not loaded.
+async fn unit_path(manager: &zbus::Proxy<'_>, unit: &str) -> zbus::Result<Option<OwnedObjectPath>> {
+    match call(manager, "GetUnit", false, &(unit,)).await {
+        Ok(path) => Ok(Some(path)),
+        Err(e) if error_name(&e).as_deref() == Some("org.freedesktop.systemd1.NoSuchUnit") => {
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// A loaded socket's `Unit.Triggers`; an unloaded one cannot be checked.
+async fn socket_triggers(
+    manager: &zbus::Proxy<'_>,
+    conn: &zbus::Connection,
+    unit: &str,
+) -> Result<Vec<String>, String> {
+    let path = unit_path(manager, unit)
+        .await
+        .map_err(text)?
+        .ok_or_else(|| format!("Unit {unit} not loaded."))?;
+    property::<Vec<String>>(conn, &path, "org.freedesktop.systemd1.Unit", "Triggers")
+        .await
+        .map_err(text)
+}
+
+/// `Subscribe` or `Unsubscribe` on the user manager, in the background.
+fn spawn_subscription(conn: zbus::Connection, method: &'static str) {
+    glib::spawn_future_local(async move {
+        let sent = async {
+            let manager = manager(&conn).await?;
+            call::<_, ()>(&manager, method, false, &()).await
+        };
+        if let Err(e) = sent.await {
+            tracing::debug!("systemd {method}: {e}");
+        }
+    });
+}
+
 /// The real `Units` port.
 pub struct ZbusUnits {
     session: zbus::Connection,
     /// Opened at the first system manager call.
     system: RefCell<Option<zbus::Connection>>,
     job_timeout: Duration,
+    /// Live `watch_removed` handles: the subscription follows 0 ↔ 1.
+    watchers: Rc<Cell<usize>>,
 }
 
 impl ZbusUnits {
@@ -221,6 +266,7 @@ impl ZbusUnits {
             session,
             system: RefCell::new(None),
             job_timeout: JOB_TIMEOUT,
+            watchers: Rc::new(Cell::new(0)),
         }
     }
 
@@ -239,6 +285,7 @@ impl ZbusUnits {
             session: connect(),
             system: RefCell::new(Some(connect())),
             job_timeout,
+            watchers: Rc::new(Cell::new(0)),
         }
     }
 
@@ -256,10 +303,25 @@ impl ZbusUnits {
     /// `StopUnit(unit, "replace")`, then the `result` of its job's
     /// `JobRemoved`.
     async fn stop(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError> {
-        check_target(unit).map_err(UnitError::Failed)?;
+        let op = match bus {
+            UnitBus::System => UnitOp::StopSystem,
+            UnitBus::User => UnitOp::StopUser,
+        };
+        check_target(op, unit).map_err(UnitError::Failed)?;
         let failed = |e: zbus::Error| UnitError::Failed(text(e));
         let conn = self.conn(bus).await.map_err(failed)?;
         let manager = manager(&conn).await.map_err(failed)?;
+        if unit.ends_with(".socket") {
+            // Stopping a socket stops what it triggers.
+            let triggers = socket_triggers(&manager, &conn, unit)
+                .await
+                .map_err(UnitError::Failed)?;
+            if let Some(t) = triggers.iter().find(|t| unit_refused(t)) {
+                return Err(UnitError::Failed(format!(
+                    "{unit} triggers {t}, which may not be stopped"
+                )));
+            }
+        }
         // Before the call: the job may end before its reply arrives.
         let mut removed = manager.receive_signal("JobRemoved").await.map_err(failed)?;
         let job: OwnedObjectPath = call(
@@ -299,7 +361,7 @@ impl ZbusUnits {
 #[async_trait(?Send)]
 impl Units for ZbusUnits {
     async fn kill_unit(&self, unit: &str, signal: i32) -> Result<(), String> {
-        check_target(unit)?;
+        check_target(UnitOp::Kill, unit)?;
         let manager = manager(&self.session).await.map_err(text)?;
         call::<_, ()>(&manager, "KillUnit", false, &(unit, "all", signal))
             .await
@@ -337,12 +399,8 @@ impl Units for ZbusUnits {
         check_name(unit)?;
         let conn = self.conn(bus).await.map_err(text)?;
         let manager = manager(&conn).await.map_err(text)?;
-        let path: OwnedObjectPath = match call(&manager, "GetUnit", false, &(unit,)).await {
-            Ok(path) => path,
-            Err(e) if error_name(&e).as_deref() == Some("org.freedesktop.systemd1.NoSuchUnit") => {
-                return Ok(None)
-            }
-            Err(e) => return Err(text(e)),
+        let Some(path) = unit_path(&manager, unit).await.map_err(text)? else {
+            return Ok(None);
         };
         property::<String>(&conn, &path, "org.freedesktop.systemd1.Unit", "ActiveState")
             .await
@@ -381,6 +439,7 @@ impl Units for ZbusUnits {
     }
 
     async fn disable_user_unit(&self, unit: &str) -> Result<(), String> {
+        check_target(UnitOp::DisableUser, unit)?;
         self.stop(UnitBus::User, unit).await.map_err(|e| match e {
             UnitError::Denied => "authorization was refused".to_string(),
             UnitError::Failed(text) => text,
@@ -406,7 +465,22 @@ impl Units for ZbusUnits {
                 tracing::debug!("cannot watch the user manager's units: {e}");
             }
         });
-        WatchHandle::new(move || task.abort())
+        // systemd sends unit signals to subscribed clients only, and the
+        // subscription belongs to the shared connection: the first watcher
+        // takes it, the last one gives it back.
+        let watchers = self.watchers.clone();
+        watchers.set(watchers.get() + 1);
+        if watchers.get() == 1 {
+            spawn_subscription(self.session.clone(), "Subscribe");
+        }
+        let session = self.session.clone();
+        WatchHandle::new(move || {
+            task.abort();
+            watchers.set(watchers.get() - 1);
+            if watchers.get() == 0 {
+                spawn_subscription(session, "Unsubscribe");
+            }
+        })
     }
 }
 
@@ -632,6 +706,10 @@ mod tests {
             self.log.push(format!("Subscribe {}", flag_text(&header)));
         }
 
+        fn unsubscribe(&self, #[zbus(header)] header: Header<'_>) {
+            self.log.push(format!("Unsubscribe {}", flag_text(&header)));
+        }
+
         #[zbus(signal)]
         async fn job_removed(
             emitter: &SignalEmitter<'_>,
@@ -737,6 +815,10 @@ mod tests {
                 name: "avahi-daemon.socket",
                 active: "inactive",
             },
+            Row {
+                name: "helper.socket",
+                active: "inactive",
+            },
         ];
         let manager = FakeManager {
             log: log.clone(),
@@ -754,6 +836,7 @@ mod tests {
         for row in &rows {
             let triggers = match row.name {
                 "cups.socket" => vec!["cups.service".to_string()],
+                "helper.socket" => vec!["dbus.service".to_string()],
                 _ => Vec::new(),
             };
             builder = builder
@@ -1000,14 +1083,19 @@ mod tests {
         let units = units(&bus.1);
         let seen = Rc::new(RefCell::new(Vec::new()));
         let sink = seen.clone();
+        let other = Rc::new(RefCell::new(Vec::new()));
+        let other_sink = other.clone();
         run(async {
             let handle = units.watch_removed(Rc::new(move |u| sink.borrow_mut().push(u)));
+            let second = units.watch_removed(Rc::new(move |u| other_sink.borrow_mut().push(u)));
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while !log.lines().iter().any(|l| l.starts_with("Subscribe"))
                 && std::time::Instant::now() < deadline
             {
                 glib::timeout_future(Duration::from_millis(10)).await;
             }
+            // Both watchers' match rules are in place after one round trip.
+            glib::timeout_future(Duration::from_millis(100)).await;
             let iface = server
                 .object_server()
                 .interface::<_, FakeManager>(PATH)
@@ -1016,13 +1104,26 @@ mod tests {
             FakeManager::unit_removed(iface.signal_emitter(), SCOPES[0].0, path)
                 .await
                 .unwrap();
-            while seen.borrow().is_empty() && std::time::Instant::now() < deadline {
+            while (seen.borrow().is_empty() || other.borrow().is_empty())
+                && std::time::Instant::now() < deadline
+            {
                 glib::timeout_future(Duration::from_millis(10)).await;
             }
+            // One subscription for the connection; the last drop ends it.
             drop(handle);
+            glib::timeout_future(Duration::from_millis(100)).await;
+            assert_eq!(log.lines(), ["Subscribe [no-auto-start]"]);
+            drop(second);
+            while log.lines().len() < 2 && std::time::Instant::now() < deadline {
+                glib::timeout_future(Duration::from_millis(10)).await;
+            }
         });
         assert_eq!(*seen.borrow(), [SCOPES[0].0.to_string()]);
-        assert_eq!(log.lines(), ["Subscribe [no-auto-start]"]);
+        assert_eq!(*other.borrow(), [SCOPES[0].0.to_string()]);
+        assert_eq!(
+            log.lines(),
+            ["Subscribe [no-auto-start]", "Unsubscribe [no-auto-start]"]
+        );
     }
 
     #[test]
@@ -1048,6 +1149,11 @@ mod tests {
                 run(units.active_state(UnitBus::User, unit)).is_err(),
                 "{unit:?}"
             );
+            assert!(
+                run(units.active_state(UnitBus::System, unit)).is_err(),
+                "{unit:?}"
+            );
+            assert!(run(units.disable_user_unit(unit)).is_err(), "{unit:?}");
         }
         for unit in [
             "dbus.service",
@@ -1060,8 +1166,139 @@ mod tests {
                 run(units.stop_unit(UnitBus::System, unit)),
                 Err(UnitError::Failed(_))
             ));
+            assert!(matches!(
+                run(units.stop_unit(UnitBus::User, unit)),
+                Err(UnitError::Failed(_))
+            ));
             assert!(run(units.kill_unit(unit, 9)).is_err());
             assert!(run(units.disable_user_unit(unit)).is_err());
+        }
+        assert!(log.lines().is_empty(), "{:?}", log.lines());
+    }
+
+    #[test]
+    fn kill_refuses_everything_but_app_scopes() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, DONE);
+        let units = units(&bus.1);
+        for unit in [
+            "org.gnome.Shell@wayland.service",
+            "app.slice",
+            "session.slice",
+            "session-2.scope",
+            "init.scope",
+            "pipewire.service",
+            "gnome-session-manager@ubuntu.service",
+            "default.target",
+        ] {
+            assert!(run(units.kill_unit(unit, 15)).is_err(), "{unit}");
+        }
+        assert!(log.lines().is_empty(), "{:?}", log.lines());
+        run(units.kill_unit(SCOPES[1].0, 15)).unwrap();
+        assert_eq!(
+            log.lines(),
+            [format!("KillUnit {} all 15 [no-auto-start]", SCOPES[1].0)]
+        );
+    }
+
+    #[test]
+    fn system_stop_takes_services_and_sockets_only() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, DONE);
+        let units = units(&bus.1);
+        for unit in [
+            "dbus.socket",
+            "systemd-journald.socket",
+            "session-2.scope",
+            "user.slice",
+            "user-1000.slice",
+            "graphical.target",
+            "multi-user.target",
+            "-.mount",
+            "dev-sda.device",
+            "swapfile.swap",
+            "init.scope",
+            "polkit.socket",
+            "cups.timer",
+        ] {
+            assert!(
+                matches!(
+                    run(units.stop_unit(UnitBus::System, unit)),
+                    Err(UnitError::Failed(_))
+                ),
+                "{unit}"
+            );
+        }
+        assert!(log.lines().is_empty(), "{:?}", log.lines());
+        // A template instance is a service; a socket's triggers are read
+        // (never interactively) before it is stopped.
+        assert_eq!(
+            run(units.stop_unit(UnitBus::System, "postgresql@16-main.service")),
+            Ok(())
+        );
+        assert_eq!(run(units.stop_unit(UnitBus::System, "cups.socket")), Ok(()));
+        assert_eq!(
+            log.lines(),
+            [
+                "StopUnit postgresql@16-main.service replace [no-auto-start,interactive]",
+                "GetUnit cups.socket [no-auto-start]",
+                "StopUnit cups.socket replace [no-auto-start,interactive]",
+            ]
+        );
+    }
+
+    #[test]
+    fn socket_triggering_a_protected_unit_is_refused() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, DONE);
+        let units = units(&bus.1);
+        assert!(matches!(
+            run(units.stop_unit(UnitBus::System, "helper.socket")),
+            Err(UnitError::Failed(_))
+        ));
+        // Not loaded: its triggers cannot be checked, so it is not stopped.
+        assert!(matches!(
+            run(units.stop_unit(UnitBus::System, "missing.socket")),
+            Err(UnitError::Failed(_))
+        ));
+        assert_eq!(
+            log.lines(),
+            [
+                "GetUnit helper.socket [no-auto-start]",
+                "GetUnit missing.socket [no-auto-start]",
+            ]
+        );
+    }
+
+    #[test]
+    fn user_stop_and_disable_take_services_only() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, DONE);
+        let units = units(&bus.1);
+        for unit in [
+            "orphan.socket",
+            SCOPES[0].0,
+            "app.slice",
+            "org.gnome.Shell@wayland.service",
+            "gnome-session-manager@ubuntu.service",
+            "default.target",
+        ] {
+            assert!(
+                matches!(
+                    run(units.stop_unit(UnitBus::User, unit)),
+                    Err(UnitError::Failed(_))
+                ),
+                "{unit}"
+            );
+            assert!(run(units.disable_user_unit(unit)).is_err(), "{unit}");
         }
         assert!(log.lines().is_empty(), "{:?}", log.lines());
     }
