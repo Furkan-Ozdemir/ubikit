@@ -194,7 +194,8 @@ pub const REFUSED_UNITS: &[&str] = &[
 /// What the systemd port does with a unit (§3.3, §12.2, D29, D31).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnitOp {
-    /// `KillUnit` on the user manager: an app's scope (D29).
+    /// `KillUnit` on the user manager: an app's scope, or a terminal tab's
+    /// scope (D29).
     Kill,
     /// `StopUnit` on the system manager: a service or a socket (D31).
     StopSystem,
@@ -215,7 +216,13 @@ pub fn unit_allowed(op: UnitOp, unit: &str) -> bool {
         return false;
     }
     match op {
-        UnitOp::Kill => glob("app-*.scope", unit) || glob("snap.*.scope", unit),
+        // A terminal's tabs (`vte-spawn-*.scope`) are scopes of their own;
+        // `app_scopes` puts them only in their app's set (R§10.7).
+        UnitOp::Kill => {
+            glob("app-*.scope", unit)
+                || glob("snap.*.scope", unit)
+                || glob("vte-spawn-*.scope", unit)
+        }
         UnitOp::StopSystem => unit.ends_with(".service") || unit.ends_with(".socket"),
         UnitOp::StopUser | UnitOp::DisableUser => unit.ends_with(".service"),
     }
@@ -408,14 +415,23 @@ mod tests {
             ["app-gnome-org.gnome.TextEditor-77.scope"]
         );
         assert!(app_scopes(&scopes, "app:org.gnome.Nautilus").is_empty());
+        // A tab scope outside an app's slice belongs to no app.
+        let stray = [scope(
+            "vte-spawn-3b2c3d4e-0000-1111-2222-333344445555.scope",
+            "vte-spawn-3b2c3d4e-0000-1111-2222-333344445555.scope",
+        )];
+        assert!(app_scopes(&stray, "app:org.gnome.Terminal").is_empty());
     }
 
     #[test]
     fn unit_operations_allow_only_their_unit_types() {
         use UnitOp::*;
+        // A terminal's tabs are scopes of their own (R§10.7); `app_scopes`
+        // puts them only in the set of the app whose slice holds them.
         for unit in [
             "app-gnome-org.gnome.Terminal-4321.scope",
             "snap.firefox.firefox-1234.scope",
+            "vte-spawn-1b2c3d4e-0000-1111-2222-333344445555.scope",
         ] {
             assert!(unit_allowed(Kill, unit), "{unit}");
         }
@@ -425,7 +441,8 @@ mod tests {
             "session.slice",
             "session-2.scope",
             "pipewire.service",
-            "vte-spawn-1.scope",
+            "vte-spawn-1.service",
+            "vte-spawn.slice",
             "init.scope",
         ] {
             assert!(!unit_allowed(Kill, unit), "{unit}");

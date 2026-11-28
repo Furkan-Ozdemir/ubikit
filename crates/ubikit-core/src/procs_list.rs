@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::procs_kill::Identity;
+
 /// One process (§8.2, §15.3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Row {
@@ -129,6 +131,20 @@ pub fn filter<'a>(rows: &'a [Row], query: &str) -> Vec<&'a Row> {
     let q = q.to_ascii_lowercase();
     rows.iter()
         .filter(|r| r.name.to_ascii_lowercase().contains(&q))
+        .collect()
+}
+
+/// The processes "Kill all “%s”" stops (§8.3, §5.3): the user's own rows
+/// named exactly `name` that are neither protected nor Ubikit windows, in
+/// row order. The action is offered for two or more; the daemon refuses
+/// any other identity.
+pub fn same_name(rows: &[Row], name: &str) -> Vec<Identity> {
+    rows.iter()
+        .filter(|r| r.own && !r.protected && !r.ubikit && !name.is_empty() && r.name == name)
+        .map(|r| Identity {
+            pid: r.pid,
+            start: r.start,
+        })
         .collect()
 }
 
@@ -288,6 +304,37 @@ mod tests {
         assert_eq!(map[&120], "gdm");
         assert_eq!(map[&1000], "furkan"); // the first entry wins, as getpwuid
         assert_eq!(ROW_LIMIT, 5000);
+    }
+
+    #[test]
+    fn same_name_takes_only_own_unprotected_rows_of_that_name() {
+        let mut rows = vec![
+            row(10, "python3", "exe:python3", None, None),
+            row(11, "python3", "exe:python3", None, None),
+            row(12, "python", "exe:python", None, None),
+            row(13, "python3", "exe:python3", None, None),
+            row(14, "python3", "exe:python3", None, None),
+            row(15, "python3", "exe:python3", None, None),
+        ];
+        rows[3].own = false;
+        rows[4].protected = true;
+        rows[5].ubikit = true;
+        rows[1].start = 200;
+        assert_eq!(
+            same_name(&rows, "python3"),
+            [
+                Identity {
+                    pid: 10,
+                    start: 100
+                },
+                Identity {
+                    pid: 11,
+                    start: 200
+                }
+            ]
+        );
+        assert!(same_name(&rows, "pyth").is_empty(), "the whole name");
+        assert!(same_name(&rows, "").is_empty());
     }
 
     #[test]
