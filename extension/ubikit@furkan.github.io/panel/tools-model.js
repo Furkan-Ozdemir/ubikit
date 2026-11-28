@@ -3,8 +3,8 @@
 // (spec §16.3–16.6). No GNOME imports.
 import {formatAccelerator} from './model.js';
 
-/** Card order is fixed: the Phase 5 cards, then the Phase 6 ones (D26). */
-export const TOOL_CARDS = ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher'];
+/** Card order is fixed: the Phase 5 cards, then the Phase 6 ones (D26), then the Phase 8 ones (D43). */
+export const TOOL_CARDS = ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher', 'ports'];
 
 const FEATURE_OF = {
     clipboard: 'clipboard_history',
@@ -13,6 +13,7 @@ const FEATURE_OF = {
     scratchpad: 'scratchpad',
     cleaning: 'cleaning_mode',
     launcher: 'quick_launcher',
+    ports: 'port_manager',
 };
 
 /** @param {Map<string, object>} states @param {Set<string>} installed */

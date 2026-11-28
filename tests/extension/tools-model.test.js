@@ -7,8 +7,18 @@ import {done, eq, ok, test} from './harness.js';
 
 const all = new Set(['clipboard_history', 'url_cleaner', 'shelf']);
 
-test('fixed card order: six cards', () =>
-    eq(TOOL_CARDS, ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher']));
+test('fixed card order: the Phase 6 cards, then the Phase 8 ones (D43)', () => {
+    eq(TOOL_CARDS.slice(0, 6), ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher']);
+    eq(TOOL_CARDS[TOOL_CARDS.length - 1], 'ports');
+});
+
+test('the ports card needs port_manager installed and show_in_panel', () => {
+    const states = new Map([['port_manager', {status: 'running', show_in_panel: true}]]);
+    eq(visibleToolCards(states, new Set(['port_manager'])), ['ports']);
+    eq(visibleToolCards(states, new Set()), []);
+    states.set('port_manager', {status: 'running', show_in_panel: false});
+    eq(visibleToolCards(states, new Set(['port_manager'])), []);
+});
 
 test('cards need the feature installed and, except the shelf, show_in_panel', () => {
     const states = new Map([
