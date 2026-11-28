@@ -14,6 +14,7 @@ pub mod presets;
 pub mod procs_kill;
 pub mod procs_list;
 pub mod quick_launcher;
+pub mod review;
 pub mod runtime;
 pub mod schedule;
 pub mod scratchpad;
