@@ -5,6 +5,7 @@
 //! its totals. Shared vectors: tests/vectors/review-may-trash.json.
 
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
@@ -33,6 +34,11 @@ pub struct Item {
     pub kind: Kind,
     pub path: Option<PathBuf>,
     /// Canonical root this path is a direct child of, or the exact path itself for exact-path entries.
+    ///
+    /// Contract for scanners: a root comes from `resolve_root` on a literal
+    /// `$HOME`-relative fixed root, `path` is `root.join(<read_dir name>)`,
+    /// and `root == path` only for the exact paths a table names (§12.2,
+    /// §11.4, D37): `may_trash` skips the direct-child check for those.
     pub root: Option<PathBuf>,
     pub dev: u64,
     pub ino: u64,
@@ -66,10 +72,13 @@ pub enum Verdict {
 /// `now`: Ok(Some(meta)) | Ok(None) for ENOENT | Err(()) for any other error; `parent_canonical`: canonicalize(path.parent()).
 /// `rule_holds`: the category rule re-checked by the caller.
 ///
+/// The caller takes `now` (`symlink_metadata`) and `parent_canonical` from
+/// the recorded byte path right before `gio::File::trash`; gio moves by
+/// path, so a small window remains (accepted for the single-user model).
+///
 /// Only `Kind::Trash` items are ever moved. "Already gone" is a success
 /// only for ENOENT (R§3.2); every other mismatch is `Changed` and the item
 /// is skipped.
-#[allow(clippy::result_unit_err)]
 pub fn may_trash(
     item: &Item,
     now: Result<Option<Meta>, ()>,
@@ -123,104 +132,221 @@ fn is_plain(p: &Path) -> bool {
             .all(|segment| segment != b"." && segment != b"..")
 }
 
-/// Paths of `$HOME` that are never an item (§3.2), besides `$HOME` itself
-/// and the XDG user dirs.
-const HOME_CRITICAL: &[&str] = &[
-    ".config",
-    ".local",
-    ".local/share",
-    ".local/state",
-    ".cache",
-    "snap",
-    ".var",
-    ".var/app",
-    "Applications",
-    ".ssh",
-    ".gnupg",
-    ".pki",
-    ".local/share/keyrings",
-    ".mozilla",
-    ".config/google-chrome",
-    ".local/share/Trash",
-    ".local/share/ubikit",
-    ".local/state/ubikit",
-];
+/// The effective XDG base dirs: `$XDG_{CONFIG,DATA,STATE,CACHE}_HOME`, or
+/// their `$HOME` defaults. Ubikit (`paths::state_dir`, `glib::user_data_dir`)
+/// and the system (Trash, keyrings) follow these, so CRITICAL does too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BaseDirs {
+    pub config: PathBuf,
+    pub data: PathBuf,
+    pub state: PathBuf,
+    pub cache: PathBuf,
+}
 
-/// `~/.cache/ubikit*`: any child of the cache dir whose name starts so.
+impl BaseDirs {
+    /// `~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`.
+    pub fn defaults(home: &Path) -> BaseDirs {
+        BaseDirs {
+            config: home.join(".config"),
+            data: home.join(".local/share"),
+            state: home.join(".local/state"),
+            cache: home.join(".cache"),
+        }
+    }
+
+    /// `var(name)` reads one environment variable. Relative or empty values
+    /// are ignored, as the XDG spec requires (same rule as `paths::state_dir`).
+    pub fn from_env(home: &Path, var: &dyn Fn(&str) -> Option<OsString>) -> BaseDirs {
+        let pick = |name: &str, default: PathBuf| {
+            var(name)
+                .map(PathBuf::from)
+                .filter(|dir| dir.is_absolute())
+                .unwrap_or(default)
+        };
+        let d = BaseDirs::defaults(home);
+        BaseDirs {
+            config: pick("XDG_CONFIG_HOME", d.config),
+            data: pick("XDG_DATA_HOME", d.data),
+            state: pick("XDG_STATE_HOME", d.state),
+            cache: pick("XDG_CACHE_HOME", d.cache),
+        }
+    }
+}
+
+/// `~/.cache/ubikit*`: anything under a cache dir whose first name starts so.
 const UBIKIT_CACHE_PREFIX: &[u8] = b"ubikit";
 
-/// The §3.2 CRITICAL roots, each by its literal and its resolved path.
+/// One CRITICAL path (literal or resolved). `group` ties the literal, its
+/// resolved path and its XDG variant together (one §3.2 root). A `sealed`
+/// root protects its whole subtree (secrets, profiles, Trash, Ubikit's own
+/// data); the others protect only themselves and their ancestors, since
+/// fixed roots live inside them.
+struct Entry {
+    path: PathBuf,
+    group: usize,
+    sealed: bool,
+}
+
+/// The §3.2 CRITICAL roots, each by its literal and its resolved path, for
+/// both the `$HOME` defaults and the effective XDG base dirs.
 pub struct Critical {
-    paths: Vec<PathBuf>,
+    entries: Vec<Entry>,
     caches: Vec<PathBuf>,
 }
 
 impl Critical {
     /// §3.2 CRITICAL for `home` and the XDG user dirs; `canonical(p)` adds each one's resolved path.
+    /// Uses the `$HOME` default base dirs; a session uses `with_base_dirs`.
     pub fn new(
         home: &Path,
         user_dirs: &[PathBuf],
         canonical: &dyn Fn(&Path) -> Option<PathBuf>,
     ) -> Critical {
-        let mut literal = vec![PathBuf::from("/"), home.to_path_buf()];
-        literal.extend(user_dirs.iter().cloned());
-        literal.extend(HOME_CRITICAL.iter().map(|rel| home.join(rel)));
-        let with_canonical = |list: Vec<PathBuf>| {
-            let mut out: Vec<PathBuf> = Vec::new();
-            for p in list {
-                let resolved = canonical(&p);
-                for q in std::iter::once(p).chain(resolved) {
-                    if !out.contains(&q) {
-                        out.push(q);
-                    }
+        Critical::with_base_dirs(home, &BaseDirs::defaults(home), user_dirs, canonical)
+    }
+
+    /// As `new`, plus each base-dir root under `base` (`$XDG_*_HOME`): the
+    /// base dir itself, `google-chrome`, `Trash`, `keyrings`, `ubikit` and
+    /// the `ubikit*` cache entries.
+    pub fn with_base_dirs(
+        home: &Path,
+        base: &BaseDirs,
+        user_dirs: &[PathBuf],
+        canonical: &dyn Fn(&Path) -> Option<PathBuf>,
+    ) -> Critical {
+        let d = BaseDirs::defaults(home);
+        let both = |default: &Path, xdg: &Path, rel: &str| {
+            let mut v = vec![default.join(rel)];
+            if xdg != default {
+                v.push(xdg.join(rel));
+            }
+            v
+        };
+        let open = |paths: Vec<PathBuf>| (paths, false);
+        let sealed = |paths: Vec<PathBuf>| (paths, true);
+        let mut groups = vec![
+            open(vec![PathBuf::from("/")]),
+            open(vec![home.to_path_buf()]),
+        ];
+        groups.extend(user_dirs.iter().map(|dir| open(vec![dir.clone()])));
+        groups.extend([
+            open(both(&d.config, &base.config, "")),
+            open(vec![home.join(".local")]),
+            open(both(&d.data, &base.data, "")),
+            open(both(&d.state, &base.state, "")),
+            open(both(&d.cache, &base.cache, "")),
+            open(vec![home.join("snap")]),
+            open(vec![home.join(".var")]),
+            open(vec![home.join(".var/app")]),
+            open(vec![home.join("Applications")]),
+            sealed(vec![home.join(".ssh")]),
+            sealed(vec![home.join(".gnupg")]),
+            sealed(vec![home.join(".pki")]),
+            sealed(both(&d.data, &base.data, "keyrings")),
+            sealed(vec![home.join(".mozilla")]),
+            sealed(both(&d.config, &base.config, "google-chrome")),
+            sealed(both(&d.data, &base.data, "Trash")),
+            sealed(both(&d.data, &base.data, "ubikit")),
+            sealed(both(&d.state, &base.state, "ubikit")),
+        ]);
+        let mut entries = Vec::new();
+        for (group, (paths, sealed)) in groups.into_iter().enumerate() {
+            for literal in paths {
+                // `join("")` adds a trailing slash; components ignore it.
+                let literal: PathBuf = literal.components().collect();
+                let resolved = canonical(&literal);
+                for path in std::iter::once(literal).chain(resolved) {
+                    entries.push(Entry {
+                        path,
+                        group,
+                        sealed,
+                    });
                 }
             }
-            out
-        };
-        Critical {
-            paths: with_canonical(literal),
-            caches: with_canonical(vec![home.join(".cache")]),
         }
+        let mut caches = Vec::new();
+        for literal in both(&d.cache, &base.cache, "") {
+            let literal: PathBuf = literal.components().collect();
+            let resolved = canonical(&literal);
+            for path in std::iter::once(literal).chain(resolved) {
+                if !caches.contains(&path) {
+                    caches.push(path);
+                }
+            }
+        }
+        Critical { entries, caches }
     }
 
     /// `p` is a CRITICAL root, an ancestor of one (moving it would move
-    /// the root too), or a `ubikit*` entry of the cache dir.
+    /// the root too), inside a sealed root, or a `ubikit*` cache entry.
     /// A path that is not absolute and made of plain names only (`.`/`..`)
     /// counts as critical: its text does not say what it names.
     pub fn contains(&self, p: &Path) -> bool {
         if !is_plain(p) {
             return true;
         }
-        if self.paths.iter().any(|c| c.starts_with(p)) {
+        if self.entries.iter().any(|e| e.path.starts_with(p)) || self.inside_sealed(p) {
             return true;
         }
-        match (p.parent(), p.file_name()) {
-            (Some(parent), Some(name)) => {
-                name.as_bytes().starts_with(UBIKIT_CACHE_PREFIX)
-                    && self.caches.iter().any(|c| c == parent)
-            }
-            _ => false,
-        }
+        self.caches.iter().any(|cache| {
+            p.strip_prefix(cache)
+                .ok()
+                .and_then(|rest| rest.iter().next())
+                .is_some_and(|first| first.as_bytes().starts_with(UBIKIT_CACHE_PREFIX))
+        })
+    }
+
+    fn inside_sealed(&self, p: &Path) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.sealed && p.starts_with(&e.path))
     }
 }
 
 /// A fixed root resolved once per scan (Review Focus 2): `None` when it does not exist or is critical-only.
 ///
-/// "Critical-only": the root resolves to the filesystem root or to one of
-/// its own ancestors, so its children would be its siblings (`~/.cache` →
-/// `$HOME` would list all of `$HOME` as cache).
-pub fn resolve_root(root: &Path, canonical: &dyn Fn(&Path) -> Option<PathBuf>) -> Option<PathBuf> {
-    if !root.is_absolute() {
+/// "Critical-only": the root is not a plain absolute path, resolves to `/`
+/// or to one of its own ancestors, lies inside a sealed CRITICAL root, or —
+/// being itself a link — resolves to, or to an ancestor of, a CRITICAL root
+/// other than its own (`~/.cache` → `~/Documents` or `~/.ssh`). A link to
+/// its own root's other form (`~/.cache` → `$XDG_CACHE_HOME`, or to another
+/// disk) is accepted; items are then direct children of the resolved path.
+pub fn resolve_root(
+    root: &Path,
+    critical: &Critical,
+    canonical: &dyn Fn(&Path) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    if !is_plain(root) {
         return None;
     }
     let resolved = canonical(root)?;
-    if !resolved.is_absolute() || resolved.parent().is_none() {
+    if !is_plain(&resolved) || resolved.parent().is_none() {
         return None;
     }
     let parent = root.parent()?;
     let parent_resolved = canonical(parent).unwrap_or_else(|| parent.to_path_buf());
     if parent.starts_with(&resolved) || parent_resolved.starts_with(&resolved) {
         return None;
+    }
+    if critical.inside_sealed(root) || critical.inside_sealed(&resolved) {
+        return None;
+    }
+    let linked =
+        Some(resolved.as_path()) != root.file_name().map(|n| parent_resolved.join(n)).as_deref();
+    if linked {
+        let own: Vec<usize> = critical
+            .entries
+            .iter()
+            .filter(|e| e.path == root)
+            .map(|e| e.group)
+            .collect();
+        if critical
+            .entries
+            .iter()
+            .any(|e| !own.contains(&e.group) && e.path.starts_with(&resolved))
+        {
+            return None;
+        }
     }
     Some(resolved)
 }
@@ -449,7 +575,7 @@ mod tests {
         // Review Focus 2: `~/.cache` → /mnt/disk/cache resolves once to the
         // vector's root; the literal and the resolved path both stay critical.
         assert_eq!(
-            resolve_root(Path::new("/home/u/.cache"), &canonical),
+            resolve_root(Path::new("/home/u/.cache"), &critical, &canonical),
             Some(PathBuf::from("/mnt/disk/cache"))
         );
         assert!(critical.contains(Path::new("/home/u/.cache")));
@@ -458,32 +584,151 @@ mod tests {
         assert!(!critical.contains(Path::new("/mnt/disk/cache/thumbnails")));
     }
 
+    /// `canonical` with `link` resolving to `target` (children follow).
+    fn linked(link: &'static str, target: &'static str) -> impl Fn(&Path) -> Option<PathBuf> {
+        move |p: &Path| match p.strip_prefix(link) {
+            Ok(rest) if rest.as_os_str().is_empty() => Some(PathBuf::from(target)),
+            Ok(rest) => Some(Path::new(target).join(rest)),
+            Err(_) => Some(p.to_path_buf()),
+        }
+    }
+
+    fn resolve_cache_via(target: &'static str) -> Option<PathBuf> {
+        let canon = linked("/home/u/.cache", target);
+        let dirs: Vec<PathBuf> = XDG.iter().map(|d| Path::new(HOME).join(d)).collect();
+        let critical = Critical::new(Path::new(HOME), &dirs, &canon);
+        resolve_root(Path::new("/home/u/.cache"), &critical, &canon)
+    }
+
     #[test]
     fn resolve_root_refuses_missing_and_ancestor_links() {
+        let critical = critical();
         let missing = |_: &Path| None;
-        assert_eq!(resolve_root(Path::new("/home/u/.cache"), &missing), None);
+        assert_eq!(
+            resolve_root(Path::new("/home/u/.cache"), &critical, &missing),
+            None
+        );
         // A root that resolves to the filesystem root or to one of its own
         // ancestors would list its siblings as its children.
-        let to_slash = |p: &Path| {
-            Some(if p == Path::new("/home/u/.cache") {
-                PathBuf::from("/")
-            } else {
-                p.to_path_buf()
-            })
-        };
-        assert_eq!(resolve_root(Path::new("/home/u/.cache"), &to_slash), None);
-        let to_home = |p: &Path| {
-            Some(if p == Path::new("/home/u/.cache") {
-                PathBuf::from(HOME)
-            } else {
-                p.to_path_buf()
-            })
-        };
-        assert_eq!(resolve_root(Path::new("/home/u/.cache"), &to_home), None);
+        assert_eq!(resolve_cache_via("/"), None);
+        assert_eq!(resolve_cache_via(HOME), None);
+        assert_eq!(resolve_cache_via("/home"), None);
         assert_eq!(
-            resolve_root(Path::new("/home/u/.local/share"), &canonical),
+            resolve_root(Path::new("/home/u/.local/share"), &critical, &canonical),
             Some(PathBuf::from("/home/u/.local/share"))
         );
+        assert_eq!(
+            resolve_root(Path::new("/home/u/.cache/.."), &critical, &canonical),
+            None
+        );
+        assert_eq!(
+            resolve_root(Path::new("relative"), &critical, &canonical),
+            None
+        );
+    }
+
+    #[test]
+    fn root_resolving_to_documents_is_refused() {
+        assert_eq!(resolve_cache_via("/home/u/Documents"), None);
+        // Inside an open critical root is fine: the user put the cache there.
+        assert_eq!(
+            resolve_cache_via("/home/u/Documents/cache"),
+            Some(PathBuf::from("/home/u/Documents/cache"))
+        );
+    }
+
+    #[test]
+    fn root_resolving_to_ssh_is_refused() {
+        assert_eq!(resolve_cache_via("/home/u/.ssh"), None);
+        assert_eq!(resolve_cache_via("/home/u/.ssh/sub"), None);
+        assert_eq!(resolve_cache_via("/home/u/.local/share/keyrings"), None);
+        assert_eq!(resolve_cache_via("/home/u/.local/share"), None);
+        assert_eq!(resolve_cache_via("/home/u/.config"), None);
+        // An unlinked root inside a sealed root is refused as well.
+        let critical = critical();
+        assert_eq!(
+            resolve_root(Path::new("/home/u/.ssh/x"), &critical, &canonical),
+            None
+        );
+    }
+
+    fn xdg_env(name: &str) -> Option<OsString> {
+        match name {
+            "XDG_CONFIG_HOME" => Some("/xdg/config".into()),
+            "XDG_DATA_HOME" => Some("/xdg/data".into()),
+            "XDG_STATE_HOME" => Some("/xdg/state".into()),
+            "XDG_CACHE_HOME" => Some("/xdg/cache".into()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn base_dirs_follow_absolute_xdg_vars_only() {
+        let home = Path::new(HOME);
+        assert_eq!(
+            BaseDirs::from_env(home, &xdg_env),
+            BaseDirs {
+                config: "/xdg/config".into(),
+                data: "/xdg/data".into(),
+                state: "/xdg/state".into(),
+                cache: "/xdg/cache".into(),
+            }
+        );
+        let odd = |name: &str| match name {
+            "XDG_DATA_HOME" => Some(OsString::from("")),
+            "XDG_CACHE_HOME" => Some(OsString::from("relative/cache")),
+            _ => None,
+        };
+        assert_eq!(BaseDirs::from_env(home, &odd), BaseDirs::defaults(home));
+    }
+
+    #[test]
+    fn critical_follows_xdg_base_dirs() {
+        let home = Path::new(HOME);
+        let dirs: Vec<PathBuf> = XDG.iter().map(|d| home.join(d)).collect();
+        let identity = |p: &Path| Some(p.to_path_buf());
+        let c =
+            Critical::with_base_dirs(home, &BaseDirs::from_env(home, &xdg_env), &dirs, &identity);
+        for p in [
+            "/xdg/config",
+            "/xdg/config/google-chrome",
+            "/xdg/data",
+            "/xdg/data/Trash",
+            "/xdg/data/Trash/files/a",
+            "/xdg/data/keyrings",
+            "/xdg/data/ubikit",
+            "/xdg/data/ubikit/notes.json",
+            "/xdg/state",
+            "/xdg/state/ubikit",
+            "/xdg/cache",
+            "/xdg/cache/ubikit-thumbs",
+            "/xdg/cache/ubikit-thumbs/a",
+            "/xdg",
+            // The `$HOME` defaults stay critical too.
+            "/home/u/.local/share/Trash",
+            "/home/u/.cache/ubikit-x",
+            "/home/u/.ssh/id_ed25519",
+        ] {
+            assert!(c.contains(Path::new(p)), "{p}");
+        }
+        for p in [
+            "/xdg/cache/thumbnails",
+            "/xdg/data/recently-used.xbel",
+            "/xdg/config/autostart",
+        ] {
+            assert!(!c.contains(Path::new(p)), "{p}");
+        }
+        // `~/.cache` linked to `$XDG_CACHE_HOME` is its own root, not another.
+        let canon = linked("/home/u/.cache", "/xdg/cache");
+        let c = Critical::with_base_dirs(home, &BaseDirs::from_env(home, &xdg_env), &dirs, &canon);
+        assert_eq!(
+            resolve_root(Path::new("/home/u/.cache"), &c, &canon),
+            Some(PathBuf::from("/xdg/cache"))
+        );
+        // …but linked to `$XDG_DATA_HOME` it is refused.
+        let canon = linked("/home/u/.cache", "/xdg/data");
+        let c = Critical::with_base_dirs(home, &BaseDirs::from_env(home, &xdg_env), &dirs, &canon);
+        assert_eq!(resolve_root(Path::new("/home/u/.cache"), &c, &canon), None);
     }
 
     #[test]
