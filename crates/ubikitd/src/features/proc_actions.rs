@@ -157,10 +157,19 @@ impl ProcActions {
             return;
         };
         batch.polls += 1;
-        let (alive, exited): (Vec<Identity>, Vec<Identity>) = batch
-            .waiting
-            .drain(..)
-            .partition(|id| self.signals.alive(*id));
+        // Only a confirmed exit leaves the wait; an identity that cannot be
+        // checked now keeps waiting and gets its KILL when the grace ends.
+        let (alive, exited): (Vec<Identity>, Vec<Identity>) =
+            batch
+                .waiting
+                .drain(..)
+                .partition(|id| match self.signals.alive(*id) {
+                    Ok(alive) => alive,
+                    Err(e) => {
+                        tracing::warn!("cannot tell whether a process exited: {e}");
+                        true
+                    }
+                });
         batch.out.done.extend(exited);
         batch.waiting = alive;
         if batch.polls >= POLLS {
@@ -461,6 +470,38 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_liveness_is_not_an_exit() {
+        // Follow-up EMFILE: a pidfd_open that fails for another reason than
+        // ESRCH says nothing about the process. 7 (TERM ignored) cannot be
+        // checked during the grace: it is not counted as exited, its KILL is
+        // tried and the failure is reported. 8 (TERM ignored, checkable) is
+        // escalated as usual.
+        let h = MgmtHarness::new();
+        procs(&h, &[7, 8], &[]);
+        let a = actions(&h);
+        a.start(1, 4, "kill", vec![id(7, 70), id(8, 80)], Sig::Term);
+        assert_eq!(sent(&h), vec![(7, "TERM".into()), (8, "TERM".into())]);
+        h.desk
+            .apply(&json!({"op": "desk_signals", "emfile": [7]}))
+            .unwrap();
+        h.advance(KILL_GRACE_MS - 1);
+        assert!(killed(&h.post).is_empty());
+        assert_eq!(a.pending(), 2, "7 is not confirmed gone");
+        h.advance(1);
+        assert_eq!(sent(&h), vec![(7, "KILL".into()), (8, "KILL".into())]);
+        let emfile = std::io::Error::from_raw_os_error(libc::EMFILE).to_string();
+        assert_eq!(
+            killed(&h.post),
+            vec![
+                json!({"gen": 1, "token": 4, "action": "kill", "done": [[8, 80]], "gone": [],
+                "failed": [{"pid": 7, "reason": format!("Could not complete: {emfile}")}],
+                "escalated": [[8, 80]]})
+            ]
+        );
+        assert_eq!(a.pending(), 0);
+    }
+
+    #[test]
     fn grace_timer_is_dropped_on_stop() {
         // Review Focus 3: after `cancel_all` a pending grace never sends a
         // KILL to an identity that may be dead (or reused) by then.
@@ -596,7 +637,7 @@ mod tests {
         let a = ProcActions::new(signals.clone(), timers.clone(), post.clone());
         a.start(1, 1, "kill", vec![child], Sig::Term);
         timers.advance_ms(KILL_GRACE_MS - 1);
-        assert!(signals.alive(child), "TERM was ignored");
+        assert_eq!(signals.alive(child), Ok(true), "TERM was ignored");
         assert!(killed(&post).is_empty());
         timers.advance_ms(1);
         let out = killed(&post);

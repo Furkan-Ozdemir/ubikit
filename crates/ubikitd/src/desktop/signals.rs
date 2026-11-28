@@ -4,7 +4,9 @@
 //! not a zombie) before `pidfd_send_signal`. Once the pidfd is open the pid
 //! cannot be reused, so the signal reaches the process that was checked.
 //! Kernels without pidfds (`ENOSYS`) fall back to the same check and
-//! `kill(2)`, with the known narrow race.
+//! `kill(2)`, with the known narrow race. Only "no such process", another
+//! start time or a zombie mean gone; any other error (EMFILE, ENOMEM, an
+//! unreadable stat) means "cannot tell", never an exit.
 
 use std::fs;
 use std::io;
@@ -27,6 +29,8 @@ enum Seen {
     Same,
     /// Exited, reused by another process, or a zombie.
     Gone,
+    /// The stat could not be read or parsed for another reason.
+    Unknown(String),
 }
 
 impl PidfdSignals {
@@ -38,14 +42,31 @@ impl PidfdSignals {
 
     fn check(&self, id: Identity) -> Seen {
         let path = self.proc_root.join(format!("proc/{}/stat", id.pid));
-        match fs::read_to_string(path)
-            .ok()
-            .and_then(|t| parse_pid_stat(&t))
-        {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if gone(&e) => return Seen::Gone,
+            Err(e) => return Seen::Unknown(e.to_string()),
+        };
+        match parse_pid_stat(&text) {
             Some(s) if s.start == id.start && s.state != 'Z' => Seen::Same,
-            _ => Seen::Gone,
+            Some(_) => Seen::Gone,
+            None => Seen::Unknown(format!("unreadable stat of pid {}", id.pid)),
         }
     }
+
+    /// `check` as `Signals::alive` reports it.
+    fn checked(&self, id: Identity) -> Result<bool, String> {
+        match self.check(id) {
+            Seen::Same => Ok(true),
+            Seen::Gone => Ok(false),
+            Seen::Unknown(e) => Err(e),
+        }
+    }
+}
+
+/// The process (or its /proc entry) no longer exists.
+fn gone(e: &io::Error) -> bool {
+    e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ESRCH)
 }
 
 fn signo(sig: Sig) -> libc::c_int {
@@ -80,8 +101,8 @@ fn pidfd_send_signal(fd: &OwnedFd, sig: libc::c_int) -> io::Result<()> {
     Ok(())
 }
 
-/// The pidfd is readable once its process exited.
-fn exited(fd: &OwnedFd) -> bool {
+/// The pidfd is readable (or hung up) once its process exited.
+fn exited(fd: &OwnedFd) -> io::Result<bool> {
     let mut p = libc::pollfd {
         fd: fd.as_raw_fd(),
         events: libc::POLLIN,
@@ -89,7 +110,13 @@ fn exited(fd: &OwnedFd) -> bool {
     };
     // SAFETY: one pollfd, no wait.
     let n = unsafe { libc::poll(&mut p, 1, 0) };
-    n > 0 && p.revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
+    if n < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if n > 0 && p.revents & (libc::POLLERR | libc::POLLNVAL) != 0 {
+        return Err(io::Error::other("the pidfd cannot be polled"));
+    }
+    Ok(n > 0 && p.revents & (libc::POLLIN | libc::POLLHUP) != 0)
 }
 
 fn delivery(e: io::Error) -> Delivery {
@@ -118,16 +145,19 @@ impl Signals for PidfdSignals {
         let fd = match pidfd_open(pid) {
             Ok(fd) => fd,
             Err(e) if e.raw_os_error() == Some(libc::ENOSYS) => {
-                if self.check(id) == Seen::Gone {
-                    return Delivery::Gone;
-                }
-                return kill_fallback(pid, signo(sig));
+                return match self.check(id) {
+                    Seen::Same => kill_fallback(pid, signo(sig)),
+                    Seen::Gone => Delivery::Gone,
+                    Seen::Unknown(e) => Delivery::Failed(e),
+                };
             }
             Err(e) => return delivery(e),
         };
         // The pid is pinned now: this stat is the process the fd names.
-        if self.check(id) == Seen::Gone {
-            return Delivery::Gone;
+        match self.check(id) {
+            Seen::Same => {}
+            Seen::Gone => return Delivery::Gone,
+            Seen::Unknown(e) => return Delivery::Failed(e),
         }
         match pidfd_send_signal(&fd, signo(sig)) {
             Ok(()) => Delivery::Sent,
@@ -135,14 +165,19 @@ impl Signals for PidfdSignals {
         }
     }
 
-    fn alive(&self, id: Identity) -> bool {
+    fn alive(&self, id: Identity) -> Result<bool, String> {
         let Some(pid) = raw_pid(id) else {
-            return false;
+            return Err(format!("invalid pid {}", id.pid));
         };
         match pidfd_open(pid) {
-            Ok(fd) => !exited(&fd) && self.check(id) == Seen::Same,
-            Err(e) if e.raw_os_error() == Some(libc::ENOSYS) => self.check(id) == Seen::Same,
-            Err(_) => false,
+            Ok(fd) => match exited(&fd) {
+                Ok(true) => Ok(false),
+                Ok(false) => self.checked(id),
+                Err(e) => Err(e.to_string()),
+            },
+            Err(e) if e.raw_os_error() == Some(libc::ENOSYS) => self.checked(id),
+            Err(e) if gone(&e) => Ok(false),
+            Err(e) => Err(e.to_string()),
         }
     }
 }
@@ -241,7 +276,7 @@ mod tests {
     fn term_reaches_own_child() {
         let mut kid = Kid::spawn("sleep", &["60"], false);
         let id = kid.id();
-        assert!(signals().alive(id));
+        assert_eq!(signals().alive(id), Ok(true));
         assert_eq!(signals().send(id, Sig::Term), Delivery::Sent);
         assert_eq!(kid.wait().signal(), Some(libc::SIGTERM));
     }
@@ -254,11 +289,35 @@ mod tests {
             pid: id.pid,
             start: id.start + 1,
         };
-        assert!(!signals().alive(other));
+        assert_eq!(signals().alive(other), Ok(false));
         assert_eq!(signals().send(other, Sig::Kill), Delivery::Gone);
         std::thread::sleep(Duration::from_millis(100));
         assert!(kid.child.try_wait().unwrap().is_none(), "the child lives");
-        assert!(signals().alive(id));
+        assert_eq!(signals().alive(id), Ok(true));
+        kid.child.kill().unwrap();
+        assert_eq!(kid.wait().signal(), Some(libc::SIGKILL));
+    }
+
+    #[test]
+    fn unreadable_stat_is_unknown_and_sends_nothing() {
+        // Follow-up EMFILE: a stat that cannot be read for another reason
+        // than "no such process" is neither alive nor gone.
+        let mut kid = Kid::spawn("sleep", &["60"], false);
+        let id = kid.id();
+        let root =
+            std::env::temp_dir().join(format!("ubk-signals-{}-{}", std::process::id(), id.pid));
+        let stat = root.join(format!("proc/{}/stat", id.pid));
+        std::fs::create_dir_all(stat.parent().unwrap()).unwrap();
+        std::fs::write(&stat, "garbage").unwrap();
+        let odd = PidfdSignals::new(&root);
+        assert!(odd.alive(id).is_err());
+        assert!(matches!(odd.send(id, Sig::Kill), Delivery::Failed(_)));
+        std::fs::remove_dir_all(&root).unwrap();
+        // No stat at all: the /proc entry is gone.
+        assert_eq!(odd.alive(id), Ok(false));
+        assert_eq!(odd.send(id, Sig::Kill), Delivery::Gone);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(kid.child.try_wait().unwrap().is_none(), "the child lives");
         kid.child.kill().unwrap();
         assert_eq!(kid.wait().signal(), Some(libc::SIGKILL));
     }
@@ -268,7 +327,7 @@ mod tests {
         let mut kid = Kid::spawn("sh", &["-c", "exit 0"], false);
         let id = kid.id();
         assert_eq!(kid.wait().code(), Some(0));
-        assert!(!signals().alive(id));
+        assert_eq!(signals().alive(id), Ok(false));
         assert_eq!(signals().send(id, Sig::Term), Delivery::Gone);
     }
 
@@ -279,7 +338,7 @@ mod tests {
         let mut kid = Kid::spawn("sh", &["-c", "exit 0"], false);
         let id = kid.id();
         until("the zombie", || kid.stat().is_some_and(|(s, _)| s == 'Z'));
-        assert!(!signals().alive(id));
+        assert_eq!(signals().alive(id), Ok(false));
         assert_eq!(signals().send(id, Sig::Term), Delivery::Gone);
         assert_eq!(signals().send(id, Sig::Kill), Delivery::Gone);
         let status = kid.wait();
@@ -302,9 +361,9 @@ mod tests {
         });
         assert_eq!(signals().send(id, Sig::Term), Delivery::Sent);
         std::thread::sleep(Duration::from_millis(200));
-        assert!(signals().alive(id), "TERM was ignored");
+        assert_eq!(signals().alive(id), Ok(true), "TERM was ignored");
         assert_eq!(signals().send(id, Sig::Kill), Delivery::Sent);
-        until("the kill", || !signals().alive(id));
+        until("the kill", || signals().alive(id) == Ok(false));
         assert_eq!(kid.wait().signal(), Some(libc::SIGKILL));
     }
 }

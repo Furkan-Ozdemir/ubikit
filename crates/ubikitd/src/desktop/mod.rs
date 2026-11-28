@@ -549,8 +549,11 @@ pub enum Delivery {
 /// reused (§3.3, D27).
 pub trait Signals {
     fn send(&self, id: Identity, sig: Sig) -> Delivery;
-    /// The identity still names a running process; a zombie is not alive.
-    fn alive(&self, id: Identity) -> bool;
+    /// `Ok(true)`: the identity still names a running process. `Ok(false)`:
+    /// it is gone (no such process, another start, or a zombie). `Err`: it
+    /// cannot be told now (EMFILE, ...); the caller must not take it as an
+    /// exit.
+    fn alive(&self, id: Identity) -> Result<bool, String>;
 }
 
 /// Which systemd manager: the user's (session bus) or the system's.
@@ -836,9 +839,9 @@ mod tests {
         fake.apply(&json!({"op": "desk_units", "system": [{"unit": "cups.socket"}]}))
             .unwrap();
         let id = Identity { pid: 7, start: 70 };
-        assert!(desktop.signals.alive(id));
+        assert_eq!(desktop.signals.alive(id), Ok(true));
         assert_eq!(desktop.signals.send(id, Sig::Kill), Delivery::Sent);
-        assert!(!desktop.signals.alive(id));
+        assert_eq!(desktop.signals.alive(id), Ok(false));
         assert_eq!(
             block_on(desktop.units.active_state(UnitBus::System, "cups.socket")),
             Ok(Some("active".to_string()))

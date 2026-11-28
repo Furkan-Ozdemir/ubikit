@@ -338,8 +338,8 @@ impl Signals for Unavailable {
         Delivery::Failed(NOT_YET.into())
     }
 
-    fn alive(&self, _id: Identity) -> bool {
-        false
+    fn alive(&self, _id: Identity) -> Result<bool, String> {
+        Err(NOT_YET.into())
     }
 }
 
@@ -597,7 +597,7 @@ mod tests {
             Unavailable.send(id, Sig::Term),
             Delivery::Failed(NOT_YET.into())
         );
-        assert!(!Unavailable.alive(id));
+        assert_eq!(Unavailable.alive(id), Err(NOT_YET.into()));
         assert_eq!(
             block_on(Unavailable.kill_unit("app-x.scope", 15)),
             Err(NOT_YET.into())

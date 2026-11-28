@@ -111,6 +111,13 @@ struct FakeSignals {
     term_ignored: BTreeSet<u32>,
     eperm: BTreeSet<u32>,
     zombie: BTreeSet<u32>,
+    /// pidfd_open fails with EMFILE: nothing is known about these pids.
+    emfile: BTreeSet<u32>,
+}
+
+/// What the real port reports when pidfd_open hits the fd limit.
+fn emfile_text() -> String {
+    std::io::Error::from_raw_os_error(libc::EMFILE).to_string()
 }
 
 #[derive(Clone, Deserialize)]
@@ -556,6 +563,7 @@ impl FakeDesktop {
         let term_ignored: Option<BTreeSet<u32>> = optional(op, "term_ignored")?;
         let eperm: Option<BTreeSet<u32>> = optional(op, "eperm")?;
         let zombie: Option<BTreeSet<u32>> = optional(op, "zombie")?;
+        let emfile: Option<BTreeSet<u32>> = optional(op, "emfile")?;
         let mut signals = self.signals.borrow_mut();
         if let Some(alive) = alive {
             signals.alive = alive.into_iter().map(Identity::from).collect();
@@ -568,6 +576,9 @@ impl FakeDesktop {
         }
         if let Some(v) = zombie {
             signals.zombie = v;
+        }
+        if let Some(v) = emfile {
+            signals.emfile = v;
         }
         Ok(())
     }
@@ -1296,6 +1307,9 @@ impl Signals for FakeDesktop {
         );
         let killed = {
             let mut table = self.signals.borrow_mut();
+            if table.emfile.contains(&id.pid) {
+                return Delivery::Failed(emfile_text());
+            }
             if table.zombie.contains(&id.pid) || !table.alive.contains(&id) {
                 return Delivery::Gone;
             }
@@ -1317,9 +1331,12 @@ impl Signals for FakeDesktop {
         Delivery::Sent
     }
 
-    fn alive(&self, id: Identity) -> bool {
+    fn alive(&self, id: Identity) -> Result<bool, String> {
         let table = self.signals.borrow();
-        table.alive.contains(&id) && !table.zombie.contains(&id.pid)
+        if table.emfile.contains(&id.pid) {
+            return Err(emfile_text());
+        }
+        Ok(table.alive.contains(&id) && !table.zombie.contains(&id.pid))
     }
 }
 
@@ -2030,26 +2047,26 @@ mod tests {
         let k = killed.clone();
         d.set_signal_sink(Rc::new(move |pid, sig| k.borrow_mut().push((pid, sig))));
         // TERM kills an ordinary process; it is gone afterwards.
-        assert!(d.alive(id(10, 100)));
+        assert_eq!(d.alive(id(10, 100)), Ok(true));
         assert_eq!(d.send(id(10, 100), Sig::Term), Delivery::Sent);
-        assert!(!d.alive(id(10, 100)));
+        assert_eq!(d.alive(id(10, 100)), Ok(false));
         assert_eq!(d.send(id(10, 100), Sig::Kill), Delivery::Gone);
         // A process ignoring TERM survives it; KILL kills it.
         assert_eq!(d.send(id(11, 110), Sig::Term), Delivery::Sent);
-        assert!(d.alive(id(11, 110)));
+        assert_eq!(d.alive(id(11, 110)), Ok(true));
         assert_eq!(d.send(id(11, 110), Sig::Kill), Delivery::Sent);
-        assert!(!d.alive(id(11, 110)));
+        assert_eq!(d.alive(id(11, 110)), Ok(false));
         // EPERM: neither signal reaches it.
         assert_eq!(d.send(id(12, 120), Sig::Term), Delivery::NotOwned);
         assert_eq!(d.send(id(12, 120), Sig::Kill), Delivery::NotOwned);
-        assert!(d.alive(id(12, 120)));
+        assert_eq!(d.alive(id(12, 120)), Ok(true));
         // A zombie is not alive and takes no signal.
-        assert!(!d.alive(id(13, 130)));
+        assert_eq!(d.alive(id(13, 130)), Ok(false));
         assert_eq!(d.send(id(13, 130), Sig::Kill), Delivery::Gone);
         // A reused pid (another start) is another process.
-        assert!(!d.alive(id(14, 999)));
+        assert_eq!(d.alive(id(14, 999)), Ok(false));
         assert_eq!(d.send(id(14, 999), Sig::Term), Delivery::Gone);
-        assert!(d.alive(id(14, 140)));
+        assert_eq!(d.alive(id(14, 140)), Ok(true));
         // Only the signals that killed reach the sink.
         assert_eq!(*killed.borrow(), vec![(10, Sig::Term), (11, Sig::Kill)]);
         let calls = d.calls();
