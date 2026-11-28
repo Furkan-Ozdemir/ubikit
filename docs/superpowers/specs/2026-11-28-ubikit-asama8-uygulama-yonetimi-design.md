@@ -1648,7 +1648,7 @@ kullanıcının dosyalarına dokunmaz.
 - `procs_list`: gruplama (`app:` gruplanır, `exe:` tek), toplamlar, sıralama (4 sütun), süzgeç (ad alt dizesi, tam PID,
   `12` ≠ `123`), passwd ayrıştırıcı.
 - `sockets`: `/proc/net/tcp` ve `tcp6` örnekleri (bu makinedeki 13 dinleyicinin biçimleri: `0100007F:1F90`,
-  `00000000:0050`, IPv4-mapped `0000000000000000FFFF00007F000001`, `::`), `0A` dışı durumlar atlanır, UDP `07`,
+  `00000000:0050`, IPv4-mapped `0000000000000000FFFF00000100007F`, `::`), `0A` dışı durumlar atlanır, UDP `07`,
   `all_interfaces`, `browser_url` üç eşlemesi, `socket:[N]`.
 - `review`: `may_trash` vektörleri (`tests/vectors/review-may-trash.json`): bağ, inode değişimi, bağlı ata, kök dışı,
   derinlik, `CRITICAL` (tümü), `ENOENT`; seçim + `rev`; toplamlar; aynı `(dev, ino)` bir kez.

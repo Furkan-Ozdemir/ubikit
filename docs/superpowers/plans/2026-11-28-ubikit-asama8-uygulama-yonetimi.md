@@ -417,7 +417,7 @@ pub fn fd_target_inode(link: &str) -> Option<u64>;        // "socket:[12345]" �
 #[test] fn filter_exact_pid_and_name() { /* "12" bulur 12, 123'ü bulmaz; "edit" gnome-text-editor'ı bulur */ }
 #[test] fn proc_net_tcp_rows() {
     // 0100007F:1F90 0A → 127.0.0.1:8080; 00000000:0050 0A → 0.0.0.0:80 all_interfaces;
-    // tcp6 0000000000000000FFFF00007F000001:1F90 → 127.0.0.1:8080 (mapped);
+    // tcp6 0000000000000000FFFF00000100007F:1F90 → 127.0.0.1:8080 (mapped);
     // tcp6 00000000000000000000000000000000:0277 → [::]:631 all_interfaces; 01 (ESTABLISHED) satırı atlanır;
     // udp 00000000:14E9 07 remote 00000000:0000 → 0.0.0.0:5353
     assert_eq!(browser_url(&"0.0.0.0".parse().unwrap(), 80), "127.0.0.1:80");
