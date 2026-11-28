@@ -24,7 +24,6 @@ use ubikit_core::procs_kill::{unit_allowed, Identity, UnitOp, KILL_GRACE_MS};
 
 use super::shared::Env;
 use crate::desktop::{Delivery, Desktop, Post, Sig, Signals, UnitBus, UnitError, Units};
-use crate::i18n::fill;
 use crate::metrics::{Spawner, TickHandle, Ticker};
 
 /// Plan decision: how often a waiting TERM batch checks for exits.
@@ -38,9 +37,11 @@ fn failure(d: Delivery) -> String {
         Delivery::NotOwned => {
             gettext("The process may have already exited or require additional privileges.")
         }
+        // D16: the reason reaches the state signal; the OS text stays in
+        // the journal.
         Delivery::Failed(e) => {
             tracing::warn!("cannot signal a process: {e}");
-            fill(&gettext("Could not complete: {}"), &[&e])
+            gettext("Could not stop the process.")
         }
         Delivery::Sent | Delivery::Gone => unreachable!("only undelivered signals fail"),
     }
@@ -223,11 +224,13 @@ pub fn refuse_protected_units(units: &[String]) -> Result<(), InvokeError> {
     Ok(())
 }
 
-/// What a failed `StopUnit` tells the user.
+/// What a failed `StopUnit` tells the user. The message reaches the state
+/// signal, so systemd's own text (which names units) never does (D16); the
+/// callers log it.
 pub fn unit_message(e: &UnitError) -> String {
     match e {
         UnitError::Denied => gettext("Authorization was not given; nothing changed."),
-        UnitError::Failed(r) => fill(&gettext("Could not stop the service: {}"), &[r]),
+        UnitError::Failed(_) => gettext("Could not stop the service."),
     }
 }
 
@@ -258,11 +261,8 @@ impl UnitReply {
 impl Drop for UnitReply {
     fn drop(&mut self) {
         if !self.sent {
-            let reason = gettext("the request was interrupted");
-            self.send(Some(fill(
-                &gettext("Could not stop the service: {}"),
-                &[&reason],
-            )));
+            tracing::warn!("a request to stop {} was interrupted", self.unit);
+            self.send(Some(gettext("Could not stop the service.")));
         }
     }
 }
@@ -290,7 +290,7 @@ pub fn stop_units(
     spawner.spawn(Box::pin(async move {
         for u in &order {
             if let Err(e) = units.stop_unit(UnitBus::System, u).await {
-                tracing::info!("stopping a system unit failed: {e:?}");
+                tracing::warn!("stopping the system unit {u} failed: {e:?}");
                 reply.send(Some(unit_message(&e)));
                 return;
             }
@@ -489,12 +489,12 @@ mod tests {
         assert_eq!(a.pending(), 2, "7 is not confirmed gone");
         h.advance(1);
         assert_eq!(sent(&h), vec![(7, "KILL".into()), (8, "KILL".into())]);
-        let emfile = std::io::Error::from_raw_os_error(libc::EMFILE).to_string();
+        // D16: the OS text goes to the journal, the reason is fixed.
         assert_eq!(
             killed(&h.post),
             vec![
                 json!({"gen": 1, "token": 4, "action": "kill", "done": [[8, 80]], "gone": [],
-                "failed": [{"pid": 7, "reason": format!("Could not complete: {emfile}")}],
+                "failed": [{"pid": 7, "reason": "Could not stop the process."}],
                 "escalated": [[8, 80]]})
             ]
         );
@@ -543,11 +543,22 @@ mod tests {
         assert_eq!(posts[0].1["token"], 6);
         assert_eq!(posts[0].1["unit"], "cups.socket");
         assert_eq!(posts[0].1["outcome"], "failed");
-        assert!(posts[0].1["message"]
-            .as_str()
-            .unwrap()
-            .starts_with("Could not stop the service: "));
+        assert_eq!(posts[0].1["message"], "Could not stop the service.");
         assert!(h.desk.calls().is_empty(), "nothing was stopped");
+    }
+
+    #[test]
+    fn unit_failures_name_no_unit() {
+        // D16: systemd's text ("Unit cups.service not loaded.") stays in the
+        // journal; the state gets a fixed sentence.
+        assert_eq!(
+            unit_message(&UnitError::Failed("Unit cups.service not loaded.".into())),
+            "Could not stop the service."
+        );
+        assert_eq!(
+            unit_message(&UnitError::Denied),
+            "Authorization was not given; nothing changed."
+        );
     }
 
     /// A child of this test in its own process group (a shell's `sleep` is

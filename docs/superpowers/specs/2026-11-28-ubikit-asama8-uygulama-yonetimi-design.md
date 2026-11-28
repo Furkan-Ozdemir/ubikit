@@ -1191,13 +1191,13 @@ başlığı).
  "count": null, "own": null, "rev": 0, "busy": false, "last": null}
 ```
 
-`count`/`own` son `list`'in özetidir. `last`: `{action, outcome: "done"|"gone"|"failed", message?, at}`.
+`count`/`own` son `list`'in özetidir. `last`: `{action, outcome: "done"|"gone"|"failed", message?, at}`; `message` sabit, çevrilmiş bir cümledir (birim adı ya da systemd/işletim sistemi metni taşımaz, D16; ayrıntı günlükte). `kill`/`stop_service` gösterilen `list` yanıtının `rev`'ini taşır; `rev` o listeninki ve güncel değer değilse `Failed("This confirmation is no longer valid. Review the current items and confirm again.")` (D17): `rev` değişince istemci yeniden `list` ister. `unit` olan satırlar `stoppable: b` da taşır (birim ve tetiklediği servisler durdurulabilir mi; `false` ise "Servisi durdur" yok).
 
 | Eylem | Argümanlar | Etki / dönüş |
 |---|---|---|
 | `list` | `{}` | → `{rows: [{proto, address, port, all_interfaces, inode, uid, user, own, pid?, start?, name?, also?, unit?, service?}]}`; `count`, `own`, `rev` |
-| `kill` | `{pid, start, inode, signal: "term"\|"kill", confirmed: true}` | §7.3; `busy`; sonuç `_killed` → `last` |
-| `stop_service` | `{unit, confirmed: true}` | soket + tetiklenen servis `StopUnit`; korumalıysa `Failed`; sonuç `_unit` |
+| `kill` | `{rev, pid, start, inode, signal: "term"\|"kill", confirmed: true}` | §7.3; yalnız son `list`'in kendi satırının sahibi; `busy`; aynı kimlik için süren istek varken `Failed`; sonuç `_killed` → `last` |
+| `stop_service` | `{rev, unit, confirmed: true}` | yalnız son `list`'te başkasının satırındaki birim; soket + tetiklenen servis `StopUnit`; korumalıysa `Failed`; aynı birim/servis için süren istek varken `Failed`; sonuç `_unit` |
 | `open_system_monitor` | `{}` | `gnome-system-monitor -p`; yoksa `Failed` |
 | `refresh_env` / `retry` | | |
 

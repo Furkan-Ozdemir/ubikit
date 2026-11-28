@@ -95,7 +95,8 @@ struct Listed {
 #[derive(PartialEq)]
 enum Target {
     Kill(Identity),
-    Stop(String),
+    /// Every unit the stop touches: the triggered services and the socket.
+    Stop(Vec<String>),
 }
 
 /// One `list` row (§15.2).
@@ -447,15 +448,16 @@ impl PortManager {
         }
         refuse_protected_units(&order)?;
         let unit = socket.id.clone();
-        // I3: one request (one polkit prompt) per unit at a time.
-        if self
-            .working
-            .values()
-            .any(|t| *t == Target::Stop(unit.clone()))
-        {
+        // I3: one request (one polkit prompt) per unit at a time, also for
+        // two sockets that trigger the same service.
+        let busy = self.working.values().any(|t| match t {
+            Target::Stop(units) => units.iter().any(|u| order.contains(u)),
+            Target::Kill(_) => false,
+        });
+        if busy {
             return Err(in_progress());
         }
-        let token = self.token(Target::Stop(unit.clone()));
+        let token = self.token(Target::Stop(order.clone()));
         stop_units(
             self.deps.desktop.units.clone(),
             self.deps.spawner.clone(),
@@ -1174,10 +1176,53 @@ mod tests {
         let rev = listed(&mut h, &mut f);
         call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")).unwrap();
         h.deliver(&mut f);
+        assert_eq!(f.state()["last"]["message"], "Could not stop the service.");
+    }
+
+    #[test]
+    fn two_sockets_of_one_service_stop_once_at_a_time() {
+        // Two listed sockets trigger cups.service: while one stop runs, the
+        // other would stop (and prompt for) the same service again.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        h.system.apply_mgmt(&sockets_op(true), None).unwrap();
+        h.desk
+            .apply(&json!({"op": "desk_units",
+                "system": [{"unit": "cups.socket"}, {"unit": "cups.service"},
+                           {"unit": "cups-alt.socket"}],
+                "sockets": [
+                    {"id": "cups.socket", "listen": [["Stream", "127.0.0.1:631"]],
+                     "triggers": ["cups.service"]},
+                    {"id": "cups-alt.socket", "listen": [["Stream", "127.0.0.1:5555"]],
+                     "triggers": ["cups.service"]}]}))
+            .unwrap();
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")).unwrap();
         assert_eq!(
-            f.state()["last"]["message"],
-            "Could not stop the service: failed"
+            call(
+                &h,
+                &mut f,
+                "stop_service",
+                stop_args(rev, "cups-alt.socket")
+            ),
+            Err(InvokeError::Failed("This is already in progress.".into()))
         );
+        h.deliver(&mut f);
+        let units: Vec<Value> = calls(&h, "stop_unit")
+            .into_iter()
+            .map(|c| c["unit"].clone())
+            .collect();
+        assert_eq!(units, [json!("cups.service"), json!("cups.socket")]);
+        // Once it finished, the other socket can be stopped.
+        let rev = listed(&mut h, &mut f);
+        call(
+            &h,
+            &mut f,
+            "stop_service",
+            stop_args(rev, "cups-alt.socket"),
+        )
+        .unwrap();
     }
 
     #[test]
