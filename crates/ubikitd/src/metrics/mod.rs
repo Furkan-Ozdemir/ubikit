@@ -17,11 +17,13 @@ pub mod udisks;
 pub mod upower;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use futures_util::future::LocalBoxFuture;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use ubikit_core::monitor::access::{access_for, Access, Capability, HelperStatus, Reason};
 use ubikit_core::monitor::cpu::CoreGroup;
@@ -117,6 +119,17 @@ pub struct ProcWant {
     pub memory: bool,
 }
 
+/// One of the user's own processes holding a socket (`/proc/<pid>/fd/*` →
+/// `socket:[inode]`; Phase 8 §7.2).
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SocketOwner {
+    pub inode: u64,
+    pub pid: u32,
+    pub start: u64,
+    pub comm: String,
+}
+
 /// Fast synchronous procfs/sysfs reads (spec §6.3). Text methods return the
 /// raw file so the core parsers are the only parsers.
 pub trait SystemSource {
@@ -157,6 +170,19 @@ pub trait SystemSource {
     fn smartctl_present(&self) -> bool;
     fn ncpu(&self) -> usize;
     fn clk_tck(&self) -> u64;
+    /// The raw `/proc/net/{tcp,tcp6,udp,udp6}` table (Phase 8 §7.2).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn proc_net(&self, proto: ubikit_core::sockets::Proto) -> Result<String, SourceError>;
+    /// Every `socket:[N]` fd of the processes whose uid is ours, one entry
+    /// per (inode, pid); other users' fds are never read.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn own_socket_inodes(&self) -> Vec<SocketOwner>;
+    /// `/proc/<pid>/exe` of one of the user's own processes (else `None`).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn exe_path(&self, pid: u32) -> Option<PathBuf>;
+    /// `argv[0]` of one of the user's own processes (else `None`).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn cmdline_first(&self, pid: u32) -> Option<String>;
 }
 
 /// UPower (system bus), cached and kept current by its signals.

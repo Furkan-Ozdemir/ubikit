@@ -24,9 +24,10 @@ use ubikit_core::monitor::procs::{
 };
 use ubikit_core::monitor::thermal::{temps_used, HwmonReading, TempInput};
 use ubikit_core::monitor::usb::UsbView;
+use ubikit_core::sockets::{fd_target_inode, Proto};
 
 use super::nvidia::{CardPower, NvidiaSmi};
-use super::{ProcWant, SourceError, SystemSource};
+use super::{ProcWant, SocketOwner, SourceError, SystemSource};
 
 const FD_CACHE: Duration = Duration::from_secs(10);
 
@@ -814,6 +815,64 @@ impl SystemSource for ProcSource {
     fn clk_tck(&self) -> u64 {
         self.clk_tck
     }
+
+    fn proc_net(&self, proto: Proto) -> Result<String, SourceError> {
+        let name = match proto {
+            Proto::Tcp => "tcp",
+            Proto::Tcp6 => "tcp6",
+            Proto::Udp => "udp",
+            Proto::Udp6 => "udp6",
+        };
+        self.read(&format!("proc/net/{name}"))
+    }
+
+    fn own_socket_inodes(&self) -> Vec<SocketOwner> {
+        let mut out = Vec::new();
+        for pid in self.pid_numbers() {
+            let dir = self.path(&format!("proc/{pid}"));
+            // Someone else's fds are not ours to read (and cannot be).
+            if !self.own(&dir) {
+                continue;
+            }
+            let Some(stat) = Self::read_in(&dir, "stat").and_then(|t| parse_pid_stat(&t)) else {
+                continue;
+            };
+            let Ok(fds) = fs::read_dir(dir.join("fd")) else {
+                continue;
+            };
+            let inodes: BTreeSet<u64> = fds
+                .filter_map(Result::ok)
+                .filter_map(|e| fs::read_link(e.path()).ok())
+                .filter_map(|t| fd_target_inode(&t.to_string_lossy()))
+                .collect();
+            out.extend(inodes.into_iter().map(|inode| SocketOwner {
+                inode,
+                pid,
+                start: stat.start,
+                comm: stat.comm.clone(),
+            }));
+        }
+        out.sort_by_key(|o| (o.inode, o.pid));
+        out
+    }
+
+    fn exe_path(&self, pid: u32) -> Option<PathBuf> {
+        let dir = self.path(&format!("proc/{pid}"));
+        if !self.own(&dir) {
+            return None;
+        }
+        fs::read_link(dir.join("exe")).ok()
+    }
+
+    fn cmdline_first(&self, pid: u32) -> Option<String> {
+        let dir = self.path(&format!("proc/{pid}"));
+        if !self.own(&dir) {
+            return None;
+        }
+        let bytes = fs::read(dir.join("cmdline")).ok()?;
+        let first = bytes.split(|b| *b == 0).next()?;
+        (!first.is_empty()).then(|| String::from_utf8_lossy(first).into_owned())
+    }
 }
 
 /// udev `_ENC` values escape bytes as `\xNN`.
@@ -1385,6 +1444,63 @@ mod tests {
         assert!(!s.zswap_enabled());
         assert_eq!(s.zram_compressed(), None);
         assert!(s.psi_memory().is_some());
+    }
+
+    const TCP: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 777 1 0000000000000000 100 0 0 10 0\n";
+
+    #[test]
+    fn proc_net_returns_the_raw_table() {
+        let t = Tree::new("procnet");
+        t.file("proc/net/tcp", TCP).file("proc/net/udp6", "udp6\n");
+        let s = t.source();
+        assert_eq!(s.proc_net(Proto::Tcp).as_deref(), Ok(TCP));
+        assert_eq!(s.proc_net(Proto::Udp6).as_deref(), Ok("udp6\n"));
+        assert_eq!(s.proc_net(Proto::Tcp6), Err(SourceError::NotFound));
+        assert_eq!(s.proc_net(Proto::Udp), Err(SourceError::NotFound));
+    }
+
+    #[test]
+    fn own_socket_inodes_maps_fd_links() {
+        let t = Tree::new("ownsockets");
+        t.file("proc/4242/stat", &stat_line(4242, 0, 9000))
+            .link("proc/4242/fd/3", "socket:[777]")
+            .link("proc/4242/fd/4", "pipe:[1]")
+            .link("proc/4242/fd/5", "socket:[777]")
+            .link("proc/4242/fd/6", "/dev/null")
+            // No stat: no identity, so its sockets are not claimed.
+            .link("proc/4343/fd/3", "socket:[888]");
+        let mut s = t.source();
+        assert_eq!(
+            s.own_socket_inodes(),
+            [SocketOwner {
+                inode: 777,
+                pid: 4242,
+                start: 9000,
+                comm: "app".into(),
+            }]
+        );
+        // The same tree seen as another user: every pid is someone else's,
+        // and their fds are not read.
+        s.uid ^= 1;
+        assert!(s.own_socket_inodes().is_empty());
+    }
+
+    #[test]
+    fn exe_and_cmdline_only_for_own() {
+        let t = Tree::new("execmd");
+        t.file("proc/4242/stat", &stat_line(4242, 0, 9000))
+            .link("proc/4242/exe", "/usr/bin/python3.12")
+            .file("proc/4242/cmdline", "python3\0-m\0http.server\0")
+            .file("proc/4343/stat", &stat_line(4343, 0, 9000))
+            .file("proc/4343/cmdline", "");
+        let mut s = t.source();
+        assert_eq!(s.exe_path(4242), Some(PathBuf::from("/usr/bin/python3.12")));
+        assert_eq!(s.cmdline_first(4242).as_deref(), Some("python3"));
+        // A kernel thread or a zombie has an empty cmdline and no exe.
+        assert_eq!((s.exe_path(4343), s.cmdline_first(4343)), (None, None));
+        assert_eq!((s.exe_path(9), s.cmdline_first(9)), (None, None));
+        s.uid ^= 1;
+        assert_eq!((s.exe_path(4242), s.cmdline_first(4242)), (None, None));
     }
 }
 

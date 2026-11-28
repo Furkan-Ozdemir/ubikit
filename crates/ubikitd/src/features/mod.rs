@@ -153,6 +153,10 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
         Box::new(connected_devices::ConnectedDevices::new(monitor.clone())),
     ]);
     let (desktop, desktop_fake) = desktop_from_env(conn);
+    // A process a fake signal kills leaves the fake system too (§15.8).
+    if let (Some(desk), Some(system)) = (&desktop_fake, &system_fake) {
+        desk.set_signal_sink(crate::metrics::fake::signal_sink(system));
+    }
     let quitting = Rc::new(std::cell::Cell::new(false));
     let post = |id: &'static str| -> Rc<dyn Post> { Rc::new(ChannelPost::new(tx.clone(), id)) };
     let data = glib::user_data_dir().join("ubikit");

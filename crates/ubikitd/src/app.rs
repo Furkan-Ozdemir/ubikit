@@ -291,8 +291,9 @@ async fn quit_apps(apps: Rc<dyn crate::desktop::AppActivator>) -> Result<(), Str
     Ok(())
 }
 
-/// Applies Testing ops in order: `desk_*` to the fake desktop, audio ops to
-/// the fake sound server, `sys_*`/`speed_script`/`notify_fail`/`helper` to
+/// Applies Testing ops in order: `desk_procs`/`desk_sockets` to the fake
+/// system (`testing::MGMT_OPS`), other `desk_*` to the fake desktop, audio
+/// ops to the fake sound server, `sys_*`/`speed_script`/`notify_fail`/`helper` to
 /// the fake system, and `sys_tick` to the hub. The reply is the system
 /// snapshot when any system op was present, else the desktop snapshot when
 /// only desktop ops were, otherwise the audio snapshot.
@@ -314,7 +315,9 @@ fn handle_testing(
                 let mut touched_desktop = false;
                 for op in list {
                     let name = op["op"].as_str().unwrap_or_default();
-                    if name.starts_with("desk_") {
+                    if crate::testing::apply_mgmt_op(op, system, desktop)? {
+                        touched_system = true;
+                    } else if name.starts_with("desk_") {
                         let desktop = desktop.ok_or("the fake desktop is not enabled")?;
                         touched_desktop = true;
                         desktop.apply(op)?;

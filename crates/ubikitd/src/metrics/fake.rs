@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -24,11 +25,14 @@ use ubikit_core::monitor::procs::ProcSample;
 use ubikit_core::monitor::thermal::HwmonReading;
 use ubikit_core::monitor::usb::UsbView;
 use ubikit_core::monitor::Mono;
+use ubikit_core::sockets::Proto;
 
 use super::{
     Clock, DiskService, GlibSpawner, GrantError, HttpConn, Notifier, NullTicker, PowerSource,
-    PrivilegedSource, ProcWant, SourceError, Sources, SpeedTransport, SystemSource,
+    PrivilegedSource, ProcWant, SocketOwner, SourceError, Sources, SpeedTransport, SystemSource,
 };
+use crate::desktop::fake::FakeDesktop;
+use crate::desktop::Sig;
 
 /// Testing ops this fake handles; `sys_tick` is handled by the app (it
 /// needs the hub).
@@ -116,6 +120,62 @@ pub struct FakeSnapshot {
     pub ncpu: usize,
     pub clk_tck: u64,
     pub uid: u32,
+    /// `/proc/net` tables and the user's own socket fds (`desk_sockets`).
+    pub sockets: FakeSockets,
+    /// `/proc/<pid>/exe` and `argv[0]` by pid (`desk_procs`).
+    pub exe: BTreeMap<u32, String>,
+    pub cmdline0: BTreeMap<u32, String>,
+}
+
+/// What `desk_sockets` sets (Phase 8 §15.8): the raw tables and
+/// `inode → (pid, start, comm)` of the user's own sockets.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FakeSockets {
+    pub tcp: Option<String>,
+    pub tcp6: Option<String>,
+    pub udp: Option<String>,
+    pub udp6: Option<String>,
+    pub own: BTreeMap<u64, (u32, u64, String)>,
+}
+
+impl FakeSockets {
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn table(&self, proto: Proto) -> &Option<String> {
+        match proto {
+            Proto::Tcp => &self.tcp,
+            Proto::Tcp6 => &self.tcp6,
+            Proto::Udp => &self.udp,
+            Proto::Udp6 => &self.udp6,
+        }
+    }
+}
+
+/// One `desk_procs` row.
+#[derive(Deserialize)]
+struct FakeProcRow {
+    pid: u32,
+    #[serde(default)]
+    start: Option<u64>,
+    #[serde(default)]
+    ppid: u32,
+    #[serde(default)]
+    uid: u32,
+    #[serde(default)]
+    comm: String,
+    #[serde(default)]
+    cgroup: Option<String>,
+    #[serde(default)]
+    rss: Option<u64>,
+    #[serde(default)]
+    ticks: Option<u64>,
+    /// `stat` field 3; `"Z"` makes a zombie.
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    exe: Option<String>,
+    #[serde(default)]
+    cmdline0: Option<String>,
 }
 
 impl Default for FakeSnapshot {
@@ -154,6 +214,9 @@ impl Default for FakeSnapshot {
             ncpu: 12,
             clk_tck: 100,
             uid: 1000,
+            sockets: FakeSockets::default(),
+            exe: BTreeMap::new(),
+            cmdline0: BTreeMap::new(),
         }
     }
 }
@@ -326,6 +389,119 @@ impl FakeSystem {
         }
     }
 
+    /// `desk_procs` (replaces the processes, their exe and argv[0], and the
+    /// fake desktop's signal table: every row's identity is alive, rows in
+    /// state `Z` are zombies) and `desk_sockets` (replaces the socket
+    /// tables) of Phase 8 §15.8.
+    pub fn apply_mgmt(&self, op: &Value, desktop: Option<&FakeDesktop>) -> Result<(), String> {
+        match op["op"].as_str().unwrap_or_default() {
+            "desk_procs" => {
+                let desktop = desktop.ok_or("desk_procs: the fake desktop is not enabled")?;
+                let rows: Vec<FakeProcRow> = serde_json::from_value(op["rows"].clone())
+                    .map_err(|e| format!("desk_procs: rows: {e}"))?;
+                let list = |key: &str| -> Result<Vec<u32>, String> {
+                    match op.get(key) {
+                        None | Some(Value::Null) => Ok(Vec::new()),
+                        Some(v) => serde_json::from_value(v.clone())
+                            .map_err(|e| format!("desk_procs: {key}: {e}")),
+                    }
+                };
+                let (term_ignored, eperm) = (list("term_ignored")?, list("eperm")?);
+                let zombie = |r: &FakeProcRow| r.state.as_deref() == Some("Z");
+                let alive: Vec<(u32, u64)> = rows
+                    .iter()
+                    .filter_map(|r| Some((r.pid, r.start?)))
+                    .collect();
+                let zombies: Vec<u32> = rows.iter().filter(|r| zombie(r)).map(|r| r.pid).collect();
+                desktop.apply(&json!({"op": "desk_signals", "alive": alive,
+                    "term_ignored": term_ignored, "eperm": eperm, "zombie": zombies}))?;
+                let mut snap = self.snap.borrow_mut();
+                snap.exe = rows
+                    .iter()
+                    .filter_map(|r| Some((r.pid, r.exe.clone()?)))
+                    .collect();
+                snap.cmdline0 = rows
+                    .iter()
+                    .filter_map(|r| Some((r.pid, r.cmdline0.clone()?)))
+                    .collect();
+                snap.processes = rows
+                    .into_iter()
+                    .map(|r| ProcSample {
+                        zombie: zombie(&r),
+                        pid: r.pid,
+                        ppid: r.ppid,
+                        uid: r.uid,
+                        comm: r.comm,
+                        ticks: r.ticks,
+                        cgroup: r.cgroup,
+                        rss: r.rss,
+                        pss: None,
+                        start: r.start,
+                    })
+                    .collect();
+                Ok(())
+            }
+            "desk_sockets" => {
+                let mut v = op.clone();
+                if let Some(o) = v.as_object_mut() {
+                    o.remove("op");
+                }
+                let sockets: FakeSockets =
+                    serde_json::from_value(v).map_err(|e| format!("desk_sockets: {e}"))?;
+                self.snap.borrow_mut().sockets = sockets;
+                Ok(())
+            }
+            other => Err(format!("unknown app management op {other}")),
+        }
+    }
+
+    /// A process a fake signal killed: it leaves the process list, and the
+    /// sockets only it held close (their table rows go too).
+    pub fn drop_process(&self, pid: u32) {
+        let mut snap = self.snap.borrow_mut();
+        snap.processes.retain(|p| p.pid != pid);
+        snap.exe.remove(&pid);
+        snap.cmdline0.remove(&pid);
+        let sockets = &mut snap.sockets;
+        let closed: Vec<String> = sockets
+            .own
+            .iter()
+            .filter(|(_, (owner, _, _))| *owner == pid)
+            .map(|(inode, _)| inode.to_string())
+            .collect();
+        sockets.own.retain(|_, (owner, _, _)| *owner != pid);
+        if closed.is_empty() {
+            return;
+        }
+        for table in [
+            &mut sockets.tcp,
+            &mut sockets.tcp6,
+            &mut sockets.udp,
+            &mut sockets.udp6,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            // sl local rem st tx:rx tr:when retrnsmt uid timeout inode ...
+            *table = table
+                .split_inclusive('\n')
+                .filter(|line| {
+                    line.split_whitespace()
+                        .nth(9)
+                        .is_none_or(|inode| !closed.iter().any(|c| c == inode))
+                })
+                .collect();
+        }
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn own_pid(&self, pid: u32) -> bool {
+        let snap = self.snap.borrow();
+        snap.processes
+            .iter()
+            .any(|p| p.pid == pid && p.uid == snap.uid)
+    }
+
     fn text(&self, f: impl Fn(&FakeSnapshot) -> Option<String>) -> Result<String, SourceError> {
         f(&self.snap.borrow()).ok_or(SourceError::NotFound)
     }
@@ -446,6 +622,45 @@ impl SystemSource for FakeSystem {
     fn clk_tck(&self) -> u64 {
         self.snap.borrow().clk_tck
     }
+    fn proc_net(&self, proto: Proto) -> Result<String, SourceError> {
+        self.text(|s| s.sockets.table(proto).clone())
+    }
+    fn own_socket_inodes(&self) -> Vec<SocketOwner> {
+        let snap = self.snap.borrow();
+        snap.sockets
+            .own
+            .iter()
+            .map(|(inode, (pid, start, comm))| SocketOwner {
+                inode: *inode,
+                pid: *pid,
+                start: *start,
+                comm: comm.clone(),
+            })
+            .collect()
+    }
+    fn exe_path(&self, pid: u32) -> Option<PathBuf> {
+        if !self.own_pid(pid) {
+            return None;
+        }
+        self.snap.borrow().exe.get(&pid).map(PathBuf::from)
+    }
+    fn cmdline_first(&self, pid: u32) -> Option<String> {
+        if !self.own_pid(pid) {
+            return None;
+        }
+        self.snap.borrow().cmdline0.get(&pid).cloned()
+    }
+}
+
+/// The `FakeDesktop::set_signal_sink` hook: a process a fake signal killed
+/// leaves the fake system (with the sockets only it held).
+pub fn signal_sink(system: &Rc<FakeSystem>) -> Rc<dyn Fn(u32, Sig)> {
+    let system = Rc::downgrade(system);
+    Rc::new(move |pid, _sig| {
+        if let Some(system) = system.upgrade() {
+            system.drop_process(pid);
+        }
+    })
 }
 
 #[async_trait(?Send)]
@@ -788,6 +1003,84 @@ mod tests {
     use super::*;
     use futures_executor::block_on;
     use serde_json::json;
+
+    const TCP: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 777 1 0000000000000000 100 0 0 10 0\n   1: 00000000:0277 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 555 1 0000000000000000 100 0 0 10 0\n";
+
+    #[test]
+    fn desk_procs_and_signal_sink_drop_killed_rows() {
+        use crate::desktop::{Delivery, Signals};
+        use ubikit_core::procs_kill::Identity;
+
+        let f = FakeSystem::new(FakeSnapshot::default());
+        let desk = FakeDesktop::new();
+        desk.set_signal_sink(signal_sink(&f));
+        let procs = json!({"op": "desk_procs", "rows": [
+            {"pid": 4242, "start": 900, "ppid": 1, "uid": 1000, "comm": "python3",
+             "cgroup": "/user.slice/app.slice/app-x.scope", "rss": 1024, "ticks": 5,
+             "exe": "/usr/bin/python3.12", "cmdline0": "python3"},
+            {"pid": 4343, "start": 901, "ppid": 1, "uid": 1000, "comm": "stubborn"},
+            {"pid": 4444, "start": 902, "ppid": 4242, "uid": 1000, "comm": "defunct", "state": "Z"},
+            {"pid": 500, "start": 10, "ppid": 1, "uid": 0, "comm": "cupsd", "exe": "/usr/sbin/cupsd"}],
+            "term_ignored": [4343], "eperm": [500]});
+        assert!(
+            f.apply_mgmt(&procs, None).is_err(),
+            "desk_procs needs the fake desktop"
+        );
+        f.apply_mgmt(&procs, Some(&desk)).unwrap();
+        f.apply_mgmt(
+            &json!({"op": "desk_sockets", "tcp": TCP, "own": {"777": [4242, 900, "python3"]}}),
+            None,
+        )
+        .unwrap();
+        let pids = |f: &FakeSystem| {
+            f.processes(ProcWant::default())
+                .iter()
+                .map(|p| p.pid)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pids(&f), [4242, 4343, 4444, 500]);
+        let p = f.processes(ProcWant::default());
+        assert_eq!(
+            (p[0].start, p[0].rss, p[0].ticks, p[0].zombie),
+            (Some(900), Some(1024), Some(5), false)
+        );
+        assert!(p[0].cgroup.as_deref().unwrap().ends_with("app-x.scope"));
+        assert!(p[2].zombie);
+        assert_eq!(
+            f.exe_path(4242).as_deref(),
+            Some(std::path::Path::new("/usr/bin/python3.12"))
+        );
+        assert_eq!(f.cmdline_first(4242).as_deref(), Some("python3"));
+        assert_eq!(f.exe_path(500), None, "only the user's own");
+        assert_eq!(
+            f.own_socket_inodes(),
+            [SocketOwner {
+                inode: 777,
+                pid: 4242,
+                start: 900,
+                comm: "python3".into(),
+            }]
+        );
+        assert_eq!(f.proc_net(Proto::Tcp).as_deref(), Ok(TCP));
+        assert_eq!(f.proc_net(Proto::Udp), Err(SourceError::NotFound));
+
+        let id = |pid, start| Identity { pid, start };
+        assert_eq!(desk.send(id(4444, 902), Sig::Term), Delivery::Gone);
+        assert_eq!(desk.send(id(500, 10), Sig::Kill), Delivery::NotOwned);
+        assert_eq!(desk.send(id(4343, 9), Sig::Kill), Delivery::Gone);
+        assert_eq!(desk.send(id(4343, 901), Sig::Term), Delivery::Sent);
+        assert_eq!(pids(&f), [4242, 4343, 4444, 500], "TERM was ignored");
+        assert_eq!(desk.send(id(4343, 901), Sig::Kill), Delivery::Sent);
+        assert_eq!(pids(&f), [4242, 4444, 500]);
+        // The killed process takes its fds, so its listening socket closes.
+        assert_eq!(desk.send(id(4242, 900), Sig::Term), Delivery::Sent);
+        assert_eq!(pids(&f), [4444, 500]);
+        assert_eq!((f.exe_path(4242), f.cmdline_first(4242)), (None, None));
+        assert!(f.own_socket_inodes().is_empty());
+        let tcp = f.proc_net(Proto::Tcp).unwrap();
+        assert!(!tcp.contains(" 777 ") && tcp.contains(" 555 "), "{tcp}");
+        assert!(tcp.starts_with("  sl "));
+    }
 
     #[test]
     fn merge_patch_follows_rfc_7386() {

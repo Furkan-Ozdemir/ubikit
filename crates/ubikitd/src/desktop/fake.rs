@@ -422,7 +422,6 @@ impl FakeDesktop {
 
     /// `sink(pid, sig)` for every signal that killed a process (a TERM that
     /// was not ignored, a KILL), after the table forgot it.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 10
     pub fn set_signal_sink(&self, sink: Rc<dyn Fn(u32, Sig)>) {
         *self.signal_sink.borrow_mut() = Some(sink);
     }

@@ -22,7 +22,7 @@ use crate::audio::hub::AudioHub;
 use crate::audio::{Change, Device, Snapshot, Stream, StreamId};
 use crate::desktop::fake::FakeDesktop;
 use crate::desktop::{Desktop, RecordingPost};
-use crate::metrics::fake::{FakeSnapshot, FakeSystem};
+use crate::metrics::fake::{signal_sink, FakeSnapshot, FakeSystem};
 use crate::metrics::hub::MetricsHub;
 use crate::metrics::{ManualTicker, QueueSpawner, Sources};
 
@@ -294,6 +294,7 @@ impl MgmtHarness {
         let desk = FakeDesktop::new();
         let desktop = Rc::new(Desktop::fake(&desk));
         let system = FakeSystem::new(FakeSnapshot::default());
+        desk.set_signal_sink(signal_sink(&system));
         let ticker = Rc::new(ManualTicker::default());
         let spawner = Rc::new(QueueSpawner::default());
         let mut src = Sources::fake(&system);
@@ -480,5 +481,21 @@ mod tests {
         assert_ne!(other.root, root, "every harness has its own directories");
         drop(h);
         assert!(!root.exists(), "the directories go with the harness");
+    }
+
+    #[test]
+    fn mgmt_harness_drops_killed_fake_processes() {
+        use crate::desktop::{Delivery, Sig};
+        use crate::metrics::{ProcWant, SystemSource};
+        let h = MgmtHarness::new();
+        h.system
+            .apply_mgmt(
+                &json!({"op": "desk_procs", "rows": [{"pid": 7, "start": 70, "uid": MGMT_OWN_UID}]}),
+                Some(&h.desk),
+            )
+            .unwrap();
+        let id = ubikit_core::procs_kill::Identity { pid: 7, start: 70 };
+        assert_eq!(h.desktop.signals.send(id, Sig::Kill), Delivery::Sent);
+        assert!(h.system.processes(ProcWant::default()).is_empty());
     }
 }
