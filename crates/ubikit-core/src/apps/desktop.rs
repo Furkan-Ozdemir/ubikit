@@ -121,11 +121,28 @@ fn is_assignment(word: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Exec words: unquoted ones split at spaces, field codes dropped and `%%`
-/// kept as `%`; a double-quoted one unescapes `\"`, `` \` ``, `\$` and `\\`.
+/// Exec field codes, expanded over the whole line before quoting as GLib
+/// does: `%%` is `%` (inside quotes too) and `%` with any other character
+/// (`%f`, `%U`, `%i` …) is dropped.
+fn expand_field_codes(exec: &str) -> String {
+    let mut out = String::with_capacity(exec.len());
+    let mut chars = exec.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+        } else if chars.next() == Some('%') {
+            out.push('%');
+        }
+    }
+    out
+}
+
+/// Exec words after `expand_field_codes`: unquoted ones split at spaces; a
+/// double-quoted one unescapes `\"`, `` \` ``, `\$` and `\\`.
 fn exec_words(exec: &str) -> Option<Vec<String>> {
+    let expanded = expand_field_codes(exec);
     let mut words = Vec::new();
-    let mut chars = exec.chars().peekable();
+    let mut chars = expanded.chars().peekable();
     loop {
         while chars.next_if(|c| *c == ' ' || *c == '\t').is_some() {}
         let Some(&first) = chars.peek() else {
@@ -143,14 +160,7 @@ fn exec_words(exec: &str) -> Option<Vec<String>> {
             }
         } else {
             while let Some(c) = chars.next_if(|c| *c != ' ' && *c != '\t') {
-                if c != '%' {
-                    word.push(c);
-                } else if chars.next_if_eq(&'%').is_some() {
-                    word.push('%');
-                } else {
-                    // A field code (%f %U %i …) is dropped with its letter.
-                    chars.next_if(|c| *c != ' ' && *c != '\t');
-                }
+                word.push(c);
             }
         }
         words.push(word);
@@ -188,10 +198,45 @@ mod tests {
             program(r#""/opt/a\\\\b \\"c\\"/run" %f"#).as_deref(),
             Some(r#"/opt/a\b "c"/run"#)
         );
+        // I4: `%%` is `%` inside quotes too, as GLib and Phase 5's writer have it.
+        assert_eq!(
+            program(r#""/home/u/Tool%%20v2.AppImage" %U"#).as_deref(),
+            Some("/home/u/Tool%20v2.AppImage")
+        );
+        assert_eq!(program("tool%%x").as_deref(), Some("tool%x"));
         assert_eq!(program("%U"), None);
         assert_eq!(program("env A=b"), None);
         assert_eq!(exec_program("   "), None);
         assert_eq!(exec_program("\"unterminated"), None);
+    }
+
+    #[test]
+    fn exec_round_trips_phase_five_appimage_entries() {
+        use crate::packages::appimage::{rewrite_desktop, DesktopRewrite};
+        for path in [
+            "/home/u/Applications/Test.AppImage",
+            "/home/u/Applications/My Tool.AppImage",
+            "/home/u/Applications/Tool%20v2.AppImage",
+            "/home/u/Applications/A\\b.AppImage",
+            "/home/u/Applications/a\"b`c$d.AppImage",
+            "/home/u/Applications/Çizim Aracı.AppImage",
+            "/home/u/Applications/x\nExec=evil\r\tz.AppImage",
+        ] {
+            let text = rewrite_desktop(
+                Some("[Desktop Entry]\nType=Application\nName=T\nExec=orig %U\n"),
+                "t",
+                &DesktopRewrite {
+                    exec_path: path.into(),
+                    icon_path: None,
+                },
+            );
+            let keys = parse(&text).expect("valid entry");
+            assert_eq!(
+                exec_program(keys.exec.as_deref().unwrap()).as_deref(),
+                Some(path)
+            );
+            assert_eq!(keys.ubikit_appimage.as_deref(), Some(path));
+        }
     }
 
     #[test]
