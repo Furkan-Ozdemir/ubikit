@@ -31,10 +31,13 @@
 //! the `script` every write plays (kept for the next write; an `error` step
 //! fails the write with its code), a `fail` that fails every call until it
 //! is set to null, and `available` (the same flag as `desk_pk_available`).
-//! Filters are not applied. Writes are recorded, reads are not.
+//! Filters are not applied. Writes are recorded, reads are not. A
+//! `RemovePackages` with autoremove also emits the `autoremove` table's
+//! packages before `Finished`, so the two D52 previews differ.
 //! `desk_snap` answers snapd's GET paths from `snaps`, `revisions`
 //! (`?select=all`), `refresh`, `find` (`?q=` gives all of it, `?name=` the
-//! exact name); a POST is recorded and starts change "1", "2", …, whose
+//! exact name); a store GET (`store`) and a POST are recorded, and a POST
+//! starts change "1", "2", …, whose
 //! polls take the statuses of `changes[id]` one by one (the last stays; an
 //! unknown change is Done). `fail` maps a path (with or without its query)
 //! to a SnapError; `auth: "cancel"` refuses every POST with 401.
@@ -154,6 +157,8 @@ struct FakeApt {
     updates: Vec<PkPackage>,
     details: Vec<PkDetails>,
     seconds: Option<u32>,
+    /// What autoremove would also take (`RemovePackages(…, autoremove=true)`).
+    autoremove: Vec<PkPackage>,
     script: Vec<Value>,
     fail: Option<PkFailure>,
 }
@@ -617,6 +622,7 @@ impl FakeDesktop {
         let updates: Option<Vec<PkPackage>> = optional(op, "updates")?;
         let details: Option<Vec<PkDetails>> = optional(op, "details")?;
         let seconds: Option<Option<u32>> = nullable(op, "seconds")?;
+        let autoremove: Option<Vec<PkPackage>> = optional(op, "autoremove")?;
         let script: Option<Vec<Value>> = optional(op, "script")?;
         let fail = match nullable::<Value>(op, "fail")? {
             None => None,
@@ -642,6 +648,9 @@ impl FakeDesktop {
         }
         if let Some(v) = seconds {
             apt.seconds = v;
+        }
+        if let Some(v) = autoremove {
+            apt.autoremove = v;
         }
         if let Some(v) = script {
             apt.script = v;
@@ -1485,16 +1494,31 @@ impl Apt for FakeDesktop {
         if !self.pk_available.get() {
             return Err(not_available());
         }
-        let mut script = {
+        let (mut script, orphans) = {
             let apt = self.apt.borrow();
             if let Some(fail) = &apt.fail {
                 return Err(fail.clone());
             }
-            apt.script.clone()
+            let orphans = match w {
+                PkWrite::Remove {
+                    autoremove: true, ..
+                } => apt.autoremove.clone(),
+                _ => Vec::new(),
+            };
+            (apt.script.clone(), orphans)
         };
         if script.is_empty() {
             script.push(json!({"finished": "success"}));
         }
+        // The autoremoved packages come before `Finished`, as PackageKit sends them.
+        let at = script
+            .iter()
+            .position(|step| step.get("finished").is_some())
+            .unwrap_or(script.len());
+        let orphans = orphans
+            .into_iter()
+            .map(|p| json!({"package": p.id, "info": p.info, "summary": p.summary}));
+        script.splice(at..at, orphans);
         let mut failure = None;
         for step in &script {
             if let Some(event) = pk_event(step) {
@@ -1521,7 +1545,13 @@ impl Snaps for FakeDesktop {
         self.snap.borrow().available
     }
 
-    async fn get(&self, path_and_query: &str, _store: bool) -> Result<Value, SnapError> {
+    async fn get(&self, path_and_query: &str, store: bool) -> Result<Value, SnapError> {
+        // Store requests reach the network (D53); local reads are not recorded.
+        if store {
+            self.record(
+                json!({"call": "snapd", "method": "GET", "path": path_and_query, "store": true}),
+            );
+        }
         self.snap_fail(path_and_query)?;
         let (path, query) = match path_and_query.split_once('?') {
             Some((p, q)) => (p, Some(q)),
@@ -2376,6 +2406,53 @@ mod tests {
     }
 
     #[test]
+    fn apt_fake_autoremove_adds_the_orphans() {
+        let d = FakeDesktop::new();
+        let lib = "libvlc5;3.0.20-3build6;amd64;installed:ubuntu-noble-universe";
+        d.apply(&json!({"op": "desk_apt",
+            "script": [{"package": VLC, "info": 13, "summary": "multimedia player"}, {"finished": "success"}],
+            "autoremove": [{"info": 13, "id": lib, "summary": "multimedia library"}]}))
+            .unwrap();
+        let ids = |autoremove| {
+            let seen = Rc::new(RefCell::new(Vec::new()));
+            let s = seen.clone();
+            let remove = PkWrite::Remove {
+                ids: vec![VLC.into()],
+                allow_deps: false,
+                autoremove,
+            };
+            block_on(d.write(remove, true, Rc::new(move |ev| s.borrow_mut().push(ev)))).unwrap();
+            let events = seen.take();
+            assert_eq!(events.last(), Some(&PkEvent::Finished { success: true }));
+            events
+                .into_iter()
+                .filter_map(|ev| match ev {
+                    PkEvent::Package { id, .. } => Some(id),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // D52: sim(autoremove) − sim(no autoremove) = the new orphans.
+        assert_eq!(ids(true), [VLC, lib]);
+        assert_eq!(ids(false), [VLC]);
+        // Other writes never take them.
+        let seen = Rc::new(RefCell::new(0));
+        let s = seen.clone();
+        block_on(d.write(
+            PkWrite::Install(vec![VLC.into()]),
+            true,
+            Rc::new(move |ev| {
+                if matches!(ev, PkEvent::Package { .. }) {
+                    *s.borrow_mut() += 1
+                }
+            }),
+        ))
+        .unwrap();
+        assert_eq!(*seen.borrow(), 1);
+        assert_eq!(d.calls().len(), 3);
+    }
+
+    #[test]
     fn snap_fake_auth_cancel() {
         let d = FakeDesktop::new();
         let firefox = json!({"name": "firefox", "revision": "5091", "version": "133.0"});
@@ -2421,6 +2498,19 @@ mod tests {
         );
         assert_eq!(get("/v2/find?name=vlc", true), Ok(json!([{"name": "vlc"}])));
         assert_eq!(get("/v2/find?name=nope", true).unwrap_err().status, 404);
+        // Only the store requests are recorded, in order.
+        let store_gets: Vec<Value> = d.calls();
+        assert_eq!(
+            store_gets,
+            [
+                "/v2/find?select=refresh",
+                "/v2/find?q=vlc",
+                "/v2/find?name=vlc",
+                "/v2/find?name=nope"
+            ]
+            .map(|p| json!({"call": "snapd", "method": "GET", "path": p, "store": true}))
+            .to_vec()
+        );
         // A write starts a change; its statuses come one per poll, the last stays.
         let body = json!({"action": "install", "channel": "stable"});
         assert_eq!(
