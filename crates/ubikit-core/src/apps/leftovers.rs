@@ -15,6 +15,58 @@ pub const GENERIC_TOKENS: &[&str] = &[
     "electron", "mozilla",
 ];
 
+/// Entries GNOME and the session share across apps (D38): never offered
+/// as a leftover, not even unchecked, whatever the app. Matched by the
+/// exact child name (ASCII case-insensitive) under any leftover root,
+/// `~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache` and their
+/// `$XDG_*_HOME` forms alike.
+pub const NEVER: &[&str] = &[
+    "applications",
+    "autostart",
+    "backgrounds",
+    "dbus-1",
+    "dconf",
+    "desktop-directories",
+    "enchant",
+    "environment.d",
+    "evolution",
+    "flatpak",
+    "fontconfig",
+    "fonts",
+    "glib-2.0",
+    "gnome-initial-setup-done",
+    "gnome-session",
+    "gnome-settings-daemon",
+    "gnome-shell",
+    "goa-1.0",
+    "gstreamer-1.0",
+    "gtk-2.0",
+    "gtk-3.0",
+    "gtk-4.0",
+    "gvfs-metadata",
+    "ibus",
+    "icons",
+    "keyrings",
+    "menus",
+    "mesa_shader_cache",
+    "mime",
+    "mimeapps.list",
+    "monitors.xml",
+    "pipewire",
+    "pulse",
+    "recently-used.xbel",
+    "sounds",
+    "systemd",
+    "themes",
+    "thumbnails",
+    "tracker3",
+    "Trash",
+    "user-dirs.dirs",
+    "user-dirs.locale",
+    "wireplumber",
+    "xdg-desktop-portal",
+];
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AppIdentity {
     pub app_id: Option<String>,
@@ -43,24 +95,30 @@ const EXTENSIONS: &[&str] = &[
     "lock", "txt",
 ];
 
-/// The app's identity names in lowercase ASCII, plus the normalized `Name`
-/// (spaces → `-` and → nothing) when at least 4 characters long. A name
-/// that is itself a generic token (`flatpak` as the Exec program, `Files`)
-/// is never an exact candidate.
+/// All names in lowercase ASCII. Exact candidates are only the
+/// desktop-file id (`app_id`, `desktop_stem`), the package and snap names
+/// and the Flatpak app id; a `Name` (`Fonts` would claim
+/// `~/.local/share/fonts`), the Exec base name and `StartupWMClass` only
+/// give tokens. The `Name` is normalized (spaces → `-` and → nothing) when
+/// at least 4 characters long. A name that is itself a generic token is
+/// never an exact candidate.
 pub fn candidates(app: &AppIdentity) -> Candidates {
-    let mut names: Vec<String> = [
+    let lower = |names: &[Option<&str>]| -> Vec<String> {
+        names
+            .iter()
+            .flatten()
+            .map(|n| n.to_ascii_lowercase())
+            .filter(|n| !n.is_empty() && !GENERIC_TOKENS.contains(&n.as_str()))
+            .collect()
+    };
+    let ids = lower(&[
         app.app_id.as_deref(),
         Some(app.desktop_stem.as_str()),
         app.package.as_deref(),
         app.snap.as_deref(),
         app.flatpak.as_deref(),
-        app.exec_base.as_deref(),
-        app.wm_class.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    .map(str::to_ascii_lowercase)
-    .collect();
+    ]);
+    let mut others = lower(&[app.exec_base.as_deref(), app.wm_class.as_deref()]);
     let words: Vec<String> = app
         .name
         .split_whitespace()
@@ -68,19 +126,18 @@ pub fn candidates(app: &AppIdentity) -> Candidates {
         .collect();
     for joined in [words.join("-"), words.concat()] {
         if joined.chars().count() >= MIN_TOKEN {
-            names.push(joined);
+            others.push(joined);
         }
     }
     let mut c = Candidates::default();
-    for name in names {
-        if name.is_empty() || GENERIC_TOKENS.contains(&name.as_str()) {
-            continue;
-        }
-        for token in tokens(&name) {
+    for name in ids.iter().chain(&others) {
+        for token in tokens(name) {
             if !c.tokens.contains(&token) {
                 c.tokens.push(token);
             }
         }
+    }
+    for name in ids {
         if !c.exact.contains(&name) {
             c.exact.push(name);
         }
@@ -108,10 +165,14 @@ fn strip_extension(name: &str) -> &str {
 }
 
 /// Reverse DNS (`org.gnome.TextEditor`, `com.vercel.cli`): three or more
-/// non-empty dot-separated parts.
+/// dot-separated labels, each starting with an ASCII letter, so dotted
+/// versions (`pycharm-community-2024.1.3`) are not.
 fn is_reverse_dns(name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
-    parts.len() >= 3 && parts.iter().all(|p| !p.is_empty())
+    parts.len() >= 3
+        && parts
+            .iter()
+            .all(|p| p.bytes().next().is_some_and(|b| b.is_ascii_alphabetic()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,8 +184,12 @@ pub enum Match {
 
 /// Exact: the entry name (without its extension, ASCII case-insensitive)
 /// equals a candidate. Related: a token of it equals a candidate's token,
-/// except for reverse-DNS names, which match only exactly.
+/// except for reverse-DNS names, which match only exactly. A `NEVER`
+/// entry matches nothing.
 pub fn matches(entry_name: &str, c: &Candidates) -> Match {
+    if NEVER.iter().any(|n| n.eq_ignore_ascii_case(entry_name)) {
+        return Match::None;
+    }
     let full = entry_name.to_ascii_lowercase();
     let stem = strip_extension(&full);
     if c.exact.iter().any(|e| *e == full || e == stem) {
@@ -366,6 +431,23 @@ mod tests {
             ),
             Some(p("/home/u/.local/opt/blender-4.2"))
         );
+        // I3: dotted version numbers are not reverse DNS.
+        assert_eq!(
+            folder(
+                &p("/home/u/opt/pycharm-community-2024.1.3/bin/pycharm.sh"),
+                "PyCharm",
+                "pycharm.sh"
+            ),
+            Some(p("/home/u/opt/pycharm-community-2024.1.3"))
+        );
+        assert_eq!(
+            folder(
+                &p("/home/u/Downloads/blender-4.2.1-linux-x64/blender"),
+                "Blender",
+                "blender"
+            ),
+            Some(p("/home/u/Downloads/blender-4.2.1-linux-x64"))
+        );
         assert_eq!(
             folder(
                 &p("/home/u/pycharm-2024/bin/pycharm.sh"),
@@ -404,6 +486,55 @@ mod tests {
         let exec = PathBuf::from(OsStr::from_bytes(&raw));
         let got = folder(&exec, "ubk-accept", "run.sh").expect("related by a token");
         assert_eq!(got.as_os_str().as_bytes(), dir.as_os_str().as_bytes());
+    }
+
+    #[test]
+    fn never_offered_names_match_nothing() {
+        // I2: shared session folders are never a leftover, even when they
+        // are an app's own exact name.
+        for name in NEVER {
+            let own = candidates(&AppIdentity {
+                desktop_stem: name.to_string(),
+                package: Some(name.to_string()),
+                name: name.to_string(),
+                ..AppIdentity::default()
+            });
+            assert_eq!(matches(name, &own), Match::None, "{name}");
+            assert_eq!(
+                matches(&name.to_ascii_uppercase(), &own),
+                Match::None,
+                "{name}"
+            );
+            assert_eq!(claimed_by_other(name, &[own]), Match::None, "{name}");
+        }
+        for name in [
+            "fonts",
+            "icons",
+            "themes",
+            "dconf",
+            "Trash",
+            "gtk-3.0",
+            "user-dirs.dirs",
+        ] {
+            assert!(NEVER.contains(&name), "{name}");
+        }
+    }
+
+    #[test]
+    fn single_word_name_is_never_exact() {
+        // I1: gnome-font-viewer is Name=Fonts; its Name only ties by token.
+        let c = candidates(&AppIdentity {
+            desktop_stem: "org.gnome.Logs".into(),
+            package: Some("gnome-logs".into()),
+            exec_base: Some("gnome-logs".into()),
+            wm_class: Some("gnome-logs-window".into()),
+            name: "Logbook".into(),
+            ..AppIdentity::default()
+        });
+        assert_eq!(matches("logbook", &c), Match::Related);
+        assert_eq!(matches("gnome-logs-window", &c), Match::Related);
+        assert_eq!(matches("gnome-logs", &c), Match::Exact);
+        assert_eq!(matches("org.gnome.Logs", &c), Match::Exact);
     }
 
     #[test]
