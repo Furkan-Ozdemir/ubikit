@@ -327,10 +327,11 @@ impl EnvProbe for RealEnv {
 #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
 const NOT_YET: &str = "not available yet";
 
-/// Stands in for the real process signals (Task 10), systemd units
-/// (Task 11), app source (Task 15), apt, tools and system files (Task 21),
-/// snapd (Task 23) and Flatpak (Task 24): every call fails, nothing is
-/// alive, available or found.
+/// Stands in for the real systemd units (Task 11), app source (Task 15),
+/// apt, tools and system files (Task 21), snapd (Task 23) and Flatpak
+/// (Task 24): every call fails, nothing is alive, available or found. (The
+/// daemon signals through `signals::PidfdSignals`; this `Signals` stays for
+/// its test.)
 pub struct Unavailable;
 
 impl Signals for Unavailable {

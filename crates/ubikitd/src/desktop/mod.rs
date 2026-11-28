@@ -19,6 +19,7 @@ pub mod logind;
 pub mod packagekit;
 pub mod real;
 pub mod screensaver;
+pub mod signals;
 pub mod spool;
 pub mod trash;
 
@@ -798,7 +799,7 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         apps: Rc::new(real::ZbusAppActivator::new(conn.clone())),
         unit: Rc::new(real::SystemdUnit::new(conn.clone())),
         env: Rc::new(real::RealEnv::new("/")),
-        signals: Rc::new(real::Unavailable),
+        signals: Rc::new(signals::PidfdSignals::new("/")),
         units: Rc::new(real::Unavailable),
         apps_source: Rc::new(real::Unavailable),
         apt: Rc::new(real::Unavailable),
