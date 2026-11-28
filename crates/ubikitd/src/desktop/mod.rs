@@ -22,6 +22,7 @@ pub mod screensaver;
 pub mod signals;
 pub mod spool;
 pub mod trash;
+pub mod units;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -800,7 +801,7 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         unit: Rc::new(real::SystemdUnit::new(conn.clone())),
         env: Rc::new(real::RealEnv::new("/")),
         signals: Rc::new(signals::PidfdSignals::new("/")),
-        units: Rc::new(real::Unavailable),
+        units: Rc::new(units::ZbusUnits::new(conn.clone())),
         apps_source: Rc::new(real::Unavailable),
         apt: Rc::new(real::Unavailable),
         snaps: Rc::new(real::Unavailable),
