@@ -1633,6 +1633,8 @@ etkinleştirmişti). Sahte masaüstü portları (`UBIKIT_DESKTOP_FAKE=1`), sahte
 yöntemini çağırmaz, gerçek bir süreci öldürmez (yalnız testin kendi `sleep` çocuğu), gerçek Çöp'e, gerçek dconf'a ya da
 kullanıcının dosyalarına dokunmaz.
 
+`tests/tools/isolated-bus.sh` veri yolunu varsayılan `session.conf` yerine kendi yazdığı özel bir yapılandırmayla (`dbus-run-session --config-file=$T/session.conf`) başlatır; bu yapılandırmanın tek hizmet dizini boş `$T/services`'tir, bu yüzden `/usr/share/dbus-1/services` (`.deb`'in kurduğu `io.github.furkan.Ubikit1.service` dahil) ve kullanıcının hizmet dosyaları okunmaz, test veri yolunda yalnız `org.freedesktop.DBus` etkinleştirilebilir görünür.
+
 ### 21.1 `ubikit-core` birim testleri
 
 - `catalog`: `implemented_set_matches_phase_eight`, `tools_entries_match_phase_eight` (§2 tablosu),
