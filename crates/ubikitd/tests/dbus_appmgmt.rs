@@ -164,3 +164,179 @@ fn port_manager_over_dbus() {
         format!("{ERR}.InvalidArgs")
     );
 }
+
+#[test]
+fn kill_process_over_dbus() {
+    guard!();
+    let home = FakeHome::new("kill-process");
+    let (_daemon, conn) = start_mgmt(&home, "{}");
+    let p = proxy(&conn);
+    let t = testing(&conn);
+    assert_eq!(feature(&catalog(&p), "kill_process")["implemented"], true);
+    let user = "/user.slice/user-1000.slice/user@1000.service/app.slice";
+    let tab = |n: &str| format!("vte-spawn-{n}b2c3d4e-0000-1111-2222-333344445555.scope");
+    let tab_cgroup = |n: &str| format!("{user}/app-org.example.Term.slice/{}", tab(n));
+    apply(
+        &t,
+        json!([
+            {"op": "desk_procs", "rows": [
+                {"pid": 1, "start": 1, "uid": 0, "comm": "systemd"},
+                {"pid": 600, "start": 50, "ppid": 1, "uid": 0, "comm": "cupsd",
+                 "cgroup": "/system.slice/cups.service"},
+                {"pid": 4242, "start": 900, "ppid": 1, "uid": 1000, "comm": "python3",
+                 "rss": 300, "exe": "/usr/bin/python3.12"},
+                {"pid": 5100, "start": 120, "ppid": 1, "uid": 1000, "comm": "bash",
+                 "cgroup": tab_cgroup("1")},
+                {"pid": 5101, "start": 121, "ppid": 1, "uid": 1000, "comm": "bash",
+                 "cgroup": tab_cgroup("2")}]},
+            {"op": "desk_sysfiles", "files": {"passwd": "root:x:0:0::/root:/bin/sh\n"}},
+            {"op": "desk_units",
+             "user": [{"unit": tab("1"), "cgroup": tab_cgroup("1")},
+                      {"unit": tab("2"), "cgroup": tab_cgroup("2")}],
+             "system": [{"unit": "cups.service"}]},
+        ]),
+    );
+    install(&p, "kill_process");
+    let s = state(&p, "kill_process");
+    for key in [
+        "status",
+        "group_related",
+        "sort_column",
+        "only_mine",
+        "env",
+        "rev",
+        "busy",
+        "pending",
+        "last",
+    ] {
+        assert!(s.get(key).is_some(), "{key} in {s}");
+    }
+    assert_eq!(s["sort_column"], "cpu");
+    assert_eq!(s["pending"], 0);
+    let out = invoke(&p, "kill_process", "list", json!({}));
+    assert_eq!(out["measured"], false);
+    assert_eq!(
+        (out["count"].clone(), out["truncated"].clone()),
+        (json!(5), json!(0))
+    );
+    let rows = out["rows"].as_array().unwrap();
+    let python = rows.iter().find(|r| r["pid"] == 4242).unwrap();
+    for key in [
+        "pid",
+        "start",
+        "ppid",
+        "uid",
+        "user",
+        "name",
+        "cpu",
+        "rss",
+        "app_key",
+        "app_name",
+        "own",
+        "ubikit",
+        "protected",
+        "warn",
+        "service",
+    ] {
+        assert!(python.get(key).is_some(), "{key} in {python}");
+    }
+    assert_eq!(python["own"], true);
+    assert_eq!(out["paths"]["4242"], "/usr/bin/python3.12");
+    let cups = rows.iter().find(|r| r["pid"] == 600).unwrap();
+    assert_eq!(
+        (cups["user"].clone(), cups["service"].clone()),
+        (json!("root"), json!("cups.service"))
+    );
+    assert_eq!(
+        rows.iter().find(|r| r["pid"] == 1).unwrap()["protected"],
+        true
+    );
+    let group = &out["groups"][0];
+    for key in [
+        "key", "name", "cpu", "rss", "count", "pids", "desktop", "scopes",
+    ] {
+        assert!(group.get(key).is_some(), "{key} in {group}");
+    }
+    assert_eq!(group["key"], "app:org.example.Term");
+    assert_eq!(group["count"], 2);
+    let rev = out["rev"].clone();
+    // Destructive actions need `confirmed`.
+    assert_eq!(
+        error_name(p.invoke("kill_process", "kill", "{}").unwrap_err()),
+        format!("{ERR}.InvalidArgs")
+    );
+    invoke(
+        &p,
+        "kill_process",
+        "kill",
+        json!({"rev": rev, "pid": 4242, "start": 900, "signal": "kill", "confirmed": true}),
+    );
+    // Only the fake desktop's record: no real signal is sent.
+    wait_call(&t, "the signal", |c| {
+        c["call"] == "signal" && c["pid"] == 4242 && c["start"] == 900 && c["sig"] == "KILL"
+    });
+    wait_until("the kill result", || {
+        state(&p, "kill_process")["last"]["done"] == 1
+    });
+    // The result moved `rev`: the old confirmation is no longer valid.
+    let again = json!({"rev": rev, "app_key": "app:org.example.Term", "confirmed": true});
+    assert_eq!(
+        error_name(
+            p.invoke("kill_process", "kill_app", &again.to_string())
+                .unwrap_err()
+        ),
+        format!("{ERR}.Failed")
+    );
+    // The user manager's scopes arrive with a list; quit the whole app.
+    let rev = invoke(&p, "kill_process", "list", json!({}))["rev"].clone();
+    wait_until("the scopes", || {
+        // A fresh list (not the 3 s cache) shows them.
+        apply(&t, json!([{"op": "sys_advance", "ms": 3000}]));
+        invoke(&p, "kill_process", "list", json!({}))["groups"][0]["scopes"] == 2
+    });
+    invoke(
+        &p,
+        "kill_process",
+        "kill_app",
+        json!({"rev": rev, "app_key": "app:org.example.Term", "confirmed": true}),
+    );
+    let calls = wait_call(&t, "the scope kills", |c| {
+        c["call"] == "kill_unit" && c["unit"] == tab("2")
+    });
+    let kills: Vec<&Value> = calls.iter().filter(|c| c["call"] == "kill_unit").collect();
+    assert_eq!(kills.len(), 2);
+    assert!(kills
+        .iter()
+        .all(|c| c["bus"] == "user" && c["signal"] == 15));
+    // The scopes went on TERM: after the grace no KILL is needed.
+    apply(&t, json!([{"op": "desk_advance", "ms": 5000}]));
+    wait_until("the app result", || {
+        state(&p, "kill_process")["last"]["action"] == "kill_app"
+    });
+    let rev = invoke(&p, "kill_process", "list", json!({}))["rev"].clone();
+    invoke(
+        &p,
+        "kill_process",
+        "stop_service",
+        json!({"rev": rev, "unit": "cups.service", "confirmed": true}),
+    );
+    let calls = wait_call(&t, "the service stop", |c| c["call"] == "stop_unit");
+    let stop = calls.iter().find(|c| c["call"] == "stop_unit").unwrap();
+    assert_eq!(
+        stop,
+        &json!({"call": "stop_unit", "bus": "system", "unit": "cups.service", "interactive": true})
+    );
+    // The state names no process, unit or path (D16).
+    let text = state(&p, "kill_process").to_string();
+    for name in ["python3", "bash", "vte-spawn", "cups", "/usr/bin"] {
+        assert!(!text.contains(name), "{name} in {text}");
+    }
+    // Internal actions are not callable from outside.
+    assert_eq!(
+        error_name(
+            p.invoke("kill_process", "_killed", r#"{"gen": 1, "token": 1}"#)
+                .unwrap_err()
+        ),
+        format!("{ERR}.InvalidArgs")
+    );
+}
