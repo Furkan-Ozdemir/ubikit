@@ -1167,6 +1167,44 @@ pub const ENTRIES: &[SearchEntry] = &[
         ),
         keywords: n_("notes, notepad, memo, markdown, text"),
     },
+    // Port Manager
+    SearchEntry {
+        page: "port_manager",
+        row: "port-manager-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("port, listening, socket, network, server, localhost"),
+    },
+    SearchEntry {
+        page: "port_manager",
+        row: "port-manager-list",
+        title: n_("Listening ports"),
+        subtitle: "",
+        keywords: n_("port, listening, socket, network, server, localhost"),
+    },
+    SearchEntry {
+        page: "port_manager",
+        row: "port-manager-show-udp",
+        title: n_("Show UDP sockets"),
+        subtitle: "",
+        keywords: n_("port, listening, socket, network, server, localhost"),
+    },
+    SearchEntry {
+        page: "port_manager",
+        row: "port-manager-show-in-panel",
+        title: n_("Show in panel"),
+        subtitle: "",
+        keywords: n_("port, listening, socket, network, server, localhost"),
+    },
+    SearchEntry {
+        page: "port_manager",
+        row: "port-manager-others-note",
+        title: n_("Other users' ports"),
+        subtitle: n_(
+            "Other users' and the system's ports are shown read-only. A port that belongs to a systemd service can be stopped.",
+        ),
+        keywords: n_("port, listening, socket, network, server, localhost"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1539,6 +1577,7 @@ mod tests {
             "shelf" => include_str!("shelf.rs").to_string(),
             "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
             "quick_launcher" => include_str!("quick_launcher.rs").to_string(),
+            "port_manager" => include_str!("port_manager.rs").to_string(),
             "quick_toggles" => include_str!("quick_toggles.rs").to_string(),
             "scratchpad" => include_str!("scratchpad.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),

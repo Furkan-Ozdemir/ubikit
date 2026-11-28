@@ -53,6 +53,35 @@ pub fn fill(template: &str, args: &[&str]) -> String {
     out
 }
 
+/// Replaces `{1}` … `{9}` in a translated template with the argument of
+/// that 1-based index, so translators may reorder them. One pass: an
+/// argument's own text is left alone, and an index with no argument stays.
+pub fn fill_n(template: &str, args: &[&str]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find('{') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let bytes = tail.as_bytes();
+        let arg = match (bytes.get(1), bytes.get(2)) {
+            (Some(d @ b'1'..=b'9'), Some(b'}')) => args.get(usize::from(d - b'1')),
+            _ => None,
+        };
+        match arg {
+            Some(arg) => {
+                out.push_str(arg);
+                rest = &tail[3..];
+            }
+            None => {
+                out.push('{');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,5 +90,18 @@ mod tests {
     fn fill_replaces_placeholders_in_one_pass() {
         assert_eq!(fill("a {} b {}", &["{}", "x"]), "a {} b x");
         assert_eq!(fill("a {}", &[]), "a {}");
+    }
+
+    #[test]
+    fn fill_n_reorders() {
+        assert_eq!(fill_n("{2} before {1}", &["a", "b"]), "b before a");
+        assert_eq!(fill_n("{1}{1}", &["x"]), "xx");
+        // Missing or out-of-range indices stay; arguments are not expanded.
+        assert_eq!(
+            fill_n("{1} {3} {0} {} {x}", &["{2}", "b"]),
+            "{2} {3} {0} {} {x}"
+        );
+        assert_eq!(fill_n("{1", &["a"]), "{1");
+        assert_eq!(fill_n("ü {1}", &["ğ"]), "ü ğ");
     }
 }

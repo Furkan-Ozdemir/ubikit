@@ -1,0 +1,11 @@
+[
+  {"bytes": 0, "text": "0 bytes"},
+  {"bytes": 1, "text": "1 byte"},
+  {"bytes": 999, "text": "999 bytes"},
+  {"bytes": 1000, "text": "1.0 kB"},
+  {"bytes": 1500, "text": "1.5 kB"},
+  {"bytes": 1500000, "text": "1.5 MB"},
+  {"bytes": 3000000000, "text": "3.0 GB"},
+  {"bytes": 999999999999, "text": "1000.0 GB"},
+  {"bytes": 1000000000000, "text": "1.0 TB"}
+]

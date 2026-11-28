@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! ubikit-settings: the Features hub, feature settings and the first-run wizard.
 
+mod app_mgmt;
 mod app_picker;
 mod audio_priority;
 mod cleaning_mode;
@@ -23,6 +24,7 @@ mod output_switcher;
 mod package_installer;
 mod paste_plain;
 mod plain;
+mod port_manager;
 mod preset_offer;
 mod quick_launcher;
 mod quick_toggles;
