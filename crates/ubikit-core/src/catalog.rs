@@ -766,31 +766,33 @@ pub static CATALOG: &[Entry] = &[
     f(
         "cleaner",
         TO,
-        DAEMON,
+        BOTH,
         IDLE,
         POLKIT,
-        FULL,
+        PARTIAL,
         8,
         T_TOOLS,
         n_("Cleaner"),
         n_("Remove caches, logs and leftovers manually or on a schedule."),
-    ),
+    )
+    .done(),
     f(
         "uninstaller",
         TO,
-        DAEMON,
+        BOTH,
         IDLE,
         POLKIT,
-        FULL,
+        PARTIAL,
         8,
         T_TOOLS,
         n_("Uninstaller"),
         n_("Remove apps and review their leftover files before deleting."),
-    ),
+    )
+    .done(),
     f(
         "package_manager",
         TO,
-        DAEMON,
+        BOTH,
         IDLE,
         POLKIT,
         FULL,
@@ -798,19 +800,21 @@ pub static CATALOG: &[Entry] = &[
         T_TOOLS,
         n_("Package Manager"),
         n_("Search, install and remove apt, Snap and Flatpak packages."),
-    ),
+    )
+    .done(),
     f(
         "app_updates",
         TO,
-        DAEMON,
-        POLLING,
+        BOTH,
+        IDLE,
         POLKIT,
         FULL,
         8,
         T_TOOLS,
         n_("App Updates"),
         n_("Check apt, Snap and Flatpak updates in one list."),
-    ),
+    )
+    .done(),
     f(
         "screenshot",
         TO,
@@ -902,16 +906,17 @@ pub static CATALOG: &[Entry] = &[
         DAEMON,
         IDLE,
         NO_PERM,
-        FULL,
+        PARTIAL,
         8,
         T_NONE,
         n_("Kill Process"),
-        n_("Find and stop unresponsive or heavy processes."),
-    ),
+        n_("Search running processes, then stop, force quit or restart them."),
+    )
+    .done(),
     f(
         "port_manager",
         TO,
-        DAEMON,
+        BOTH,
         IDLE,
         NO_PERM,
         FULL,
@@ -919,7 +924,8 @@ pub static CATALOG: &[Entry] = &[
         T_TOOLS,
         n_("Port Manager"),
         n_("Find processes listening on network ports and stop them."),
-    ),
+    )
+    .done(),
     // System Monitor
     f(
         "monitor_cpu",
@@ -1113,7 +1119,7 @@ mod tests {
     }
 
     #[test]
-    fn implemented_set_matches_phase_six() {
+    fn implemented_set_matches_phase_eight() {
         let implemented: Vec<_> = CATALOG
             .iter()
             .filter(|e| e.implemented)
@@ -1136,7 +1142,13 @@ mod tests {
                 "quick_launcher",
                 "quick_toggles",
                 "cleaning_mode",
+                "cleaner",
+                "uninstaller",
+                "package_manager",
+                "app_updates",
                 "scratchpad",
+                "kill_process",
+                "port_manager",
                 "monitor_cpu",
                 "monitor_gpu",
                 "monitor_memory",
@@ -1318,7 +1330,7 @@ mod tests {
     }
 
     #[test]
-    fn tools_entries_match_phase_six() {
+    fn tools_entries_match_phase_eight() {
         let expected = [
             (
                 "quick_launcher",
@@ -1364,6 +1376,63 @@ mod tests {
             assert_eq!((e.name, e.description), (name, description), "{id}");
             assert!(e.visible() && e.implemented && e.phase == 6, "{id}");
         }
+
+        let polkit = &[Permission::Polkit][..];
+        let none = &[][..];
+        let phase_eight = [
+            (
+                "cleaner",
+                Side::Both,
+                polkit,
+                Support::Partial,
+                Some(PanelTab::Tools),
+            ),
+            (
+                "uninstaller",
+                Side::Both,
+                polkit,
+                Support::Partial,
+                Some(PanelTab::Tools),
+            ),
+            (
+                "package_manager",
+                Side::Both,
+                polkit,
+                Support::Full,
+                Some(PanelTab::Tools),
+            ),
+            (
+                "app_updates",
+                Side::Both,
+                polkit,
+                Support::Full,
+                Some(PanelTab::Tools),
+            ),
+            ("kill_process", Side::Daemon, none, Support::Partial, None),
+            (
+                "port_manager",
+                Side::Both,
+                none,
+                Support::Full,
+                Some(PanelTab::Tools),
+            ),
+        ];
+        for (id, side, permissions, support, tab) in phase_eight {
+            let e = find(id).unwrap();
+            assert_eq!(
+                (e.side, e.energy, e.support, e.panel_tab),
+                (side, Energy::Idle, support, tab),
+                "{id}"
+            );
+            assert_eq!(e.permissions, permissions, "{id}");
+            assert!(e.visible() && e.implemented && e.phase == 8, "{id}");
+        }
+        let kill = find("kill_process").unwrap();
+        assert_eq!(
+            kill.description,
+            "Search running processes, then stop, force quit or restart them."
+        );
+        assert!(!kill.description.contains("unresponsive"));
     }
 
     #[test]
