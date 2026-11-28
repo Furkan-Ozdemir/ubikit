@@ -144,6 +144,24 @@ pub const SP_CLOSE_ON_CLICK_OUTSIDE: &str = "close-on-click-outside";
 pub const SP_BACKGROUND_OPACITY: &str = "background-opacity";
 pub const SP_TEXT_SIZE: &str = "text-size";
 pub const SP_SHOW_IN_PANEL: &str = "show-in-panel";
+pub const PM_SHOW_UDP: &str = "show-udp";
+pub const KP_GROUP_RELATED: &str = "group-related";
+pub const KP_SORT_COLUMN: &str = "sort-column";
+pub const KP_ONLY_MINE: &str = "only-mine";
+pub const AU_BACKGROUND_CHECK: &str = "background-check";
+pub const AU_NOTIFY: &str = "notify";
+pub const AU_SKIPPED_VERSIONS: &str = "skipped-versions";
+pub const AU_IGNORED: &str = "ignored";
+pub const PKG_SEARCH_KIND: &str = "search-kind";
+pub const PKG_ALL_PACKAGES: &str = "all-packages";
+pub const CL_SCHEDULE: &str = "schedule";
+pub const CL_SCHEDULE_HOUR: &str = "schedule-hour";
+pub const CL_SCHEDULE_MINUTE: &str = "schedule-minute";
+pub const CL_SCHEDULE_WEEKDAY: &str = "schedule-weekday";
+pub const CL_NOTIFY_WHEN_DONE: &str = "notify-when-done";
+pub const CL_SCREENSHOT_AGE_DAYS: &str = "screenshot-age-days";
+/// Shared by the five Phase 8 schemas that have a panel card.
+pub const APP_MGMT_SHOW_IN_PANEL: &str = "show-in-panel";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingValue {
@@ -554,6 +572,63 @@ pub fn schema_defaults() -> Vec<(String, Vec<(&'static str, SettingValue)>)> {
                 (SP_SHOW_IN_PANEL, SettingValue::Bool(true)),
             ],
         ),
+        (
+            catalog::schema_id("port_manager"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (PM_SHOW_UDP, SettingValue::Bool(false)),
+                (APP_MGMT_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("kill_process"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (KP_GROUP_RELATED, SettingValue::Bool(true)),
+                (KP_SORT_COLUMN, s("cpu")),
+                (KP_ONLY_MINE, SettingValue::Bool(false)),
+            ],
+        ),
+        (
+            catalog::schema_id("app_updates"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (AU_BACKGROUND_CHECK, s("off")),
+                (AU_NOTIFY, SettingValue::Bool(true)),
+                (AU_SKIPPED_VERSIONS, list(&[])),
+                (AU_IGNORED, list(&[])),
+                (APP_MGMT_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("package_manager"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (PKG_SEARCH_KIND, s("all")),
+                (PKG_ALL_PACKAGES, SettingValue::Bool(false)),
+                (APP_MGMT_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("uninstaller"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (APP_MGMT_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
+        (
+            catalog::schema_id("cleaner"),
+            vec![
+                (KEY_ENABLED, SettingValue::Bool(true)),
+                (CL_SCHEDULE, s("off")),
+                (CL_SCHEDULE_HOUR, SettingValue::U32(9)),
+                (CL_SCHEDULE_MINUTE, SettingValue::U32(0)),
+                (CL_SCHEDULE_WEEKDAY, SettingValue::U32(1)),
+                (CL_NOTIFY_WHEN_DONE, SettingValue::Bool(true)),
+                (CL_SCREENSHOT_AGE_DAYS, SettingValue::U32(30)),
+                (APP_MGMT_SHOW_IN_PANEL, SettingValue::Bool(true)),
+            ],
+        ),
     ]
 }
 
@@ -611,6 +686,15 @@ pub fn u32_range(schema: &str, key: &str) -> Option<(u32, u32)> {
             _ => {}
         }
     }
+    if schema == catalog::schema_id("cleaner") {
+        match key {
+            CL_SCHEDULE_HOUR => return Some((0, 23)),
+            CL_SCHEDULE_MINUTE => return Some((0, 59)),
+            CL_SCHEDULE_WEEKDAY => return Some((1, 7)),
+            CL_SCREENSHOT_AGE_DAYS => return Some((0, 90)),
+            _ => {}
+        }
+    }
     None
 }
 
@@ -624,6 +708,16 @@ pub fn str_choices(schema: &str, key: &str) -> Option<&'static [&'static str]> {
     }
     if schema == catalog::schema_id("scratchpad") && key == SP_RETENTION {
         return Some(&["never", "day", "week", "month"]);
+    }
+    let id = |f: &str| schema == catalog::schema_id(f);
+    if id("kill_process") && key == KP_SORT_COLUMN {
+        return Some(&["cpu", "memory", "pid", "name"]);
+    }
+    if (id("app_updates") && key == AU_BACKGROUND_CHECK) || (id("cleaner") && key == CL_SCHEDULE) {
+        return Some(&["off", "daily", "weekly"]);
+    }
+    if id("package_manager") && key == PKG_SEARCH_KIND {
+        return Some(&["all", "apt", "snap", "flatpak"]);
     }
     if schema != MONITOR_SCHEMA {
         return None;
@@ -814,6 +908,12 @@ mod tests {
                 catalog::schema_id("quick_toggles"),
                 catalog::schema_id("cleaning_mode"),
                 catalog::schema_id("scratchpad"),
+                catalog::schema_id("port_manager"),
+                catalog::schema_id("kill_process"),
+                catalog::schema_id("app_updates"),
+                catalog::schema_id("package_manager"),
+                catalog::schema_id("uninstaller"),
+                catalog::schema_id("cleaner"),
             ]
         );
         assert_eq!(
@@ -836,8 +936,50 @@ mod tests {
         );
         assert!(!b.range_check(ROOT_SCHEMA, KEY_LANGUAGE, &SettingValue::Str("de".into())));
         let total: usize = b.schemas().iter().map(|s| b.keys(s).len()).sum();
-        assert_eq!(total, 148);
+        assert_eq!(total, 175);
         assert_eq!(b.keys(MONITOR_SCHEMA).len(), 34);
+    }
+
+    #[test]
+    fn phase_eight_ranges_and_choices() {
+        let id = catalog::schema_id;
+        let cleaner = id("cleaner");
+        assert_eq!(u32_range(&cleaner, CL_SCHEDULE_HOUR), Some((0, 23)));
+        assert_eq!(u32_range(&cleaner, CL_SCHEDULE_MINUTE), Some((0, 59)));
+        assert_eq!(u32_range(&cleaner, CL_SCHEDULE_WEEKDAY), Some((1, 7)));
+        assert_eq!(u32_range(&cleaner, CL_SCREENSHOT_AGE_DAYS), Some((0, 90)));
+        assert_eq!(
+            str_choices(&id("kill_process"), KP_SORT_COLUMN),
+            Some(&["cpu", "memory", "pid", "name"][..])
+        );
+        let off_daily_weekly = Some(&["off", "daily", "weekly"][..]);
+        assert_eq!(
+            str_choices(&id("app_updates"), AU_BACKGROUND_CHECK),
+            off_daily_weekly
+        );
+        assert_eq!(str_choices(&cleaner, CL_SCHEDULE), off_daily_weekly);
+        assert_eq!(
+            str_choices(&id("package_manager"), PKG_SEARCH_KIND),
+            Some(&["all", "apt", "snap", "flatpak"][..])
+        );
+        let defaults = schema_defaults();
+        let keys = |f: &str| {
+            defaults
+                .iter()
+                .find(|(s, _)| *s == id(f))
+                .map(|(_, k)| k.len())
+        };
+        assert_eq!(
+            [
+                keys("port_manager"),
+                keys("kill_process"),
+                keys("app_updates"),
+                keys("package_manager"),
+                keys("uninstaller"),
+                keys("cleaner")
+            ],
+            [Some(3), Some(4), Some(6), Some(4), Some(2), Some(8)]
+        );
     }
 
     #[test]

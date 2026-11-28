@@ -172,7 +172,7 @@ mod tests {
         let out = export(&b);
         assert_eq!(out["format"], "ubikit-settings");
         assert_eq!(out["version"], 1);
-        assert_eq!(out["keys"].as_object().unwrap().len(), 148);
+        assert_eq!(out["keys"].as_object().unwrap().len(), 175);
         assert_eq!(out["keys"]["io.github.furkan.Ubikit/language"], "system");
         assert_eq!(
             out["keys"]["io.github.furkan.Ubikit.keep-awake/default-duration-minutes"],
@@ -210,7 +210,7 @@ mod tests {
             KEEP_AWAKE_DURATION.to_string(),
             SettingValue::U32(45)
         )));
-        assert_eq!(plan.values.len(), 147);
+        assert_eq!(plan.values.len(), 174);
     }
 
     #[test]

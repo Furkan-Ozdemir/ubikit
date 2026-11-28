@@ -419,4 +419,132 @@
     </key>
     <key name="show-in-panel" type="b"><default>true</default><summary>Show in panel</summary></key>
   </schema>
+  <schema id="io.github.furkan.Ubikit.port-manager" path="/io/github/furkan/Ubikit/features/port-manager/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+    <key name="show-udp" type="b">
+      <default>false</default>
+      <summary>Show UDP sockets</summary>
+    </key>
+    <key name="show-in-panel" type="b">
+      <default>true</default>
+      <summary>Show in panel</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.kill-process" path="/io/github/furkan/Ubikit/features/kill-process/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+    <key name="group-related" type="b">
+      <default>true</default>
+      <summary>Group related processes</summary>
+    </key>
+    <key name="sort-column" type="s">
+      <choices><choice value="cpu"/><choice value="memory"/><choice value="pid"/><choice value="name"/></choices>
+      <default>'cpu'</default>
+      <summary>Sort by</summary>
+    </key>
+    <key name="only-mine" type="b">
+      <default>false</default>
+      <summary>Only my processes</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.app-updates" path="/io/github/furkan/Ubikit/features/app-updates/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+    <key name="background-check" type="s">
+      <choices><choice value="off"/><choice value="daily"/><choice value="weekly"/></choices>
+      <default>'off'</default>
+      <summary>Check in the background</summary>
+    </key>
+    <key name="notify" type="b">
+      <default>true</default>
+      <summary>Notify about updates</summary>
+    </key>
+    <key name="skipped-versions" type="as">
+      <default>[]</default>
+      <summary>Skipped versions</summary>
+    </key>
+    <key name="ignored" type="as">
+      <default>[]</default>
+      <summary>Ignored apps</summary>
+    </key>
+    <key name="show-in-panel" type="b">
+      <default>true</default>
+      <summary>Show in panel</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.package-manager" path="/io/github/furkan/Ubikit/features/package-manager/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+    <key name="search-kind" type="s">
+      <choices><choice value="all"/><choice value="apt"/><choice value="snap"/><choice value="flatpak"/></choices>
+      <default>'all'</default>
+      <summary>Search in</summary>
+    </key>
+    <key name="all-packages" type="b">
+      <default>false</default>
+      <summary>Include libraries in apt search</summary>
+    </key>
+    <key name="show-in-panel" type="b">
+      <default>true</default>
+      <summary>Show in panel</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.uninstaller" path="/io/github/furkan/Ubikit/features/uninstaller/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+    <key name="show-in-panel" type="b">
+      <default>true</default>
+      <summary>Show in panel</summary>
+    </key>
+  </schema>
+  <schema id="io.github.furkan.Ubikit.cleaner" path="/io/github/furkan/Ubikit/features/cleaner/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+    <key name="schedule" type="s">
+      <choices><choice value="off"/><choice value="daily"/><choice value="weekly"/></choices>
+      <default>'off'</default>
+      <summary>Clean on a schedule</summary>
+    </key>
+    <key name="schedule-hour" type="u">
+      <range min="0" max="23"/>
+      <default>9</default>
+      <summary>Hour</summary>
+    </key>
+    <key name="schedule-minute" type="u">
+      <range min="0" max="59"/>
+      <default>0</default>
+      <summary>Minute</summary>
+    </key>
+    <key name="schedule-weekday" type="u">
+      <range min="1" max="7"/>
+      <default>1</default>
+      <summary>Weekday</summary>
+    </key>
+    <key name="notify-when-done" type="b">
+      <default>true</default>
+      <summary>Notify when done</summary>
+    </key>
+    <key name="screenshot-age-days" type="u">
+      <range min="0" max="90"/>
+      <default>30</default>
+      <summary>Screenshot age in days</summary>
+    </key>
+    <key name="show-in-panel" type="b">
+      <default>true</default>
+      <summary>Show in panel</summary>
+    </key>
+  </schema>
 </schemalist>
