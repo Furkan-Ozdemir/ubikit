@@ -597,8 +597,8 @@ pub trait Units {
     /// `StopUnit(unit, "replace")`, then its job's `JobRemoved` (at most
     /// 30 s); on the system manager with ALLOW_INTERACTIVE_AUTHORIZATION.
     async fn stop_unit(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError>;
-    /// `(unit, ControlGroup)` of the user manager's `app-*.scope` and
-    /// `snap.*.scope` units.
+    /// `(unit, ControlGroup)` of the user manager's `app-*.scope`,
+    /// `snap.*.scope` and `vte-spawn-*.scope` (terminal tab) units.
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     async fn scopes(&self) -> Result<Vec<(String, String)>, String>;
     /// `ActiveState` of a loaded unit; `None` when it is not loaded.

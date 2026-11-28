@@ -313,10 +313,12 @@ fn not_loaded(unit: &str) -> String {
     format!("Unit {unit} not loaded.")
 }
 
-/// The units `ListUnitsByPatterns([], ["app-*.scope", "snap.*.scope"])` lists.
+/// The units `ListUnitsByPatterns([], ["app-*.scope", "snap.*.scope",
+/// "vte-spawn-*.scope"])` lists.
 #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
 fn app_scope(unit: &str) -> bool {
-    (unit.starts_with("app-") || unit.starts_with("snap.")) && unit.ends_with(".scope")
+    (unit.starts_with("app-") || unit.starts_with("snap.") || unit.starts_with("vte-spawn-"))
+        && unit.ends_with(".scope")
 }
 
 fn sig_name(sig: Sig) -> &'static str {
@@ -2089,10 +2091,13 @@ mod tests {
         let d = FakeDesktop::new();
         let app = "app-gnome-org.gnome.Terminal-4242.scope";
         let snap = "snap.firefox.firefox-1a2b.scope";
+        let tab = "vte-spawn-1a2b.scope";
+        let tab_cgroup = format!("/user.slice/app.slice/app-org.gnome.Terminal.slice/{tab}");
         d.apply(&json!({"op": "desk_units",
             "user": [
                 {"unit": app, "cgroup": format!("/user.slice/app.slice/{app}")},
                 {"unit": snap, "cgroup": format!("/user.slice/app.slice/{snap}")},
+                {"unit": tab, "cgroup": tab_cgroup},
                 {"unit": "orphan.service", "cgroup": "/user.slice/app.slice/orphan.service"}
             ],
             "system": [{"unit": "cups.socket", "active": "active"}, {"unit": "cups.service", "active": "inactive"}],
@@ -2107,6 +2112,7 @@ mod tests {
             vec![
                 (app.to_string(), format!("/user.slice/app.slice/{app}")),
                 (snap.to_string(), format!("/user.slice/app.slice/{snap}")),
+                (tab.to_string(), tab_cgroup.clone()),
             ]
         );
         assert_eq!(
@@ -2150,7 +2156,7 @@ mod tests {
             Err(UnitError::Denied)
         );
         block_on(d.kill_unit(snap, 9)).unwrap();
-        assert_eq!(block_on(d.scopes()).unwrap().len(), 1, "the scope stays");
+        assert_eq!(block_on(d.scopes()).unwrap().len(), 2, "the scope stays");
         d.apply(&json!({"op": "desk_units", "stop_result": "failed"}))
             .unwrap();
         assert_eq!(

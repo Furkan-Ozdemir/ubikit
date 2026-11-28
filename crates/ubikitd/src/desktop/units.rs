@@ -394,9 +394,13 @@ impl Units for ZbusUnits {
     }
 
     async fn scopes(&self) -> Result<Vec<(String, String)>, String> {
-        let rows = list(&self.session, &[], &["app-*.scope", "snap.*.scope"])
-            .await
-            .map_err(text)?;
+        let rows = list(
+            &self.session,
+            &[],
+            &["app-*.scope", "snap.*.scope", "vte-spawn-*.scope"],
+        )
+        .await
+        .map_err(text)?;
         let mut scopes = Vec::with_capacity(rows.len());
         for row in rows {
             let (unit, path) = (row.0, row.6);
@@ -814,7 +818,7 @@ mod tests {
         }
     }
 
-    const SCOPES: [(&str, &str); 2] = [
+    const SCOPES: [(&str, &str); 3] = [
         (
             "app-gnome-org.gnome.Terminal-4321.scope",
             "/user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-org.gnome.Terminal-4321.scope",
@@ -822,6 +826,11 @@ mod tests {
         (
             "snap.firefox.firefox-1234.scope",
             "/user.slice/user-1000.slice/user@1000.service/app.slice/snap.firefox.firefox-1234.scope",
+        ),
+        // A Terminal tab: a scope of its own in the app's slice (R§10.7).
+        (
+            "vte-spawn-1b2c3d4e-0000-1111-2222-333344445555.scope",
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.gnome.Terminal.slice/vte-spawn-1b2c3d4e-0000-1111-2222-333344445555.scope",
         ),
     ];
 
@@ -846,6 +855,10 @@ mod tests {
             },
             Row {
                 name: SCOPES[1].0,
+                active: "active",
+            },
+            Row {
+                name: SCOPES[2].0,
                 active: "active",
             },
             Row {
@@ -1124,7 +1137,7 @@ mod tests {
         assert_eq!(run(units(&bus.1).scopes()), Ok(want));
         assert_eq!(
             log.lines(),
-            ["ListUnitsByPatterns [] [app-*.scope,snap.*.scope] [no-auto-start]"]
+            ["ListUnitsByPatterns [] [app-*.scope,snap.*.scope,vte-spawn-*.scope] [no-auto-start]"]
         );
     }
 
@@ -1268,11 +1281,15 @@ mod tests {
         }
         assert!(log.lines().is_empty(), "{:?}", log.lines());
         run(units.kill_unit(SCOPES[1].0, 15)).unwrap();
+        // A Terminal tab goes with its app (D29).
+        run(units.kill_unit(SCOPES[2].0, 15)).unwrap();
         assert_eq!(
             log.lines(),
             [
                 format!("GetUnit {} [no-auto-start]", SCOPES[1].0),
                 format!("KillUnit {} all 15 [no-auto-start]", SCOPES[1].0),
+                format!("GetUnit {} [no-auto-start]", SCOPES[2].0),
+                format!("KillUnit {} all 15 [no-auto-start]", SCOPES[2].0),
             ]
         );
     }
