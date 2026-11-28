@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Shared harness of the D-Bus tests: a real ubikitd on a private session
-//! bus (`make test` wraps the tests in dbus-run-session).
+//! bus (`make test` runs them through tests/tools/isolated-bus.sh).
 #![allow(dead_code)]
 
 use std::path::Path;
@@ -91,6 +91,31 @@ pub fn skip_reason(test_bus: Option<&str>, session_bus: Option<&str>) -> Option<
     }
 }
 
+/// Why a daemon must not be started here even on a private bus, or `None`.
+/// A bus from a bare `dbus-run-session` still sees the real HOME and XDG
+/// folders, so it can activate the user's installed ubikitd (the Phase 6
+/// incident); only tests/tools/isolated-bus.sh points HOME at a throwaway
+/// `/tmp/ubk-bus.*` folder before the bus starts. Without a test bus the
+/// tests are skipped by `skip_reason`.
+pub fn isolation_problem(home: &str, test_bus: Option<&str>) -> Option<String> {
+    match test_bus {
+        None | Some("") => None,
+        Some(_) if home.starts_with("/tmp/ubk-bus.") => None,
+        Some(_) => {
+            Some("run D-Bus tests through tests/tools/isolated-bus.sh (make test)".to_string())
+        }
+    }
+}
+
+/// Panics unless this test runs inside tests/tools/isolated-bus.sh.
+fn assert_isolated() {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let test_bus = std::env::var("UBIKIT_TEST_BUS").ok();
+    if let Some(problem) = isolation_problem(&home, test_bus.as_deref()) {
+        panic!("{problem}");
+    }
+}
+
 #[macro_export]
 macro_rules! guard {
     () => {
@@ -150,6 +175,7 @@ pub fn start_opts(
     fake_audio: bool,
     system: Option<&str>,
 ) -> (Daemon, zbus::blocking::Connection) {
+    assert_isolated();
     let schemas = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/schemas");
     assert!(
         schemas.join("gschemas.compiled").exists(),
@@ -228,6 +254,15 @@ fn wait_ready(daemon: &mut Daemon) -> zbus::blocking::Connection {
             "ubikitd did not appear on the bus"
         );
         std::thread::sleep(Duration::from_millis(50));
+    }
+    // Only now that the name has an owner is it safe to ask about it
+    // (name_has_owner above never activates anything): it must be ours.
+    let owner = dbus
+        .get_connection_unix_process_id("io.github.furkan.Ubikit1".try_into().unwrap())
+        .expect("owner pid of io.github.furkan.Ubikit1");
+    let ours = daemon.child.id();
+    if owner != ours {
+        panic!("io.github.furkan.Ubikit1 belongs to pid {owner}, not the test daemon {ours}");
     }
     conn
 }
@@ -381,6 +416,7 @@ impl Drop for FakeHome {
 pub fn spawn_daemon_with_desktop_fake(
     env: &[(&str, &str)],
 ) -> (Daemon, zbus::blocking::Connection) {
+    assert_isolated();
     // The Phase 5 features write under HOME and XDG: never the user's.
     for key in [
         "HOME",

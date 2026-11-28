@@ -25,6 +25,17 @@ fn only_a_private_bus_is_accepted() {
 }
 
 #[test]
+fn isolation_rules() {
+    assert_eq!(
+        support::isolation_problem("/tmp/ubk-bus.Ab12Cd/home", Some("unix:path=/tmp/x")),
+        None
+    );
+    assert!(support::isolation_problem("/home/furkan", Some("unix:path=/tmp/x")).is_some());
+    assert!(support::isolation_problem("/tmp/other/home", Some("unix:path=/tmp/x")).is_some());
+    assert_eq!(support::isolation_problem("/home/furkan", None), None); // skip_reason handles it
+}
+
+#[test]
 fn catalog_and_api_version() {
     guard!();
     let (_daemon, conn) = start();
