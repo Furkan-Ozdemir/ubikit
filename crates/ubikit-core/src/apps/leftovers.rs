@@ -34,6 +34,7 @@ pub const NEVER: &[&str] = &[
     "fontconfig",
     "fonts",
     "glib-2.0",
+    "gnome-background-properties",
     "gnome-initial-setup-done",
     "gnome-session",
     "gnome-settings-daemon",
@@ -44,11 +45,13 @@ pub const NEVER: &[&str] = &[
     "gtk-3.0",
     "gtk-4.0",
     "gvfs-metadata",
+    "help",
     "ibus",
     "icons",
     "keyrings",
     "menus",
     "mesa_shader_cache",
+    "mesa_shader_cache_db",
     "mime",
     "mimeapps.list",
     "monitors.xml",
@@ -60,9 +63,12 @@ pub const NEVER: &[&str] = &[
     "themes",
     "thumbnails",
     "tracker3",
+    "ubikit",
     "Trash",
     "user-dirs.dirs",
     "user-dirs.locale",
+    "vulkan",
+    "webkitgtk",
     "wireplumber",
     "xdg-desktop-portal",
 ];
@@ -83,6 +89,11 @@ pub struct AppIdentity {
 pub struct Candidates {
     exact: Vec<String>,
     tokens: Vec<String>,
+    /// The wider set an *other* installed app claims with (N1): `exact`
+    /// plus the Exec base name, `StartupWMClass`, the normalized `Name` and
+    /// its words, so `~/.config/libreoffice` (Exec of Writer and Calc)
+    /// stays hidden while one of them is still installed.
+    claims: Vec<String>,
 }
 
 /// Names shorter than this are never a related token (§11.4).
@@ -101,7 +112,7 @@ const EXTENSIONS: &[&str] = &[
 /// `~/.local/share/fonts`), the Exec base name and `StartupWMClass` only
 /// give tokens. The `Name` is normalized (spaces → `-` and → nothing) when
 /// at least 4 characters long. A name that is itself a generic token is
-/// never an exact candidate.
+/// never an exact candidate. `claimed_by_other` uses every name.
 pub fn candidates(app: &AppIdentity) -> Candidates {
     let lower = |names: &[Option<&str>]| -> Vec<String> {
         names
@@ -135,6 +146,15 @@ pub fn candidates(app: &AppIdentity) -> Candidates {
             if !c.tokens.contains(&token) {
                 c.tokens.push(token);
             }
+        }
+    }
+    let name_words = words
+        .iter()
+        .filter(|w| w.chars().count() >= MIN_TOKEN && !GENERIC_TOKENS.contains(&w.as_str()))
+        .cloned();
+    for name in ids.iter().chain(&others).cloned().chain(name_words) {
+        if !c.claims.contains(&name) {
+            c.claims.push(name);
         }
     }
     for name in ids {
@@ -187,18 +207,22 @@ pub enum Match {
 /// except for reverse-DNS names, which match only exactly. A `NEVER`
 /// entry matches nothing.
 pub fn matches(entry_name: &str, c: &Candidates) -> Match {
+    match_names(entry_name, &c.exact, &c.tokens)
+}
+
+fn match_names(entry_name: &str, exact: &[String], tokens_of: &[String]) -> Match {
     if NEVER.iter().any(|n| n.eq_ignore_ascii_case(entry_name)) {
         return Match::None;
     }
     let full = entry_name.to_ascii_lowercase();
     let stem = strip_extension(&full);
-    if c.exact.iter().any(|e| *e == full || e == stem) {
+    if exact.iter().any(|e| *e == full || e == stem) {
         return Match::Exact;
     }
     if is_reverse_dns(stem) {
         return Match::None;
     }
-    if tokens(stem).any(|t| c.tokens.contains(&t)) {
+    if tokens(stem).any(|t| tokens_of.contains(&t)) {
         Match::Related
     } else {
         Match::None
@@ -206,10 +230,14 @@ pub fn matches(entry_name: &str, c: &Candidates) -> Match {
 }
 
 /// Exact for another installed app → that entry is not listed (Exact); related → kept unchecked with a note (Related).
+///
+/// "Exact" here uses each other app's wider claim set (desktop id,
+/// package, snap/Flatpak id, Exec base, `StartupWMClass`, `Name`), not the
+/// narrow exact rule that pre-checks the removed app's own leftovers.
 pub fn claimed_by_other(entry_name: &str, others: &[Candidates]) -> Match {
     let mut claim = Match::None;
     for other in others {
-        match matches(entry_name, other) {
+        match match_names(entry_name, &other.claims, &other.tokens) {
             Match::Exact => return Match::Exact,
             Match::Related => claim = Match::Related,
             Match::None => {}
@@ -343,6 +371,7 @@ mod tests {
             let only = Candidates {
                 exact: vec![],
                 tokens: vec![t.to_string()],
+                claims: vec![],
             };
             assert_eq!(matches(t, &only), Match::None, "{t}");
         }
@@ -515,6 +544,12 @@ mod tests {
             "Trash",
             "gtk-3.0",
             "user-dirs.dirs",
+            "ubikit",
+            "mesa_shader_cache_db",
+            "webkitgtk",
+            "vulkan",
+            "help",
+            "gnome-background-properties",
         ] {
             assert!(NEVER.contains(&name), "{name}");
         }
