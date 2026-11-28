@@ -35,6 +35,23 @@ fn isolation_rules() {
     assert_eq!(support::isolation_problem("/home/furkan", None), None); // skip_reason handles it
 }
 
+/// tests/tools/isolated-bus.sh runs the bus on a config with one empty
+/// service folder: nothing (no Ubikit, no portal, no file manager) can be
+/// activated from it.
+#[test]
+fn the_test_bus_activates_nothing() {
+    guard!();
+    let conn = zbus::blocking::Connection::session().expect("session bus");
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&conn).unwrap();
+    let names: Vec<String> = dbus
+        .list_activatable_names()
+        .unwrap()
+        .iter()
+        .map(|n| n.to_string())
+        .collect();
+    assert_eq!(names, ["org.freedesktop.DBus"]);
+}
+
 #[test]
 fn catalog_and_api_version() {
     guard!();
