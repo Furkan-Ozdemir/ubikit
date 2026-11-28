@@ -13,6 +13,18 @@
 //! `desk_advance` moves both by the same amount. Within one advance step
 //! each due timer fires at most once, in due order; an `every` timer drops
 //! the beats it missed (no catch-up), like a GLib timeout after a stall.
+//!
+//! App management (Phase 8 §15.8): `desk_signals` is a table of live process
+//! identities (TERM kills all but `term_ignored`, KILL all but `eperm`, which
+//! refuses both; a `zombie` is not alive and takes nothing); every send is
+//! recorded, and the ones that killed reach `set_signal_sink`. `desk_units`
+//! holds the user units (`{unit, cgroup, active?}`), the system units
+//! (`{unit, active}`), the socket units, the result of the next stop jobs and
+//! whether `kill_unit` unloads a unit (`remove_on_kill`, default true). A
+//! user unit that is killed (with `remove_on_kill`), stopped or disabled
+//! leaves the list and its `UnitRemoved` reaches the watchers; a stopped
+//! system unit turns `inactive`. `desk_apps` replaces the app source's desktop
+//! files and tells its watchers.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,13 +33,17 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Value};
+use ubikit_core::procs_kill::Identity;
 
 use super::filechooser::{GTK3_SCHEMA, GTK4_SCHEMA};
 use super::{
-    ActionNotifier, AppActivator, DesktopLauncher, EnvProbe, FileChooserPrefs, ForeignKeybindings,
-    PackageKit, PkEvent, ServiceUnit, SessionEvent, SessionEvents, SessionWants, Trash,
-    TrashEmptied, TrashError, WallClock, WatchHandle,
+    ActionNotifier, AppActivator, AppFile, AppSource, Delivery, DesktopLauncher, EnvProbe,
+    FileChooserPrefs, ForeignKeybindings, PackageKit, PkEvent, ServiceUnit, SessionEvent,
+    SessionEvents, SessionWants, Sig, Signals, SocketUnit, Trash, TrashEmptied, TrashError,
+    UnitBus, UnitError, Units, WallClock, WatchHandle,
 };
 use crate::metrics::{TickHandle, Ticker};
 
@@ -48,6 +64,9 @@ type Timers = Rc<RefCell<BTreeMap<u64, Timer>>>;
 type SessionSinks = Rc<RefCell<BTreeMap<u64, (SessionWants, Rc<dyn Fn(SessionEvent)>)>>>;
 type ActionSinks = Rc<RefCell<BTreeMap<u64, Rc<dyn Fn(u32, String)>>>>;
 type HiddenSinks = Rc<RefCell<BTreeMap<u64, Rc<dyn Fn(bool)>>>>;
+type RemovedSinks = Rc<RefCell<BTreeMap<u64, Rc<dyn Fn(String)>>>>;
+type ChangeSinks = Rc<RefCell<BTreeMap<u64, Rc<dyn Fn()>>>>;
+type SignalSink = Rc<dyn Fn(u32, Sig)>;
 
 /// The fake trash: items named `item-1`…`item-N`, the names that cannot be
 /// deleted, and whether trash:/// exists at all.
@@ -56,6 +75,83 @@ struct FakeTrash {
     items: Vec<String>,
     fail: BTreeSet<String>,
     unavailable: bool,
+    /// The `standard::allocated-size` of each item (`desk_trash item_bytes`).
+    item_bytes: u64,
+}
+
+/// The process table behind `Signals`.
+#[derive(Default)]
+struct FakeSignals {
+    alive: Vec<Identity>,
+    term_ignored: BTreeSet<u32>,
+    eperm: BTreeSet<u32>,
+    zombie: BTreeSet<u32>,
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+#[derive(Clone, Deserialize)]
+struct FakeUnit {
+    unit: String,
+    #[serde(default)]
+    cgroup: String,
+    #[serde(default = "active")]
+    active: String,
+}
+
+fn active() -> String {
+    "active".into()
+}
+
+struct FakeUnits {
+    user: Vec<FakeUnit>,
+    system: Vec<FakeUnit>,
+    sockets: Vec<SocketUnit>,
+    /// `done`, `auth-cancelled` or `failed`: how the next stop jobs end.
+    stop_result: String,
+    remove_on_kill: bool,
+}
+
+impl Default for FakeUnits {
+    fn default() -> Self {
+        FakeUnits {
+            user: Vec::new(),
+            system: Vec::new(),
+            sockets: Vec::new(),
+            stop_result: "done".into(),
+            remove_on_kill: true,
+        }
+    }
+}
+
+const STOP_RESULTS: [&str; 3] = ["done", "auth-cancelled", "failed"];
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+fn not_loaded(unit: &str) -> String {
+    format!("Unit {unit} not loaded.")
+}
+
+/// The units `ListUnitsByPatterns([], ["app-*.scope", "snap.*.scope"])` lists.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 16
+fn app_scope(unit: &str) -> bool {
+    (unit.starts_with("app-") || unit.starts_with("snap.")) && unit.ends_with(".scope")
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+fn sig_name(sig: Sig) -> &'static str {
+    match sig {
+        Sig::Term => "TERM",
+        Sig::Kill => "KILL",
+    }
+}
+
+/// `op[field]` as a `T`, or `None` when the field is absent.
+fn optional<T: DeserializeOwned>(op: &Value, field: &str) -> Result<Option<T>, String> {
+    match &op[field] {
+        Value::Null => Ok(None),
+        v => serde_json::from_value(v.clone())
+            .map(Some)
+            .map_err(|e| format!("{}: {field}: {e}", op["op"].as_str().unwrap_or_default())),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -64,6 +160,7 @@ struct Env {
     userns_restricted: bool,
     unsquashfs: bool,
     python_nautilus: bool,
+    system_monitor: bool,
 }
 
 pub struct FakeDesktop {
@@ -87,6 +184,13 @@ pub struct FakeDesktop {
     calls: RefCell<Vec<Value>>,
     unit_stoppable: Cell<bool>,
     quit_refused: RefCell<Vec<String>>,
+    signals: RefCell<FakeSignals>,
+    signal_sink: RefCell<Option<SignalSink>>,
+    units: RefCell<FakeUnits>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    removed_sinks: RemovedSinks,
+    apps: RefCell<Vec<AppFile>>,
+    app_sinks: ChangeSinks,
 }
 
 impl FakeDesktop {
@@ -109,6 +213,7 @@ impl FakeDesktop {
                 userns_restricted: true,
                 unsquashfs: true,
                 python_nautilus: false,
+                system_monitor: true,
             }),
             trash: RefCell::default(),
             show_hidden: Cell::new(false),
@@ -117,7 +222,20 @@ impl FakeDesktop {
             calls: RefCell::new(Vec::new()),
             unit_stoppable: Cell::new(false),
             quit_refused: RefCell::new(Vec::new()),
+            signals: RefCell::default(),
+            signal_sink: RefCell::new(None),
+            units: RefCell::default(),
+            removed_sinks: Rc::default(),
+            apps: RefCell::new(Vec::new()),
+            app_sinks: Rc::default(),
         })
+    }
+
+    /// `sink(pid, sig)` for every signal that killed a process (a TERM that
+    /// was not ignored, a KILL), after the table forgot it.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 10
+    pub fn set_signal_sink(&self, sink: Rc<dyn Fn(u32, Sig)>) {
+        *self.signal_sink.borrow_mut() = Some(sink);
     }
 
     /// `quit(app_id)` fails, as for a scratchpad that keeps unsaved notes.
@@ -232,6 +350,84 @@ impl FakeDesktop {
         }
     }
 
+    /// Unloads a user unit and tells the `UnitRemoved` watchers.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn remove_user_unit(&self, unit: &str) {
+        let removed = {
+            let mut units = self.units.borrow_mut();
+            let before = units.user.len();
+            units.user.retain(|u| u.unit != unit);
+            units.user.len() != before
+        };
+        if removed {
+            let sinks: Vec<_> = self.removed_sinks.borrow().values().cloned().collect();
+            for sink in sinks {
+                sink(unit.to_string());
+            }
+        }
+    }
+
+    fn apply_signals(&self, op: &Value) -> Result<(), String> {
+        let alive: Option<Vec<(u32, u64)>> = optional(op, "alive")?;
+        let term_ignored: Option<BTreeSet<u32>> = optional(op, "term_ignored")?;
+        let eperm: Option<BTreeSet<u32>> = optional(op, "eperm")?;
+        let zombie: Option<BTreeSet<u32>> = optional(op, "zombie")?;
+        let mut signals = self.signals.borrow_mut();
+        if let Some(alive) = alive {
+            signals.alive = alive.into_iter().map(Identity::from).collect();
+        }
+        if let Some(v) = term_ignored {
+            signals.term_ignored = v;
+        }
+        if let Some(v) = eperm {
+            signals.eperm = v;
+        }
+        if let Some(v) = zombie {
+            signals.zombie = v;
+        }
+        Ok(())
+    }
+
+    fn apply_units(&self, op: &Value) -> Result<(), String> {
+        let user: Option<Vec<FakeUnit>> = optional(op, "user")?;
+        let system: Option<Vec<FakeUnit>> = optional(op, "system")?;
+        let sockets: Option<Vec<SocketUnit>> = optional(op, "sockets")?;
+        let stop_result: Option<String> = optional(op, "stop_result")?;
+        let remove_on_kill: Option<bool> = optional(op, "remove_on_kill")?;
+        if let Some(r) = &stop_result {
+            if !STOP_RESULTS.contains(&r.as_str()) {
+                return Err(format!("desk_units: unknown stop_result {r:?}"));
+            }
+        }
+        let mut units = self.units.borrow_mut();
+        if let Some(v) = user {
+            units.user = v;
+        }
+        if let Some(v) = system {
+            units.system = v;
+        }
+        if let Some(v) = sockets {
+            units.sockets = v;
+        }
+        if let Some(v) = stop_result {
+            units.stop_result = v;
+        }
+        if let Some(v) = remove_on_kill {
+            units.remove_on_kill = v;
+        }
+        Ok(())
+    }
+
+    fn apply_apps(&self, op: &Value) -> Result<(), String> {
+        let entries: Vec<AppFile> = optional(op, "entries")?.unwrap_or_default();
+        *self.apps.borrow_mut() = entries;
+        let sinks: Vec<_> = self.app_sinks.borrow().values().cloned().collect();
+        for sink in sinks {
+            sink();
+        }
+        Ok(())
+    }
+
     pub fn apply(&self, op: &Value) -> Result<(), String> {
         let name = op["op"].as_str().unwrap_or_default();
         let missing = |field: &str| format!("{name} needs {field}");
@@ -288,6 +484,7 @@ impl FakeDesktop {
                 flag("userns_restricted", &mut env.userns_restricted);
                 flag("unsquashfs", &mut env.unsquashfs);
                 flag("python_nautilus", &mut env.python_nautilus);
+                flag("system_monitor", &mut env.system_monitor);
                 self.env.set(env);
             }
             "desk_trash" => {
@@ -311,7 +508,17 @@ impl FakeDesktop {
                     Value::Null => None,
                     v => Some(v.as_bool().ok_or_else(|| missing("a boolean available"))?),
                 };
+                let item_bytes = match &op["item_bytes"] {
+                    Value::Null => None,
+                    v => Some(
+                        v.as_u64()
+                            .ok_or_else(|| missing("a byte count item_bytes"))?,
+                    ),
+                };
                 let mut trash = self.trash.borrow_mut();
+                if let Some(bytes) = item_bytes {
+                    trash.item_bytes = bytes;
+                }
                 if let Some(n) = count {
                     trash.items = (1..=n).map(|i| format!("item-{i}")).collect();
                 }
@@ -338,6 +545,9 @@ impl FakeDesktop {
                 };
                 *self.show_hidden_fail.borrow_mut() = error;
             }
+            "desk_signals" => self.apply_signals(op)?,
+            "desk_units" => self.apply_units(op)?,
+            "desk_apps" => self.apply_apps(op)?,
             other => return Err(format!("unknown desktop op {other:?}")),
         }
         Ok(())
@@ -495,6 +705,16 @@ impl DesktopLauncher for FakeDesktop {
         self.record(json!({"call": "launch_desktop_file", "path": path.to_string_lossy()}));
         Ok(())
     }
+
+    fn open_settings(&self, page: &str) -> Result<(), String> {
+        self.record(json!({"call": "open_settings", "page": page}));
+        Ok(())
+    }
+
+    fn spawn_app(&self, program: &str, args: &[&str]) -> Result<(), String> {
+        self.record(json!({"call": "spawn_app", "program": program, "args": args}));
+        Ok(())
+    }
 }
 
 #[async_trait(?Send)]
@@ -523,6 +743,14 @@ impl Trash for FakeDesktop {
             removed: removed.len() as u32,
             failed: failed.len() as u32,
         })
+    }
+
+    async fn allocated_size(&self) -> Result<u64, TrashError> {
+        let trash = self.trash.borrow();
+        if trash.unavailable {
+            return Err(TrashError::Unavailable);
+        }
+        Ok(trash.items.len() as u64 * trash.item_bytes)
     }
 }
 
@@ -604,6 +832,155 @@ impl EnvProbe for FakeDesktop {
     fn python_nautilus(&self) -> bool {
         self.env.get().python_nautilus
     }
+
+    fn system_monitor(&self) -> bool {
+        self.env.get().system_monitor
+    }
+}
+
+impl Signals for FakeDesktop {
+    fn send(&self, id: Identity, sig: Sig) -> Delivery {
+        self.record(
+            json!({"call": "signal", "pid": id.pid, "start": id.start, "sig": sig_name(sig)}),
+        );
+        let killed = {
+            let mut table = self.signals.borrow_mut();
+            if table.zombie.contains(&id.pid) || !table.alive.contains(&id) {
+                return Delivery::Gone;
+            }
+            if table.eperm.contains(&id.pid) {
+                return Delivery::NotOwned;
+            }
+            let dies = sig == Sig::Kill || !table.term_ignored.contains(&id.pid);
+            if dies {
+                table.alive.retain(|a| *a != id);
+            }
+            dies
+        };
+        if killed {
+            let sink = self.signal_sink.borrow().clone();
+            if let Some(sink) = sink {
+                sink(id.pid, sig);
+            }
+        }
+        Delivery::Sent
+    }
+
+    fn alive(&self, id: Identity) -> bool {
+        let table = self.signals.borrow();
+        table.alive.contains(&id) && !table.zombie.contains(&id.pid)
+    }
+}
+
+#[async_trait(?Send)]
+impl Units for FakeDesktop {
+    async fn kill_unit(&self, unit: &str, signal: i32) -> Result<(), String> {
+        self.record(json!({"call": "kill_unit", "bus": "user", "unit": unit, "signal": signal}));
+        let remove = {
+            let units = self.units.borrow();
+            if !units.user.iter().any(|u| u.unit == unit) {
+                return Err(not_loaded(unit));
+            }
+            units.remove_on_kill
+        };
+        if remove {
+            self.remove_user_unit(unit);
+        }
+        Ok(())
+    }
+
+    async fn stop_unit(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError> {
+        self.record(
+            json!({"call": "stop_unit", "bus": bus.as_str(), "unit": unit,
+            "interactive": bus == UnitBus::System}),
+        );
+        let result = {
+            let units = self.units.borrow();
+            let list = match bus {
+                UnitBus::User => &units.user,
+                UnitBus::System => &units.system,
+            };
+            if !list.iter().any(|u| u.unit == unit) {
+                return Err(UnitError::Failed(not_loaded(unit)));
+            }
+            units.stop_result.clone()
+        };
+        match result.as_str() {
+            "done" => {
+                match bus {
+                    UnitBus::User => self.remove_user_unit(unit),
+                    UnitBus::System => {
+                        for u in self.units.borrow_mut().system.iter_mut() {
+                            if u.unit == unit {
+                                u.active = "inactive".into();
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            }
+            "auth-cancelled" => Err(UnitError::Denied),
+            other => Err(UnitError::Failed(other.to_string())),
+        }
+    }
+
+    async fn scopes(&self) -> Result<Vec<(String, String)>, String> {
+        Ok(self
+            .units
+            .borrow()
+            .user
+            .iter()
+            .filter(|u| app_scope(&u.unit))
+            .map(|u| (u.unit.clone(), u.cgroup.clone()))
+            .collect())
+    }
+
+    async fn active_state(&self, bus: UnitBus, unit: &str) -> Result<Option<String>, String> {
+        let units = self.units.borrow();
+        let list = match bus {
+            UnitBus::User => &units.user,
+            UnitBus::System => &units.system,
+        };
+        Ok(list
+            .iter()
+            .find(|u| u.unit == unit)
+            .map(|u| u.active.clone()))
+    }
+
+    async fn system_sockets(&self) -> Result<Vec<SocketUnit>, String> {
+        Ok(self.units.borrow().sockets.clone())
+    }
+
+    async fn disable_user_unit(&self, unit: &str) -> Result<(), String> {
+        self.record(json!({"call": "disable_user_unit", "bus": "user", "unit": unit}));
+        self.remove_user_unit(unit);
+        Ok(())
+    }
+
+    fn watch_removed(&self, sink: Rc<dyn Fn(String)>) -> WatchHandle {
+        let id = self.id();
+        self.removed_sinks.borrow_mut().insert(id, sink);
+        let sinks = self.removed_sinks.clone();
+        WatchHandle::new(move || {
+            sinks.borrow_mut().remove(&id);
+        })
+    }
+}
+
+#[async_trait(?Send)]
+impl AppSource for FakeDesktop {
+    async fn scan(&self) -> Vec<AppFile> {
+        self.apps.borrow().clone()
+    }
+
+    fn watch(&self, sink: Rc<dyn Fn()>) -> WatchHandle {
+        let id = self.id();
+        self.app_sinks.borrow_mut().insert(id, sink);
+        let sinks = self.app_sinks.clone();
+        WatchHandle::new(move || {
+            sinks.borrow_mut().remove(&id);
+        })
+    }
 }
 
 #[cfg(test)]
@@ -614,6 +991,7 @@ mod tests {
     use serde_json::json;
     use std::cell::RefCell;
     use std::time::Duration;
+    use ubikit_core::apps::desktop::DesktopKeys;
 
     #[test]
     fn wall_clock_and_timers_follow_desk_ops() {
@@ -913,6 +1291,223 @@ mod tests {
                 json!({"call": "app_activate", "app": SCRATCHPAD_APP_ID, "action": "toggle", "param": null})
             ]
         );
+    }
+
+    fn id(pid: u32, start: u64) -> Identity {
+        Identity { pid, start }
+    }
+
+    #[test]
+    fn signals_follow_the_table() {
+        let d = FakeDesktop::new();
+        d.apply(&json!({"op": "desk_signals",
+            "alive": [[10, 100], [11, 110], [12, 120], [13, 130], [14, 140]],
+            "term_ignored": [11], "eperm": [12], "zombie": [13]}))
+            .unwrap();
+        let killed = Rc::new(RefCell::new(Vec::new()));
+        let k = killed.clone();
+        d.set_signal_sink(Rc::new(move |pid, sig| k.borrow_mut().push((pid, sig))));
+        // TERM kills an ordinary process; it is gone afterwards.
+        assert!(d.alive(id(10, 100)));
+        assert_eq!(d.send(id(10, 100), Sig::Term), Delivery::Sent);
+        assert!(!d.alive(id(10, 100)));
+        assert_eq!(d.send(id(10, 100), Sig::Kill), Delivery::Gone);
+        // A process ignoring TERM survives it; KILL kills it.
+        assert_eq!(d.send(id(11, 110), Sig::Term), Delivery::Sent);
+        assert!(d.alive(id(11, 110)));
+        assert_eq!(d.send(id(11, 110), Sig::Kill), Delivery::Sent);
+        assert!(!d.alive(id(11, 110)));
+        // EPERM: neither signal reaches it.
+        assert_eq!(d.send(id(12, 120), Sig::Term), Delivery::NotOwned);
+        assert_eq!(d.send(id(12, 120), Sig::Kill), Delivery::NotOwned);
+        assert!(d.alive(id(12, 120)));
+        // A zombie is not alive and takes no signal.
+        assert!(!d.alive(id(13, 130)));
+        assert_eq!(d.send(id(13, 130), Sig::Kill), Delivery::Gone);
+        // A reused pid (another start) is another process.
+        assert!(!d.alive(id(14, 999)));
+        assert_eq!(d.send(id(14, 999), Sig::Term), Delivery::Gone);
+        assert!(d.alive(id(14, 140)));
+        // Only the signals that killed reach the sink.
+        assert_eq!(*killed.borrow(), vec![(10, Sig::Term), (11, Sig::Kill)]);
+        let calls = d.calls();
+        assert_eq!(calls.len(), 8, "every send is recorded");
+        assert_eq!(
+            calls[0],
+            json!({"call": "signal", "pid": 10, "start": 100, "sig": "TERM"})
+        );
+        assert_eq!(
+            calls[3],
+            json!({"call": "signal", "pid": 11, "start": 110, "sig": "KILL"})
+        );
+        assert!(d
+            .apply(&json!({"op": "desk_signals", "alive": [[1]]}))
+            .is_err());
+    }
+
+    #[test]
+    fn units_record_calls_and_stop_result() {
+        let d = FakeDesktop::new();
+        let app = "app-gnome-org.gnome.Terminal-4242.scope";
+        let snap = "snap.firefox.firefox-1a2b.scope";
+        d.apply(&json!({"op": "desk_units",
+            "user": [
+                {"unit": app, "cgroup": format!("/user.slice/app.slice/{app}")},
+                {"unit": snap, "cgroup": format!("/user.slice/app.slice/{snap}")},
+                {"unit": "orphan.service", "cgroup": "/user.slice/app.slice/orphan.service"}
+            ],
+            "system": [{"unit": "cups.socket", "active": "active"}, {"unit": "cups.service", "active": "inactive"}],
+            "sockets": [{"id": "cups.socket", "listen": [["Stream", "/run/cups/cups.sock"]], "triggers": ["cups.service"]}]
+        }))
+        .unwrap();
+        let removed = Rc::new(RefCell::new(Vec::new()));
+        let r = removed.clone();
+        let watch = d.watch_removed(Rc::new(move |u| r.borrow_mut().push(u)));
+        assert_eq!(
+            block_on(d.scopes()).unwrap(),
+            vec![
+                (app.to_string(), format!("/user.slice/app.slice/{app}")),
+                (snap.to_string(), format!("/user.slice/app.slice/{snap}")),
+            ]
+        );
+        assert_eq!(
+            block_on(d.active_state(UnitBus::System, "cups.service")),
+            Ok(Some("inactive".to_string()))
+        );
+        assert_eq!(
+            block_on(d.active_state(UnitBus::User, "orphan.service")),
+            Ok(Some("active".to_string()))
+        );
+        assert_eq!(
+            block_on(d.active_state(UnitBus::System, "nope.service")),
+            Ok(None)
+        );
+        assert_eq!(
+            block_on(d.system_sockets()).unwrap(),
+            vec![SocketUnit {
+                id: "cups.socket".into(),
+                listen: vec![("Stream".into(), "/run/cups/cups.sock".into())],
+                triggers: vec!["cups.service".into()],
+            }]
+        );
+        // remove_on_kill is on by default: the scope goes and UnitRemoved fires.
+        block_on(d.kill_unit(app, 15)).unwrap();
+        assert_eq!(*removed.borrow(), vec![app.to_string()]);
+        assert!(block_on(d.kill_unit(app, 15)).is_err(), "no longer loaded");
+        assert_eq!(
+            block_on(d.stop_unit(UnitBus::System, "cups.socket")),
+            Ok(())
+        );
+        assert_eq!(
+            block_on(d.active_state(UnitBus::System, "cups.socket")),
+            Ok(Some("inactive".to_string()))
+        );
+        d.apply(
+            &json!({"op": "desk_units", "stop_result": "auth-cancelled", "remove_on_kill": false}),
+        )
+        .unwrap();
+        assert_eq!(
+            block_on(d.stop_unit(UnitBus::System, "cups.service")),
+            Err(UnitError::Denied)
+        );
+        block_on(d.kill_unit(snap, 9)).unwrap();
+        assert_eq!(block_on(d.scopes()).unwrap().len(), 1, "the scope stays");
+        d.apply(&json!({"op": "desk_units", "stop_result": "failed"}))
+            .unwrap();
+        assert_eq!(
+            block_on(d.stop_unit(UnitBus::User, snap)),
+            Err(UnitError::Failed("failed".into()))
+        );
+        block_on(d.disable_user_unit("orphan.service")).unwrap();
+        assert_eq!(
+            *removed.borrow(),
+            vec![app.to_string(), "orphan.service".to_string()]
+        );
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "kill_unit", "bus": "user", "unit": app, "signal": 15}),
+                json!({"call": "kill_unit", "bus": "user", "unit": app, "signal": 15}),
+                json!({"call": "stop_unit", "bus": "system", "unit": "cups.socket", "interactive": true}),
+                json!({"call": "stop_unit", "bus": "system", "unit": "cups.service", "interactive": true}),
+                json!({"call": "kill_unit", "bus": "user", "unit": snap, "signal": 9}),
+                json!({"call": "stop_unit", "bus": "user", "unit": snap, "interactive": false}),
+                json!({"call": "disable_user_unit", "bus": "user", "unit": "orphan.service"}),
+            ]
+        );
+        drop(watch);
+        d.apply(&json!({"op": "desk_units", "stop_result": "done"}))
+            .unwrap();
+        block_on(d.stop_unit(UnitBus::User, snap)).unwrap();
+        assert_eq!(removed.borrow().len(), 2, "a dropped watch hears nothing");
+        assert!(d
+            .apply(&json!({"op": "desk_units", "stop_result": "maybe"}))
+            .is_err());
+    }
+
+    #[test]
+    fn apps_source_returns_entries() {
+        let d = FakeDesktop::new();
+        assert!(block_on(d.scan()).is_empty());
+        let changed = Rc::new(Cell::new(0));
+        let c = changed.clone();
+        let watch = AppSource::watch(&*d, Rc::new(move || c.set(c.get() + 1)));
+        let calculator = json!({
+            "id": "org.gnome.Calculator.desktop",
+            "path": "/usr/share/applications/org.gnome.Calculator.desktop",
+            "keys": {"name": "Calculator", "exec": "gnome-calculator", "no_display": false, "hidden": false},
+            "owner": "gnome-calculator"
+        });
+        d.apply(&json!({"op": "desk_apps", "entries": [calculator]}))
+            .unwrap();
+        assert_eq!(changed.get(), 1, "a new listing is a change");
+        assert_eq!(
+            block_on(d.scan()),
+            vec![AppFile {
+                id: "org.gnome.Calculator.desktop".into(),
+                path: "/usr/share/applications/org.gnome.Calculator.desktop".into(),
+                keys: DesktopKeys {
+                    name: "Calculator".into(),
+                    exec: Some("gnome-calculator".into()),
+                    ..DesktopKeys::default()
+                },
+                owner: Some("gnome-calculator".into()),
+            }]
+        );
+        drop(watch);
+        d.apply(&json!({"op": "desk_apps", "entries": []})).unwrap();
+        assert_eq!(changed.get(), 1);
+        assert!(block_on(d.scan()).is_empty());
+        assert!(d
+            .apply(&json!({"op": "desk_apps", "entries": [{"id": 1}]}))
+            .is_err());
+    }
+
+    #[test]
+    fn settings_pages_apps_system_monitor_and_trash_size() {
+        let d = FakeDesktop::new();
+        d.open_settings("kill-process").unwrap();
+        d.spawn_app("gnome-system-monitor", &["-p"]).unwrap();
+        assert_eq!(
+            d.calls(),
+            vec![
+                json!({"call": "open_settings", "page": "kill-process"}),
+                json!({"call": "spawn_app", "program": "gnome-system-monitor", "args": ["-p"]}),
+            ]
+        );
+        assert!(d.system_monitor());
+        d.apply(&json!({"op": "desk_env", "system_monitor": false}))
+            .unwrap();
+        assert!(!d.system_monitor());
+        assert_eq!(block_on(d.allocated_size()), Ok(0));
+        d.apply(&json!({"op": "desk_trash", "count": 3, "item_bytes": 4096, "fail": ["item-1"]}))
+            .unwrap();
+        assert_eq!(block_on(d.allocated_size()), Ok(3 * 4096));
+        block_on(d.empty()).unwrap();
+        assert_eq!(block_on(d.allocated_size()), Ok(4096));
+        d.apply(&json!({"op": "desk_trash", "available": false}))
+            .unwrap();
+        assert_eq!(block_on(d.allocated_size()), Err(TrashError::Unavailable));
     }
 
     #[test]

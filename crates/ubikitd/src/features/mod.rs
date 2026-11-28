@@ -4,6 +4,7 @@
 pub mod appimage_install;
 pub mod args;
 pub mod audio_priority;
+pub mod blocking;
 pub mod cleaning_mode;
 pub mod clipboard_history;
 pub mod connected_devices;
@@ -27,6 +28,7 @@ pub mod paste_plain;
 pub mod quick_launcher;
 pub mod quick_toggles;
 pub mod scratchpad;
+pub mod shared;
 pub mod shelf;
 pub mod state_file;
 #[cfg(test)]

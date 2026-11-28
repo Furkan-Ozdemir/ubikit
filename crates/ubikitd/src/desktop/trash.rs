@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Trash through gvfs's trash:/// backend (§8.2): the item count of every
-//! mounted volume's trash, and emptying it item by item with gio's async API
-//! (the same path as Nautilus's "Empty Trash").
+//! mounted volume's trash, its size on disk (Phase 8 §12.2), and emptying it
+//! item by item with gio's async API (the same path as Nautilus's "Empty
+//! Trash").
 
 use async_trait::async_trait;
 use gio::prelude::*;
@@ -81,5 +82,34 @@ impl Trash for GioTrash {
             }
         }
         Ok(done)
+    }
+
+    async fn allocated_size(&self) -> Result<u64, TrashError> {
+        const ALLOCATED_SIZE: &str = "standard::allocated-size";
+        let enumerator = root()
+            .enumerate_children_future(
+                ALLOCATED_SIZE,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                glib::Priority::DEFAULT,
+            )
+            .await
+            .map_err(classify)?;
+        let mut total = 0u64;
+        loop {
+            let batch = enumerator
+                .next_files_future(BATCH, glib::Priority::DEFAULT)
+                .await
+                .map_err(classify)?;
+            if batch.is_empty() {
+                break;
+            }
+            for info in &batch {
+                total = total.saturating_add(info.attribute_uint64(ALLOCATED_SIZE));
+            }
+        }
+        if let Err(e) = enumerator.close_future(glib::Priority::DEFAULT).await {
+            tracing::debug!("cannot close the trash listing: {e}");
+        }
+        Ok(total)
     }
 }

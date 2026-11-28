@@ -3,9 +3,11 @@
 //! the wall clock, session events (logind, ScreenSaver, Mutter), GNOME's
 //! toggle-message-tray, PackageKit, notifications with actions, launchers,
 //! the Trash, the GTK file chooser `show-hidden` preference, activation of
-//! Ubikit's own apps (ubikit-shelf, ubikit-scratchpad; D20) and environment
-//! probes. `UBIKIT_DESKTOP_FAKE=1` swaps all of them for `fake::FakeDesktop`,
-//! which the Testing object drives.
+//! Ubikit's own apps (ubikit-shelf, ubikit-scratchpad; D20), environment
+//! probes and, for app management (Phase 8 §5.4, §6.4, §6.5), process
+//! signals, systemd units and the desktop app source.
+//! `UBIKIT_DESKTOP_FAKE=1` swaps all of them for `fake::FakeDesktop`, which
+//! the Testing object drives.
 
 pub mod fake;
 pub mod filechooser;
@@ -18,11 +20,14 @@ pub mod screensaver;
 pub mod spool;
 pub mod trash;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use ubikit_core::apps::desktop::DesktopKeys;
+use ubikit_core::procs_kill::Identity;
 
 use crate::app::Msg;
 use crate::metrics::{GlibTicker, Ticker};
@@ -148,6 +153,12 @@ pub trait DesktopLauncher {
     fn install_package_window(&self, path: &Path) -> Result<(), String>;
     fn trash(&self, path: &Path) -> Result<(), String>;
     fn launch_desktop_file(&self, path: &Path) -> Result<(), String>;
+    /// `ubikit-settings --page=<page>`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 26
+    fn open_settings(&self, page: &str) -> Result<(), String>;
+    /// Starts `program` (looked up in `PATH`) with `args` in its own scope.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn spawn_app(&self, program: &str, args: &[&str]) -> Result<(), String>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,6 +180,10 @@ pub trait Trash {
     /// Deletes each top-level item through trash:///, one after another; a
     /// failed item is counted and the rest go on.
     async fn empty(&self) -> Result<TrashEmptied, TrashError>;
+    /// The sum of the top-level items' `standard::allocated-size` in
+    /// trash:/// (Phase 8 §12.2, group 11).
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 36
+    async fn allocated_size(&self) -> Result<u64, TrashError>;
 }
 
 pub trait FileChooserPrefs {
@@ -211,6 +226,128 @@ pub trait EnvProbe {
     fn fuse2(&self) -> bool;
     fn userns_restricted(&self) -> bool;
     fn python_nautilus(&self) -> bool;
+    /// `gnome-system-monitor` is in `PATH`.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn system_monitor(&self) -> bool;
+}
+
+/// The two signals the kill flow sends (§3.3).
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sig {
+    Term,
+    Kill,
+}
+
+/// What became of one signal.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Sent,
+    /// The process (with that start time) no longer exists, or is a zombie.
+    Gone,
+    /// EPERM: the process belongs to someone else.
+    NotOwned,
+    Failed(String),
+}
+
+/// Signals to one process identity, never to a bare pid that may have been
+/// reused (§3.3, D27).
+pub trait Signals {
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn send(&self, id: Identity, sig: Sig) -> Delivery;
+    /// The identity still names a running process; a zombie is not alive.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    fn alive(&self, id: Identity) -> bool;
+}
+
+/// Which systemd manager: the user's (session bus) or the system's.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnitBus {
+    User,
+    System,
+}
+
+impl UnitBus {
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub fn as_str(self) -> &'static str {
+        match self {
+            UnitBus::User => "user",
+            UnitBus::System => "system",
+        }
+    }
+}
+
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnitError {
+    /// polkit authorization was cancelled or refused.
+    Denied,
+    /// Any other error, or a job result other than `done`.
+    Failed(String),
+}
+
+/// A system socket unit: its `Socket.Listen` `(type, address)` pairs and the
+/// units it triggers (§6.5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SocketUnit {
+    pub id: String,
+    pub listen: Vec<(String, String)>,
+    pub triggers: Vec<String>,
+}
+
+/// The user and system systemd managers (§6.5).
+#[async_trait(?Send)]
+pub trait Units {
+    /// `KillUnit(unit, "all", signal)` on the user manager.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
+    async fn kill_unit(&self, unit: &str, signal: i32) -> Result<(), String>;
+    /// `StopUnit(unit, "replace")`, then its job's `JobRemoved` (at most
+    /// 30 s); on the system manager with ALLOW_INTERACTIVE_AUTHORIZATION.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    async fn stop_unit(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError>;
+    /// `(unit, ControlGroup)` of the user manager's `app-*.scope` and
+    /// `snap.*.scope` units.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
+    async fn scopes(&self) -> Result<Vec<(String, String)>, String>;
+    /// `ActiveState` of a loaded unit; `None` when it is not loaded.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    async fn active_state(&self, bus: UnitBus, unit: &str) -> Result<Option<String>, String>;
+    /// The system manager's active `*.socket` units.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    async fn system_sockets(&self) -> Result<Vec<SocketUnit>, String>;
+    /// `StopUnit`, `DisableUnitFiles([unit], false)` and `Reload` on the
+    /// user manager.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 37
+    async fn disable_user_unit(&self, unit: &str) -> Result<(), String>;
+    /// The user manager's `UnitRemoved` unit names, until the handle drops.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
+    fn watch_removed(&self, sink: Rc<dyn Fn(String)>) -> WatchHandle;
+}
+
+/// One desktop file the app index found (§6.4): its desktop id, where it
+/// is, its keys and the dpkg package that owns it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AppFile {
+    pub id: String,
+    pub path: PathBuf,
+    pub keys: DesktopKeys,
+    pub owner: Option<String>,
+}
+
+/// The desktop files of every `applications/` directory (§6.4).
+#[async_trait(?Send)]
+pub trait AppSource {
+    /// In XDG order, the first file of a desktop id wins and `Hidden=true`
+    /// ones are dropped; `owner` is the dpkg package.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    async fn scan(&self) -> Vec<AppFile>;
+    /// Calls `sink` when an `applications/` directory changes, until the
+    /// handle drops.
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    fn watch(&self, sink: Rc<dyn Fn()>) -> WatchHandle;
 }
 
 /// Sends a feature's internal (`_`) action back to it through the runtime.
@@ -295,6 +432,12 @@ pub struct Desktop {
     pub apps: Rc<dyn AppActivator>,
     pub unit: Rc<dyn ServiceUnit>,
     pub env: Rc<dyn EnvProbe>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub signals: Rc<dyn Signals>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+    pub units: Rc<dyn Units>,
+    #[cfg_attr(not(test), allow(dead_code))] // used by Task 15
+    pub apps_source: Rc<dyn AppSource>,
 }
 
 impl Desktop {
@@ -313,6 +456,9 @@ impl Desktop {
             apps: fake.clone(),
             unit: fake.clone(),
             env: fake.clone(),
+            signals: fake.clone(),
+            units: fake.clone(),
+            apps_source: fake.clone(),
         }
     }
 }
@@ -337,6 +483,9 @@ pub fn desktop_from_env(conn: &zbus::Connection) -> (Rc<Desktop>, Option<Rc<Fake
         apps: Rc::new(real::ZbusAppActivator::new(conn.clone())),
         unit: Rc::new(real::SystemdUnit::new(conn.clone())),
         env: Rc::new(real::RealEnv::new("/")),
+        signals: Rc::new(real::Unavailable),
+        units: Rc::new(real::Unavailable),
+        apps_source: Rc::new(real::Unavailable),
     };
     (Rc::new(desktop), None)
 }
@@ -374,6 +523,28 @@ mod tests {
         drop(handle);
         assert_eq!(count.get(), 1);
         drop(WatchHandle::none());
+    }
+
+    #[test]
+    fn the_fake_desktop_backs_the_app_management_ports() {
+        use futures_executor::block_on;
+        let fake = FakeDesktop::new();
+        let desktop = Desktop::fake(&fake);
+        fake.apply(&json!({"op": "desk_signals", "alive": [[7, 70]]}))
+            .unwrap();
+        fake.apply(&json!({"op": "desk_units", "system": [{"unit": "cups.socket"}]}))
+            .unwrap();
+        let id = Identity { pid: 7, start: 70 };
+        assert!(desktop.signals.alive(id));
+        assert_eq!(desktop.signals.send(id, Sig::Kill), Delivery::Sent);
+        assert!(!desktop.signals.alive(id));
+        assert_eq!(
+            block_on(desktop.units.active_state(UnitBus::System, "cups.socket")),
+            Ok(Some("active".to_string()))
+        );
+        assert!(block_on(desktop.apps_source.scan()).is_empty());
+        assert_eq!(UnitBus::System.as_str(), "system");
+        assert_eq!(serde_json::to_value(UnitBus::User).unwrap(), json!("user"));
     }
 
     #[test]

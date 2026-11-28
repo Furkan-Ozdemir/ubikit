@@ -3,6 +3,8 @@
 //! apps and environment probes. Session events, GNOME keybindings,
 //! PackageKit, the Trash and the file chooser preference live in
 //! `screensaver`, `keybindings`, `packagekit`, `trash` and `filechooser`.
+//! `Unavailable` stands in for the process signal, systemd unit and app
+//! source ports until their real sides land.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,7 +13,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use async_trait::async_trait;
 use gio::prelude::*;
 
-use super::{AppActivator, DesktopLauncher, EnvProbe, ServiceUnit, WallClock};
+use super::{
+    AppActivator, AppFile, AppSource, Delivery, DesktopLauncher, EnvProbe, ServiceUnit, Sig,
+    Signals, SocketUnit, UnitBus, UnitError, Units, WallClock, WatchHandle,
+};
+use ubikit_core::procs_kill::Identity;
 
 pub struct SystemClock;
 
@@ -55,6 +61,17 @@ impl DesktopLauncher for GioLauncher {
         let (args, app_id) = gio_launch(path)?;
         crate::launcher::spawn_scoped(Path::new("gio"), &args, Some(&app_id))
             .map_err(|e| e.to_string())
+    }
+
+    fn open_settings(&self, page: &str) -> Result<(), String> {
+        crate::launcher::open_settings(page).map_err(|e| e.to_string())
+    }
+
+    fn spawn_app(&self, program: &str, args: &[&str]) -> Result<(), String> {
+        let path = glib::find_program_in_path(program)
+            .ok_or_else(|| format!("{program} is not installed"))?;
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        crate::launcher::spawn_scoped(&path, &args, None).map_err(|e| e.to_string())
     }
 }
 
@@ -295,6 +312,71 @@ impl EnvProbe for RealEnv {
     fn python_nautilus(&self) -> bool {
         self.any_dir_has("/usr/lib", "nautilus/extensions-4/libnautilus-python.so")
     }
+
+    fn system_monitor(&self) -> bool {
+        glib::find_program_in_path("gnome-system-monitor").is_some()
+    }
+}
+
+/// The error of every `Unavailable` call.
+#[cfg_attr(not(test), allow(dead_code))] // used by Task 12
+const NOT_YET: &str = "not available yet";
+
+/// Stands in for the real process signals (Task 10), systemd units
+/// (Task 11) and app source (Task 15): every call fails, nothing is alive
+/// and nothing is found.
+pub struct Unavailable;
+
+impl Signals for Unavailable {
+    fn send(&self, _id: Identity, _sig: Sig) -> Delivery {
+        Delivery::Failed(NOT_YET.into())
+    }
+
+    fn alive(&self, _id: Identity) -> bool {
+        false
+    }
+}
+
+#[async_trait(?Send)]
+impl Units for Unavailable {
+    async fn kill_unit(&self, _unit: &str, _signal: i32) -> Result<(), String> {
+        Err(NOT_YET.into())
+    }
+
+    async fn stop_unit(&self, _bus: UnitBus, _unit: &str) -> Result<(), UnitError> {
+        Err(UnitError::Failed(NOT_YET.into()))
+    }
+
+    async fn scopes(&self) -> Result<Vec<(String, String)>, String> {
+        Err(NOT_YET.into())
+    }
+
+    async fn active_state(&self, _bus: UnitBus, _unit: &str) -> Result<Option<String>, String> {
+        Err(NOT_YET.into())
+    }
+
+    async fn system_sockets(&self) -> Result<Vec<SocketUnit>, String> {
+        Err(NOT_YET.into())
+    }
+
+    async fn disable_user_unit(&self, _unit: &str) -> Result<(), String> {
+        Err(NOT_YET.into())
+    }
+
+    fn watch_removed(&self, _sink: std::rc::Rc<dyn Fn(String)>) -> WatchHandle {
+        WatchHandle::none()
+    }
+}
+
+#[async_trait(?Send)]
+impl AppSource for Unavailable {
+    async fn scan(&self) -> Vec<AppFile> {
+        Vec::new()
+    }
+
+    fn watch(&self, _sink: std::rc::Rc<dyn Fn()>) -> WatchHandle {
+        WatchHandle::none()
+    }
 }
 
 #[cfg(test)]
@@ -391,6 +473,36 @@ mod tests {
             app_object_path("io.github.furkan.Ubikit.Scratchpad"),
             "/io/github/furkan/Ubikit/Scratchpad"
         );
+    }
+
+    #[test]
+    fn unavailable_ports_refuse_everything() {
+        use futures_executor::block_on;
+        // Nothing is ever signalled; the identity is made up.
+        let id = Identity {
+            pid: 4242,
+            start: 1,
+        };
+        assert_eq!(
+            Unavailable.send(id, Sig::Term),
+            Delivery::Failed(NOT_YET.into())
+        );
+        assert!(!Unavailable.alive(id));
+        assert_eq!(
+            block_on(Unavailable.kill_unit("app-x.scope", 15)),
+            Err(NOT_YET.into())
+        );
+        assert_eq!(
+            block_on(Unavailable.stop_unit(UnitBus::System, "cups.socket")),
+            Err(UnitError::Failed(NOT_YET.into()))
+        );
+        assert!(block_on(Unavailable.scopes()).is_err());
+        assert!(block_on(Unavailable.active_state(UnitBus::User, "x.service")).is_err());
+        assert!(block_on(Unavailable.system_sockets()).is_err());
+        assert!(block_on(Unavailable.disable_user_unit("x.service")).is_err());
+        drop(Unavailable.watch_removed(std::rc::Rc::new(|_| {})));
+        assert!(block_on(Unavailable.scan()).is_empty());
+        drop(AppSource::watch(&Unavailable, std::rc::Rc::new(|| {})));
     }
 
     #[test]

@@ -550,6 +550,9 @@ mod tests {
         fn python_nautilus(&self) -> bool {
             false
         }
+        fn system_monitor(&self) -> bool {
+            false
+        }
     }
 
     fn temp(name: &str) -> PathBuf {

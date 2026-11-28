@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Shared fixtures for the sound feature tests.
+//! Shared fixtures for the sound, monitor and app management feature tests.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
 use ubikit_core::catalog::schema_id;
-use ubikit_core::feature::{FeatureCtx, SettingWrite};
+use ubikit_core::feature::{Feature, FeatureCtx, InvokeError, SettingWrite};
 use ubikit_core::settings::{MemoryBackend, SettingValue, SettingsBackend};
 
+use super::blocking::InlineBlocking;
+use super::shared::{MgmtDeps, SharedFacts};
 use super::timer::{ManualTimer, Scheduler};
 use crate::app::Msg;
 use crate::audio::fake::FakeBackend;
 use crate::audio::hub::AudioHub;
 use crate::audio::{Change, Device, Snapshot, Stream, StreamId};
+use crate::desktop::fake::FakeDesktop;
+use crate::desktop::{Desktop, RecordingPost};
+use crate::metrics::fake::{FakeSnapshot, FakeSystem};
+use crate::metrics::hub::MetricsHub;
+use crate::metrics::{ManualTicker, QueueSpawner, Sources};
 
 pub type Timers = Rc<RefCell<Vec<(u64, &'static str, u64)>>>;
 
@@ -234,4 +243,242 @@ impl MonitorHarness {
 /// A /proc/stat with one core and the given busy and idle ticks.
 pub fn proc_stat(busy: u64, idle: u64) -> String {
     format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 {busy} 0 0 {idle} 0 0 0 0 0 0\n")
+}
+
+/// The pid `MgmtHarness` gives as the service's own (`MgmtDeps.own_pid`).
+pub const MGMT_OWN_PID: u32 = 4000;
+/// The uid `MgmtHarness` gives as the user's own (`MgmtDeps.own_uid`).
+pub const MGMT_OWN_UID: u32 = 1000;
+
+/// How many rounds `deliver` runs before it calls the posts a loop.
+const DELIVER_ROUNDS: usize = 1000;
+
+/// Numbers the harness directories of one test process.
+static MGMT_DIRS: AtomicU64 = AtomicU64::new(0);
+
+/// An app management test bench: the fake desktop, the fake system sources
+/// behind a hub on manual timers, a queue spawner, inline blocking jobs, a
+/// recording post, settings, and a temporary `home/` and `state/` (removed
+/// when the harness drops). Features get their ports from `deps()` and
+/// their post from `post`.
+pub struct MgmtHarness {
+    pub desk: Rc<FakeDesktop>,
+    pub desktop: Rc<Desktop>,
+    pub system: Rc<FakeSystem>,
+    pub hub: Rc<MetricsHub>,
+    /// The hub's ticker (sampling timers); `advance` does not run it.
+    pub ticker: Rc<ManualTicker>,
+    pub spawner: Rc<QueueSpawner>,
+    pub blocking: Rc<InlineBlocking>,
+    pub facts: Rc<SharedFacts>,
+    pub post: Rc<RecordingPost>,
+    pub settings: MemoryBackend,
+    pub writes: RefCell<Vec<SettingWrite>>,
+    pub root: PathBuf,
+    pub home: PathBuf,
+    pub state_dir: PathBuf,
+    pub own_pid: u32,
+    pub own_uid: u32,
+    /// Keeps the hub's channel open; its messages are the hub's own.
+    pub rx: async_channel::Receiver<Msg>,
+}
+
+impl Default for MgmtHarness {
+    fn default() -> Self {
+        MgmtHarness::new()
+    }
+}
+
+impl MgmtHarness {
+    pub fn new() -> MgmtHarness {
+        let desk = FakeDesktop::new();
+        let desktop = Rc::new(Desktop::fake(&desk));
+        let system = FakeSystem::new(FakeSnapshot::default());
+        let ticker = Rc::new(ManualTicker::default());
+        let spawner = Rc::new(QueueSpawner::default());
+        let mut src = Sources::fake(&system);
+        src.ticker = ticker.clone();
+        src.spawner = spawner.clone();
+        let (tx, rx) = async_channel::unbounded();
+        let hub = MetricsHub::new(src, tx);
+        let n = MGMT_DIRS.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!("ubk-mgmt-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (home, state_dir) = (root.join("home"), root.join("state"));
+        for dir in [&home, &state_dir] {
+            std::fs::create_dir_all(dir).expect("harness directory");
+        }
+        MgmtHarness {
+            desk,
+            desktop,
+            system,
+            hub,
+            ticker,
+            spawner,
+            blocking: Rc::new(InlineBlocking),
+            facts: Rc::new(SharedFacts::default()),
+            post: Rc::new(RecordingPost::default()),
+            settings: MemoryBackend::with_defaults(),
+            writes: RefCell::new(Vec::new()),
+            root,
+            home,
+            state_dir,
+            own_pid: MGMT_OWN_PID,
+            own_uid: MGMT_OWN_UID,
+            rx,
+        }
+    }
+
+    /// The ports a feature under test is built with.
+    pub fn deps(&self) -> MgmtDeps {
+        MgmtDeps {
+            desktop: self.desktop.clone(),
+            hub: self.hub.clone(),
+            facts: self.facts.clone(),
+            blocking: self.blocking.clone(),
+            spawner: self.spawner.clone(),
+            home: self.home.clone(),
+            state_dir: Some(self.state_dir.clone()),
+            own_pid: self.own_pid,
+            own_uid: self.own_uid,
+        }
+    }
+
+    pub fn ctx(&self) -> FeatureCtx<'_> {
+        FeatureCtx {
+            settings: &self.settings,
+            writes: &self.writes,
+        }
+    }
+
+    /// Applies staged writes like the runtime does after each call.
+    pub fn commit(&mut self) {
+        for w in self.writes.take() {
+            self.settings
+                .set(&w.schema, &w.key, w.value)
+                .expect("valid write");
+        }
+    }
+
+    /// Runs the queued futures, then invokes every posted `_` action on
+    /// `feature` in the order it was posted (committing the writes of each),
+    /// and again for what those posted, until nothing is left. Returns each
+    /// action with its result.
+    pub fn deliver(
+        &mut self,
+        feature: &mut dyn Feature,
+    ) -> Vec<(&'static str, Result<Value, InvokeError>)> {
+        let mut out = Vec::new();
+        for _ in 0..DELIVER_ROUNDS {
+            self.spawner.run();
+            let posts = self.post.take();
+            if posts.is_empty() {
+                return out;
+            }
+            for (action, args) in posts {
+                let result = futures_executor::block_on(feature.invoke(&self.ctx(), action, args));
+                self.commit();
+                out.push((action, result));
+            }
+        }
+        panic!("internal actions were still posting after {DELIVER_ROUNDS} rounds");
+    }
+
+    /// Moves the fake desktop's wall and monotonic clocks (firing its due
+    /// timers) and the fake system's clock by `ms`.
+    pub fn advance(&self, ms: u64) {
+        self.desk.advance_ms(ms);
+        self.system.advance(Duration::from_millis(ms));
+    }
+}
+
+impl Drop for MgmtHarness {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desktop::{Post, WallClock};
+    use async_trait::async_trait;
+    use serde_json::{json, Map};
+
+    /// Echoes `_` actions; `_twice` posts `_echo` once more.
+    struct Echo {
+        post: Rc<dyn Post>,
+        seen: Vec<String>,
+    }
+
+    #[async_trait(?Send)]
+    impl Feature for Echo {
+        fn id(&self) -> &'static str {
+            "echo"
+        }
+
+        async fn start(&mut self, _ctx: &FeatureCtx<'_>) -> Result<(), String> {
+            Ok(())
+        }
+
+        async fn stop(&mut self) {}
+
+        async fn invoke(
+            &mut self,
+            _ctx: &FeatureCtx<'_>,
+            action: &str,
+            args: Value,
+        ) -> Result<Value, InvokeError> {
+            self.seen.push(action.to_string());
+            if action == "_twice" {
+                self.post.post("_echo", json!({"from": "_twice"}));
+            }
+            Ok(args)
+        }
+
+        fn state(&self) -> Map<String, Value> {
+            Map::new()
+        }
+    }
+
+    #[test]
+    fn mgmt_harness_delivers_posts_in_order_and_cleans_up() {
+        let mut h = MgmtHarness::new();
+        let root = h.root.clone();
+        assert!(h.home.is_dir() && h.state_dir.is_dir());
+        let deps = h.deps();
+        assert!(Rc::ptr_eq(&deps.desktop, &h.desktop));
+        assert!(Rc::ptr_eq(&deps.hub, &h.hub));
+        deps.facts.bump_packages();
+        assert_eq!(h.facts.packages_changed(), 1, "the facts are shared");
+        let job = crate::features::blocking::blocking(&*deps.blocking, || 6 * 7);
+        let answer = Rc::new(std::cell::Cell::new(0));
+        let a = answer.clone();
+        deps.spawner
+            .spawn(Box::pin(async move { a.set(job.await) }));
+        h.spawner.run();
+        assert_eq!(answer.get(), 42, "jobs run inline, futures on the queue");
+        assert!(h.ticker.pending_once().is_empty() && h.rx.try_recv().is_err());
+        assert_eq!(deps.home, h.home);
+        assert_eq!(deps.state_dir.as_deref(), Some(h.state_dir.as_path()));
+        assert_eq!((deps.own_pid, deps.own_uid), (MGMT_OWN_PID, MGMT_OWN_UID));
+        let mut echo = Echo {
+            post: h.post.clone(),
+            seen: Vec::new(),
+        };
+        h.post.post("_one", json!(1));
+        h.post.post("_twice", json!(2));
+        let out = h.deliver(&mut echo);
+        assert_eq!(echo.seen, vec!["_one", "_twice", "_echo"]);
+        assert_eq!(out[2].0, "_echo");
+        assert_eq!(out[2].1.as_ref().unwrap(), &json!({"from": "_twice"}));
+        assert!(h.deliver(&mut echo).is_empty());
+        let wall = WallClock::now(&*h.desk);
+        h.advance(1500);
+        assert_eq!(WallClock::now(&*h.desk), wall + 1.5);
+        let other = MgmtHarness::new();
+        assert_ne!(other.root, root, "every harness has its own directories");
+        drop(h);
+        assert!(!root.exists(), "the directories go with the harness");
+    }
 }
