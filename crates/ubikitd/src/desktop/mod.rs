@@ -592,14 +592,12 @@ pub struct SocketUnit {
 #[async_trait(?Send)]
 pub trait Units {
     /// `KillUnit(unit, "all", signal)` on the user manager.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     async fn kill_unit(&self, unit: &str, signal: i32) -> Result<(), String>;
     /// `StopUnit(unit, "replace")`, then its job's `JobRemoved` (at most
     /// 30 s); on the system manager with ALLOW_INTERACTIVE_AUTHORIZATION.
     async fn stop_unit(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError>;
     /// `(unit, ControlGroup)` of the user manager's `app-*.scope`,
     /// `snap.*.scope` and `vte-spawn-*.scope` (terminal tab) units.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     async fn scopes(&self) -> Result<Vec<(String, String)>, String>;
     /// `ActiveState` of a loaded unit; `None` when it is not loaded.
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 40: no consumer planned (Task 12 report)
@@ -611,7 +609,6 @@ pub trait Units {
     #[cfg_attr(not(test), allow(dead_code))] // used by Task 37
     async fn disable_user_unit(&self, unit: &str) -> Result<(), String>;
     /// The user manager's `UnitRemoved` unit names, until the handle drops.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn watch_removed(&self, sink: Rc<dyn Fn(String)>) -> WatchHandle;
 }
 

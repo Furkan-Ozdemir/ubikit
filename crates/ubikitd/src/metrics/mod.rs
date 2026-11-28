@@ -175,10 +175,8 @@ pub trait SystemSource {
     /// per (inode, pid); other users' fds are never read.
     fn own_socket_inodes(&self) -> Vec<SocketOwner>;
     /// `/proc/<pid>/exe` of one of the user's own processes (else `None`).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn exe_path(&self, pid: u32) -> Option<PathBuf>;
     /// `argv[0]` of one of the user's own processes (else `None`).
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn cmdline_first(&self, pid: u32) -> Option<String>;
 }
 

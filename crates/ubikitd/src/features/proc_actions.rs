@@ -125,7 +125,6 @@ impl ProcActions {
     }
 
     /// Identities waiting for their grace to end.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     pub fn pending(&self) -> u32 {
         self.batches
             .borrow()

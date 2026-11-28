@@ -493,7 +493,6 @@ impl FakeSystem {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     fn own_pid(&self, pid: u32) -> bool {
         let snap = self.snap.borrow();
         snap.processes

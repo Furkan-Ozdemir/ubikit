@@ -124,7 +124,6 @@ fn emfile_text() -> String {
 struct FakeUnit {
     unit: String,
     #[serde(default)]
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     cgroup: String,
     #[serde(default = "active")]
     active: String,
@@ -315,7 +314,6 @@ fn not_loaded(unit: &str) -> String {
 
 /// The units `ListUnitsByPatterns([], ["app-*.scope", "snap.*.scope",
 /// "vte-spawn-*.scope"])` lists.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 16
 fn app_scope(unit: &str) -> bool {
     (unit.starts_with("app-") || unit.starts_with("snap.") || unit.starts_with("vte-spawn-"))
         && unit.ends_with(".scope")

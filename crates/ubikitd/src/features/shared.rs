@@ -71,7 +71,6 @@ pub struct MgmtDeps {
     pub own_pid: u32,
     pub own_uid: u32,
     /// The desktop app index (§6.4), one for every feature.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     pub apps: Rc<AppIndex>,
 }
 

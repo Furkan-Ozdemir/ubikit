@@ -20,7 +20,6 @@ use crate::metrics::Clock;
 /// How long a built index is reused (§6.4).
 pub const CACHE_MS: u64 = 60_000;
 
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 16
 #[derive(Clone, Debug, PartialEq)]
 pub struct App {
     /// The desktop id, `.desktop` included.
@@ -77,7 +76,6 @@ impl AppIndex {
     /// `CACHE_MS` and not invalidated, otherwise a fresh scan. A caller that
     /// comes while a scan runs waits for its list; if that scan is dropped
     /// (its job failed), the caller scans itself.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     pub async fn apps(&self) -> Rc<Vec<App>> {
         loop {
             if let Some(apps) = self.fresh() {
@@ -96,7 +94,6 @@ impl AppIndex {
 
     /// The app of `app_id` (a trailing `.desktop` is ignored) in the last
     /// list built, without scanning.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     pub fn by_app_id(&self, app_id: &str) -> Option<App> {
         let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
         self.apps
@@ -109,7 +106,6 @@ impl AppIndex {
     /// Watches the source while the handle lives (a running feature holds
     /// one): a change invalidates the index. Several handles share one
     /// source watch, which ends with the last of them.
-    #[cfg_attr(not(test), allow(dead_code))] // used by Task 16
     pub fn watch(&self) -> WatchHandle {
         self.watchers.set(self.watchers.get() + 1);
         if self.watchers.get() == 1 {

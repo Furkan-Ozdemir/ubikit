@@ -433,6 +433,14 @@ impl MetricsHub {
         self.st.borrow().plan.clone()
     }
 
+    /// An apps list is planned, so the process table is in use: whoever
+    /// else reads processes leaves releasing it to the hub (Phase 8 §8.2).
+    pub(crate) fn plans_processes(&self) -> bool {
+        let st = self.st.borrow();
+        let p = &st.plan;
+        p.has(Kind::ProcsCpu) || p.has(Kind::ProcsMem) || p.has(Kind::ProcsGpu)
+    }
+
     pub fn access(&self, cap: Capability) -> Access {
         self.readings.borrow().access.access(cap)
     }
@@ -1487,7 +1495,10 @@ impl MetricsHub {
             .collect()
     }
 
-    fn app_name(&self, key: &AppKey, comm: &str) -> String {
+    /// The display name of an app key: the desktop file's name of an app
+    /// (cached per id), the process name otherwise. `kill_process` names its
+    /// rows the same way (Phase 8 §8.2).
+    pub(crate) fn app_name(&self, key: &AppKey, comm: &str) -> String {
         match key {
             AppKey::Kernel => gettext("Kernel"),
             AppKey::Exe(c) => c.clone(),

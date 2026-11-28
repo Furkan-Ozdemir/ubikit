@@ -12,6 +12,7 @@ pub mod connected_devices;
 pub mod downloads;
 pub mod gnome;
 pub mod keep_awake;
+pub mod kill_process;
 pub mod mic_mute;
 pub mod mixer;
 pub mod monitor_access;
@@ -232,6 +233,10 @@ pub fn all(conn: &zbus::Connection, tx: &async_channel::Sender<Msg>) -> Built {
     features.push(Box::new(port_manager::PortManager::new(
         &mgmt,
         post(port_manager::ID),
+    )));
+    features.push(Box::new(kill_process::KillProcess::new(
+        &mgmt,
+        post(kill_process::ID),
     )));
     Built {
         features,
