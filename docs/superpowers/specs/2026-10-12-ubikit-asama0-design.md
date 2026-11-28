@@ -72,6 +72,8 @@ Gerekçeler:
 | **8. Uygulama yönetimi** | Güncellemeler, temizleyici, mesajlaşma indirmeleri, kaldırıcı, paket yöneticisi, port yöneticisi, süreç sonlandırma | PackageKit, apt/snap/flatpak, `ss` |
 | **9. Enerji/Ekran** | Ekran başına parlaklık, uykuda Bluetooth; **deneysel** fan kontrolü | logind, ddcutil, BlueZ, hwmon pwm + polkit |
 
+> **Karar (2026-11-28):** Aşama 8'in "mesajlaşma indirmeleri" maddesi yapılmadı (D2): Linux'ta güvenilir kaynak sinyali yok; ad tahmini temizleyicinin "asla tahmin etme" ilkesini bozar (ayrıntı: [Aşama 8 spec'i §1](2026-11-28-ubikit-asama8-uygulama-yonetimi-design.md)).
+
 > **Karar (2026-11-27):** Dynamic Island (eski Aşama 10, `island*`) tamamen kaldırıldı; kimlikler emekliye ayrıldı ve yeniden kullanılmaz.
 
 > **Karar (2026-10-14):** Aşama 4 (Klavye/Fare) yapılmayacak; sıra 5 → 3 → 6 → 7 → 8 → 9 → 10. `mouse_keyboard` grubundaki Aşama 4 girdileri katalogda uygulanmamış kalır ve Özellik Merkezi'nde "Planlanmadı" rozetiyle gösterilir (ayrıntı: [Aşama 5 spec'i §2](2026-10-14-ubikit-asama5-pano-dosyalar-design.md)).
