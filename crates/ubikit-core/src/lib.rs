@@ -19,6 +19,7 @@ pub mod schedule;
 pub mod scratchpad;
 pub mod settings;
 pub mod shelf;
+pub mod sockets;
 pub mod sound;
 pub mod text;
 pub mod toggles;
