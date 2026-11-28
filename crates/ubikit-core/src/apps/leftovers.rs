@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Leftover matching (spec §11.3–11.4, D37, D38, R§3.2): an entry name is
+//! an exact match (pre-checked), a related one (unchecked) or none.
+//! Shared vectors: tests/vectors/leftover-match.json.
+
+use std::path::{Component, Path, PathBuf};
+
+use crate::review::Critical;
+
+/// Tokens too common to tie an entry to an app (§11.4, verbatim).
+pub const GENERIC_TOKENS: &[&str] = &[
+    "gnome", "org", "com", "io", "net", "github", "gitlab", "desktop", "app", "apps", "linux",
+    "ubuntu", "snap", "flatpak", "config", "data", "cache", "share", "local", "state", "user",
+    "files", "settings", "client", "editor", "viewer", "player", "tools", "manager", "browser",
+    "electron", "mozilla",
+];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AppIdentity {
+    pub app_id: Option<String>,
+    pub desktop_stem: String,
+    pub package: Option<String>,
+    pub snap: Option<String>,
+    pub flatpak: Option<String>,
+    pub exec_base: Option<String>,
+    pub wm_class: Option<String>,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Candidates {
+    exact: Vec<String>,
+    tokens: Vec<String>,
+}
+
+/// Names shorter than this are never a related token (§11.4).
+const MIN_TOKEN: usize = 4;
+
+/// Extensions dropped before comparing (`foo.conf` ~ `foo`); a free
+/// "last dot" rule would turn `org.gnome.TextEditor.Devel` into the app id.
+const EXTENSIONS: &[&str] = &[
+    "desktop", "conf", "cfg", "ini", "json", "toml", "yaml", "yml", "xml", "log", "db", "sqlite",
+    "lock", "txt",
+];
+
+/// The app's identity names in lowercase ASCII, plus the normalized `Name`
+/// (spaces → `-` and → nothing) when at least 4 characters long. A name
+/// that is itself a generic token (`flatpak` as the Exec program, `Files`)
+/// is never an exact candidate.
+pub fn candidates(app: &AppIdentity) -> Candidates {
+    let mut names: Vec<String> = [
+        app.app_id.as_deref(),
+        Some(app.desktop_stem.as_str()),
+        app.package.as_deref(),
+        app.snap.as_deref(),
+        app.flatpak.as_deref(),
+        app.exec_base.as_deref(),
+        app.wm_class.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(str::to_ascii_lowercase)
+    .collect();
+    let words: Vec<String> = app
+        .name
+        .split_whitespace()
+        .map(str::to_ascii_lowercase)
+        .collect();
+    for joined in [words.join("-"), words.concat()] {
+        if joined.chars().count() >= MIN_TOKEN {
+            names.push(joined);
+        }
+    }
+    let mut c = Candidates::default();
+    for name in names {
+        if name.is_empty() || GENERIC_TOKENS.contains(&name.as_str()) {
+            continue;
+        }
+        for token in tokens(&name) {
+            if !c.tokens.contains(&token) {
+                c.tokens.push(token);
+            }
+        }
+        if !c.exact.contains(&name) {
+            c.exact.push(name);
+        }
+    }
+    c
+}
+
+/// The `-`/`_`/`.`/space separated parts that can tie names together:
+/// at least 4 characters and not generic.
+fn tokens(name: &str) -> impl Iterator<Item = String> + '_ {
+    name.split(['-', '_', '.', ' '])
+        .filter(|t| t.chars().count() >= MIN_TOKEN && !GENERIC_TOKENS.contains(t))
+        .map(str::to_string)
+}
+
+fn strip_extension(name: &str) -> &str {
+    match name.rsplit_once('.') {
+        Some((stem, ext))
+            if !stem.is_empty() && EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)) =>
+        {
+            stem
+        }
+        _ => name,
+    }
+}
+
+/// Reverse DNS (`org.gnome.TextEditor`, `com.vercel.cli`): three or more
+/// non-empty dot-separated parts.
+fn is_reverse_dns(name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    parts.len() >= 3 && parts.iter().all(|p| !p.is_empty())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Match {
+    Exact,
+    Related,
+    None,
+}
+
+/// Exact: the entry name (without its extension, ASCII case-insensitive)
+/// equals a candidate. Related: a token of it equals a candidate's token,
+/// except for reverse-DNS names, which match only exactly.
+pub fn matches(entry_name: &str, c: &Candidates) -> Match {
+    let full = entry_name.to_ascii_lowercase();
+    let stem = strip_extension(&full);
+    if c.exact.iter().any(|e| *e == full || e == stem) {
+        return Match::Exact;
+    }
+    if is_reverse_dns(stem) {
+        return Match::None;
+    }
+    if tokens(stem).any(|t| c.tokens.contains(&t)) {
+        Match::Related
+    } else {
+        Match::None
+    }
+}
+
+/// Exact for another installed app → that entry is not listed (Exact); related → kept unchecked with a note (Related).
+pub fn claimed_by_other(entry_name: &str, others: &[Candidates]) -> Match {
+    let mut claim = Match::None;
+    for other in others {
+        match matches(entry_name, other) {
+            Match::Exact => return Match::Exact,
+            Match::Related => claim = Match::Related,
+            Match::None => {}
+        }
+    }
+    claim
+}
+
+/// D37: the ancestor of `exec_abs` that is a direct child of $HOME, ~/Applications, ~/Downloads, ~/opt or ~/.local/opt,
+/// not critical, and related to the app's candidates; None → caller falls back to the Exec file itself.
+pub fn app_folder_candidate(
+    exec_abs: &Path,
+    home: &Path,
+    c: &Candidates,
+    critical: &Critical,
+) -> Option<PathBuf> {
+    if !exec_abs.is_absolute()
+        || !exec_abs.starts_with(home)
+        || exec_abs
+            .components()
+            .any(|p| matches!(p, Component::ParentDir | Component::CurDir))
+    {
+        return None;
+    }
+    let roots = [
+        home.to_path_buf(),
+        home.join("Applications"),
+        home.join("Downloads"),
+        home.join("opt"),
+        home.join(".local/opt"),
+    ];
+    // The deepest qualifying ancestor; the path's own bytes are kept.
+    exec_abs.ancestors().skip(1).find_map(|dir| {
+        let parent = dir.parent()?;
+        let name = dir.file_name()?.to_string_lossy();
+        let qualifies = roots.iter().any(|r| r == parent)
+            && !critical.contains(dir)
+            && matches(&name, c) != Match::None;
+        qualifies.then(|| dir.to_path_buf())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    #[derive(Deserialize, Default)]
+    #[serde(default)]
+    struct Identity {
+        app_id: Option<String>,
+        desktop_stem: String,
+        package: Option<String>,
+        snap: Option<String>,
+        flatpak: Option<String>,
+        exec_base: Option<String>,
+        wm_class: Option<String>,
+        name: String,
+    }
+
+    impl From<Identity> for AppIdentity {
+        fn from(i: Identity) -> AppIdentity {
+            AppIdentity {
+                app_id: i.app_id,
+                desktop_stem: i.desktop_stem,
+                package: i.package,
+                snap: i.snap,
+                flatpak: i.flatpak,
+                exec_base: i.exec_base,
+                wm_class: i.wm_class,
+                name: i.name,
+            }
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct Row {
+        entry: String,
+        app: Identity,
+        #[serde(default)]
+        others: Vec<Identity>,
+        expect: String,
+    }
+
+    #[test]
+    fn leftover_vectors() {
+        let text = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/vectors/leftover-match.json"
+        ));
+        let rows: Vec<Row> = serde_json::from_str(text).expect("vector file parses");
+        assert!(rows.len() >= 20, "{} rows", rows.len());
+        let mut seen = std::collections::BTreeSet::new();
+        for row in rows {
+            seen.insert(row.expect.clone());
+            let own = candidates(&row.app.into());
+            let others: Vec<Candidates> = row
+                .others
+                .into_iter()
+                .map(|o| candidates(&o.into()))
+                .collect();
+            let claimed = claimed_by_other(&row.entry, &others);
+            match row.expect.as_str() {
+                "claimed" => assert_eq!(claimed, Match::Exact, "{}", row.entry),
+                expect => {
+                    let want = match expect {
+                        "exact" => Match::Exact,
+                        "related" => Match::Related,
+                        "none" => Match::None,
+                        other => panic!("bad expect {other}"),
+                    };
+                    assert_eq!(matches(&row.entry, &own), want, "{}", row.entry);
+                    assert_ne!(claimed, Match::Exact, "{}", row.entry);
+                }
+            }
+        }
+        let all: std::collections::BTreeSet<String> = ["claimed", "exact", "none", "related"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(seen, all);
+    }
+
+    #[test]
+    fn generic_tokens_are_the_spec_list() {
+        assert_eq!(GENERIC_TOKENS.len(), 32);
+        for t in GENERIC_TOKENS {
+            assert_eq!(*t, t.to_ascii_lowercase());
+            let only = Candidates {
+                exact: vec![],
+                tokens: vec![t.to_string()],
+            };
+            assert_eq!(matches(t, &only), Match::None, "{t}");
+        }
+    }
+
+    #[test]
+    fn related_claim_by_another_app_is_reported() {
+        let other = candidates(&AppIdentity {
+            desktop_stem: "texmaker".into(),
+            name: "Texmaker".into(),
+            ..AppIdentity::default()
+        });
+        assert_eq!(
+            claimed_by_other("texmaker-backup", std::slice::from_ref(&other)),
+            Match::Related
+        );
+        assert_eq!(
+            claimed_by_other("texmaker", std::slice::from_ref(&other)),
+            Match::Exact
+        );
+        assert_eq!(claimed_by_other("unrelated", &[other]), Match::None);
+        assert_eq!(claimed_by_other("texmaker", &[]), Match::None);
+    }
+
+    const HOME: &str = "/home/u";
+
+    fn critical() -> Critical {
+        let dirs: Vec<PathBuf> = [
+            "Desktop",
+            "Documents",
+            "Downloads",
+            "Music",
+            "Pictures",
+            "Videos",
+        ]
+        .iter()
+        .map(|d| Path::new(HOME).join(d))
+        .collect();
+        Critical::new(Path::new(HOME), &dirs, &|p: &Path| Some(p.to_path_buf()))
+    }
+
+    fn folder(exec: &Path, name: &str, exec_base: &str) -> Option<PathBuf> {
+        let c = candidates(&AppIdentity {
+            desktop_stem: name.into(),
+            exec_base: Some(exec_base.into()),
+            name: name.into(),
+            ..AppIdentity::default()
+        });
+        app_folder_candidate(exec, Path::new(HOME), &c, &critical())
+    }
+
+    #[test]
+    fn app_folder_rules() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(
+            folder(
+                &p("/home/u/Downloads/ubk-accept/run.sh"),
+                "ubk-accept",
+                "run.sh"
+            ),
+            Some(p("/home/u/Downloads/ubk-accept"))
+        );
+        assert_eq!(
+            folder(&p("/home/u/Downloads/run.sh"), "ubk-accept", "run.sh"),
+            None
+        );
+        assert_eq!(folder(&p("/home/u/.config/x/run"), "x-tool", "run"), None);
+        // Each root, at any depth below the direct child.
+        assert_eq!(
+            folder(
+                &p("/home/u/Applications/Krita-App/bin/krita"),
+                "Krita",
+                "krita"
+            ),
+            Some(p("/home/u/Applications/Krita-App"))
+        );
+        assert_eq!(
+            folder(&p("/home/u/opt/zoom/zoom"), "Zoom Meetings", "zoom"),
+            Some(p("/home/u/opt/zoom"))
+        );
+        assert_eq!(
+            folder(
+                &p("/home/u/.local/opt/blender-4.2/blender"),
+                "Blender",
+                "blender"
+            ),
+            Some(p("/home/u/.local/opt/blender-4.2"))
+        );
+        assert_eq!(
+            folder(
+                &p("/home/u/pycharm-2024/bin/pycharm.sh"),
+                "PyCharm",
+                "pycharm.sh"
+            ),
+            Some(p("/home/u/pycharm-2024"))
+        );
+        // A folder whose name is unrelated to the app is not offered.
+        assert_eq!(
+            folder(&p("/home/u/Downloads/stuff/run.sh"), "ubk-accept", "run.sh"),
+            None
+        );
+        // Never outside $HOME, never critical, never through `..`.
+        assert_eq!(folder(&p("/opt/zoom/zoom"), "Zoom", "zoom"), None);
+        assert_eq!(
+            folder(&p("/home/u/Downloads/../zoom/zoom"), "Zoom", "zoom"),
+            None
+        );
+        assert_eq!(folder(&p("/home/u/.ssh/zoom/zoom"), "Zoom", "zoom"), None);
+        assert_eq!(folder(&p("relative/zoom/zoom"), "Zoom", "zoom"), None);
+        assert_eq!(folder(&p("/home/u/zoom"), "Zoom", "zoom"), None);
+        // `Applications` itself is critical even when it matches by name.
+        assert_eq!(
+            folder(&p("/home/u/Applications/run"), "Applications", "run"),
+            None
+        );
+    }
+
+    #[test]
+    fn app_folder_keeps_raw_bytes() {
+        // Review Focus 4: a non-UTF-8 folder name comes back byte for byte.
+        let mut raw = b"/home/u/Downloads/\xffubk-accept".to_vec();
+        let dir = PathBuf::from(OsStr::from_bytes(&raw));
+        raw.extend_from_slice(b"/run.sh");
+        let exec = PathBuf::from(OsStr::from_bytes(&raw));
+        let got = folder(&exec, "ubk-accept", "run.sh").expect("related by a token");
+        assert_eq!(got.as_os_str().as_bytes(), dir.as_os_str().as_bytes());
+    }
+
+    #[test]
+    fn candidates_drop_generic_exact_names_and_keep_short_ids() {
+        let c = candidates(&AppIdentity {
+            desktop_stem: "vlc".into(),
+            exec_base: Some("flatpak".into()),
+            name: "Files".into(),
+            ..AppIdentity::default()
+        });
+        assert_eq!(matches("vlc", &c), Match::Exact);
+        assert_eq!(matches("VLC", &c), Match::Exact);
+        assert_eq!(matches("flatpak", &c), Match::None);
+        assert_eq!(matches("files", &c), Match::None);
+    }
+}
