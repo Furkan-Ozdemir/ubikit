@@ -6,11 +6,15 @@
 //! manager carries ALLOW_INTERACTIVE_AUTHORIZATION, so systemd's own polkit
 //! prompt does the authorization; reads need none. A stop waits for its
 //! job's `JobRemoved` (subscribed before the call, at most `JOB_TIMEOUT`).
-//! Before any call a unit name is checked, and each operation takes only
-//! its own unit types (D28a, `procs_kill::unit_allowed`): `KillUnit` app
-//! scopes, a system stop services and sockets (a socket only when none of
-//! its `Triggers` is refused), a user stop or disable services; the D28
-//! protected and the refused units never.
+//! Each operation takes only its own unit types (D28a,
+//! `procs_kill::unit_allowed`): `KillUnit` app scopes, a system stop
+//! services and sockets (a socket only when none of its `Triggers` is
+//! refused), a user stop or disable services; the D28 protected and the
+//! refused units never. The client's name is checked before any call; then,
+//! before the write, the loaded unit is looked up without authorization and
+//! its `Id` and every one of its `Names` must pass too, so an alias
+//! (`udev.service` → `systemd-udevd.service`) cannot reach a protected unit.
+//! A unit that is not loaded is refused.
 //! `watch_removed` subscribes asynchronously: a `UnitRemoved` sent before
 //! its match rule is in place (one bus round trip) is missed, so a caller
 //! that watches and then acts keeps its own fallback (§8.3: the processes
@@ -221,19 +225,39 @@ async fn unit_path(manager: &zbus::Proxy<'_>, unit: &str) -> zbus::Result<Option
     }
 }
 
-/// A loaded socket's `Unit.Triggers`; an unloaded one cannot be checked.
-async fn socket_triggers(
+/// The loaded unit `unit` names (it may be an alias), when its `Id` and
+/// every one of its `Names` pass `unit_allowed` for each of `ops`, and a
+/// socket only when none of its `Triggers` is refused (stopping a socket
+/// stops what it triggers). A unit that is not loaded is refused: there is
+/// nothing to stop, and its real names cannot be checked. Every read is
+/// non-interactive; the name itself was checked before (`check_target`).
+async fn resolve(
     manager: &zbus::Proxy<'_>,
     conn: &zbus::Connection,
     unit: &str,
-) -> Result<Vec<String>, String> {
+    ops: &[UnitOp],
+) -> Result<OwnedObjectPath, String> {
+    const UNIT: &str = "org.freedesktop.systemd1.Unit";
     let path = unit_path(manager, unit)
         .await
         .map_err(text)?
         .ok_or_else(|| format!("Unit {unit} not loaded."))?;
-    property::<Vec<String>>(conn, &path, "org.freedesktop.systemd1.Unit", "Triggers")
-        .await
-        .map_err(text)
+    let id: String = property(conn, &path, UNIT, "Id").await.map_err(text)?;
+    let names: Vec<String> = property(conn, &path, UNIT, "Names").await.map_err(text)?;
+    for name in std::iter::once(&id).chain(&names) {
+        if ops.iter().any(|op| !unit_allowed(*op, name)) {
+            return Err(format!("{unit} is {name}, which may not be changed"));
+        }
+    }
+    if id.ends_with(".socket") {
+        let triggers: Vec<String> = property(conn, &path, UNIT, "Triggers")
+            .await
+            .map_err(text)?;
+        if let Some(t) = triggers.iter().find(|t| unit_refused(t)) {
+            return Err(format!("{unit} triggers {t}, which may not be stopped"));
+        }
+    }
+    Ok(path)
 }
 
 /// `Subscribe` or `Unsubscribe` on the user manager, in the background.
@@ -302,26 +326,22 @@ impl ZbusUnits {
 
     /// `StopUnit(unit, "replace")`, then the `result` of its job's
     /// `JobRemoved`.
-    async fn stop(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError> {
-        let op = match bus {
+    /// `also` are further operations the unit must allow (a disable).
+    async fn stop(&self, bus: UnitBus, unit: &str, also: &[UnitOp]) -> Result<(), UnitError> {
+        let mut ops = vec![match bus {
             UnitBus::System => UnitOp::StopSystem,
             UnitBus::User => UnitOp::StopUser,
-        };
-        check_target(op, unit).map_err(UnitError::Failed)?;
+        }];
+        ops.extend_from_slice(also);
+        for op in &ops {
+            check_target(*op, unit).map_err(UnitError::Failed)?;
+        }
         let failed = |e: zbus::Error| UnitError::Failed(text(e));
         let conn = self.conn(bus).await.map_err(failed)?;
         let manager = manager(&conn).await.map_err(failed)?;
-        if unit.ends_with(".socket") {
-            // Stopping a socket stops what it triggers.
-            let triggers = socket_triggers(&manager, &conn, unit)
-                .await
-                .map_err(UnitError::Failed)?;
-            if let Some(t) = triggers.iter().find(|t| unit_refused(t)) {
-                return Err(UnitError::Failed(format!(
-                    "{unit} triggers {t}, which may not be stopped"
-                )));
-            }
-        }
+        resolve(&manager, &conn, unit, &ops)
+            .await
+            .map_err(UnitError::Failed)?;
         // Before the call: the job may end before its reply arrives.
         let mut removed = manager.receive_signal("JobRemoved").await.map_err(failed)?;
         let job: OwnedObjectPath = call(
@@ -363,13 +383,14 @@ impl Units for ZbusUnits {
     async fn kill_unit(&self, unit: &str, signal: i32) -> Result<(), String> {
         check_target(UnitOp::Kill, unit)?;
         let manager = manager(&self.session).await.map_err(text)?;
+        resolve(&manager, &self.session, unit, &[UnitOp::Kill]).await?;
         call::<_, ()>(&manager, "KillUnit", false, &(unit, "all", signal))
             .await
             .map_err(text)
     }
 
     async fn stop_unit(&self, bus: UnitBus, unit: &str) -> Result<(), UnitError> {
-        self.stop(bus, unit).await
+        self.stop(bus, unit, &[]).await
     }
 
     async fn scopes(&self) -> Result<Vec<(String, String)>, String> {
@@ -439,11 +460,12 @@ impl Units for ZbusUnits {
     }
 
     async fn disable_user_unit(&self, unit: &str) -> Result<(), String> {
-        check_target(UnitOp::DisableUser, unit)?;
-        self.stop(UnitBus::User, unit).await.map_err(|e| match e {
-            UnitError::Denied => "authorization was refused".to_string(),
-            UnitError::Failed(text) => text,
-        })?;
+        self.stop(UnitBus::User, unit, &[UnitOp::DisableUser])
+            .await
+            .map_err(|e| match e {
+                UnitError::Denied => "authorization was refused".to_string(),
+                UnitError::Failed(text) => text,
+            })?;
         let manager = manager(&self.session).await.map_err(text)?;
         call::<_, Vec<(String, String, String)>>(
             &manager,
@@ -531,6 +553,15 @@ mod tests {
     struct Row {
         name: &'static str,
         active: &'static str,
+    }
+
+    /// The fake's alias symlinks, as on Ubuntu 24.04.
+    fn aliases(name: &str) -> &'static [&'static str] {
+        match name {
+            "systemd-udevd.service" => &["udev.service"],
+            "getty@tty3.service" => &["autovt@tty3.service"],
+            _ => &[],
+        }
     }
 
     impl Row {
@@ -679,7 +710,7 @@ mod tests {
                 .push(format!("GetUnit {name} {}", flag_text(&header)));
             self.rows
                 .iter()
-                .find(|r| r.name == name)
+                .find(|r| r.name == name || aliases(r.name).contains(&name.as_str()))
                 .map(Row::path)
                 .ok_or_else(|| SdError::NoSuchUnit(format!("Unit {name} not loaded.")))
         }
@@ -728,12 +759,26 @@ mod tests {
     }
 
     struct FakeUnit {
+        id: String,
         active: String,
         triggers: Vec<String>,
     }
 
     #[zbus::interface(name = "org.freedesktop.systemd1.Unit")]
     impl FakeUnit {
+        #[zbus(property)]
+        fn id(&self) -> String {
+            self.id.clone()
+        }
+
+        /// The Id and every alias.
+        #[zbus(property)]
+        fn names(&self) -> Vec<String> {
+            let mut names = vec![self.id.clone()];
+            names.extend(aliases(&self.id).iter().map(|a| a.to_string()));
+            names
+        }
+
         #[zbus(property)]
         fn active_state(&self) -> String {
             self.active.clone()
@@ -819,6 +864,26 @@ mod tests {
                 name: "helper.socket",
                 active: "inactive",
             },
+            Row {
+                name: "cups.service",
+                active: "active",
+            },
+            Row {
+                name: "orphan.service",
+                active: "active",
+            },
+            Row {
+                name: "postgresql@16-main.service",
+                active: "active",
+            },
+            Row {
+                name: "systemd-udevd.service",
+                active: "active",
+            },
+            Row {
+                name: "getty@tty3.service",
+                active: "active",
+            },
         ];
         let manager = FakeManager {
             log: log.clone(),
@@ -843,6 +908,7 @@ mod tests {
                 .serve_at(
                     row.path(),
                     FakeUnit {
+                        id: row.name.to_string(),
                         active: row.active.to_string(),
                         triggers,
                     },
@@ -904,7 +970,9 @@ mod tests {
         assert_eq!(
             log.lines(),
             [
+                format!("GetUnit {} [no-auto-start]", SCOPES[0].0),
                 format!("KillUnit {} all 15 [no-auto-start]", SCOPES[0].0),
+                format!("GetUnit {} [no-auto-start]", SCOPES[0].0),
                 format!("KillUnit {} all 9 [no-auto-start]", SCOPES[0].0),
             ]
         );
@@ -928,7 +996,9 @@ mod tests {
         assert_eq!(
             log.lines(),
             [
+                "GetUnit cups.service [no-auto-start]",
                 "StopUnit cups.service replace [no-auto-start,interactive]",
+                "GetUnit pipewire.service [no-auto-start]",
                 "StopUnit pipewire.service replace [no-auto-start]",
             ]
         );
@@ -1033,6 +1103,7 @@ mod tests {
         assert_eq!(
             log.lines(),
             [
+                "GetUnit orphan.service [no-auto-start]",
                 "StopUnit orphan.service replace [no-auto-start]",
                 "DisableUnitFiles [orphan.service] false [no-auto-start]",
                 "Reload [no-auto-start]",
@@ -1199,7 +1270,10 @@ mod tests {
         run(units.kill_unit(SCOPES[1].0, 15)).unwrap();
         assert_eq!(
             log.lines(),
-            [format!("KillUnit {} all 15 [no-auto-start]", SCOPES[1].0)]
+            [
+                format!("GetUnit {} [no-auto-start]", SCOPES[1].0),
+                format!("KillUnit {} all 15 [no-auto-start]", SCOPES[1].0),
+            ]
         );
     }
 
@@ -1244,6 +1318,7 @@ mod tests {
         assert_eq!(
             log.lines(),
             [
+                "GetUnit postgresql@16-main.service [no-auto-start]",
                 "StopUnit postgresql@16-main.service replace [no-auto-start,interactive]",
                 "GetUnit cups.socket [no-auto-start]",
                 "StopUnit cups.socket replace [no-auto-start,interactive]",
@@ -1301,5 +1376,32 @@ mod tests {
             assert!(run(units.disable_user_unit(unit)).is_err(), "{unit}");
         }
         assert!(log.lines().is_empty(), "{:?}", log.lines());
+    }
+
+    #[test]
+    fn aliases_of_protected_units_and_unloaded_units_are_refused() {
+        let Some(bus) = private_bus() else {
+            return eprintln!("skipped: dbus-daemon not found");
+        };
+        let (_server, log) = serve(&bus.1, DONE);
+        let units = units(&bus.1);
+        // udev.service → systemd-udevd.service, autovt@tty3 → getty@tty3.
+        for unit in ["udev.service", "autovt@tty3.service", "missing.service"] {
+            assert!(
+                matches!(
+                    run(units.stop_unit(UnitBus::System, unit)),
+                    Err(UnitError::Failed(_))
+                ),
+                "{unit}"
+            );
+            assert!(run(units.disable_user_unit(unit)).is_err(), "{unit}");
+        }
+        assert!(run(units.kill_unit("app-gone-1.scope", 15)).is_err());
+        let lookups: Vec<String> = ["udev.service", "autovt@tty3.service", "missing.service"]
+            .iter()
+            .flat_map(|u| vec![format!("GetUnit {u} [no-auto-start]"); 2])
+            .chain(["GetUnit app-gone-1.scope [no-auto-start]".to_string()])
+            .collect();
+        assert_eq!(log.lines(), lookups);
     }
 }
