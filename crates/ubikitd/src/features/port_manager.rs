@@ -11,7 +11,7 @@
 //! bumped by `start` and `stop`) and, for kills and stops, its token, so a
 //! result from before a restart never applies.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use async_trait::async_trait;
@@ -67,6 +67,37 @@ fn moved() -> InvokeError {
     InvokeError::Failed(gettext("The port no longer belongs to this process."))
 }
 
+fn stale() -> InvokeError {
+    InvokeError::Failed(gettext(
+        "This confirmation is no longer valid. Review the current items and confirm again.",
+    ))
+}
+
+fn in_progress() -> InvokeError {
+    InvokeError::Failed(gettext("This is already in progress."))
+}
+
+/// What a confirmation may act on: a row of the last `list` (I1, I2).
+struct ListedRow {
+    own: bool,
+    owner: Option<Identity>,
+    unit: Option<String>,
+    stoppable: bool,
+}
+
+/// The last `list` reply, by inode, and the `rev` it was shown under.
+struct Listed {
+    rev: u64,
+    rows: BTreeMap<u64, ListedRow>,
+}
+
+/// A kill or a stop in flight.
+#[derive(PartialEq)]
+enum Target {
+    Kill(Identity),
+    Stop(String),
+}
+
 /// One `list` row (§15.2).
 #[derive(Serialize)]
 struct Row {
@@ -96,16 +127,21 @@ struct Row {
     stoppable: Option<bool>,
 }
 
-/// The socket unit listening where `l` listens: its `Listen` holds
-/// `"<addr>:<port>"`, `"[::]:<port>"` or the bare port.
+/// The socket unit listening where `l` listens: a stream `Listen` for TCP
+/// (a datagram one for UDP) holding `"<addr>:<port>"`, `"[::]:<port>"` or
+/// the bare port.
 fn socket_unit<'a>(units: &'a [SocketUnit], l: &Listener) -> Option<&'a SocketUnit> {
     let exact = sockets::display(&l.addr, l.port);
     let any6 = format!("[::]:{}", l.port);
     let bare = l.port.to_string();
+    let kinds: &[&str] = match l.proto {
+        Proto::Tcp | Proto::Tcp6 => &["Stream", "ListenStream"],
+        Proto::Udp | Proto::Udp6 => &["Datagram", "ListenDatagram"],
+    };
     units.iter().find(|u| {
-        u.listen
-            .iter()
-            .any(|(_, a)| *a == exact || *a == any6 || *a == bare)
+        u.listen.iter().any(|(kind, a)| {
+            kinds.contains(&kind.as_str()) && (*a == exact || *a == any6 || *a == bare)
+        })
     })
 }
 
@@ -129,14 +165,13 @@ pub struct PortManager {
     count: Option<u32>,
     own: Option<u32>,
     rev: u64,
-    /// Tokens of the kills and stops in flight.
-    working: BTreeSet<u64>,
+    /// The kills and stops in flight, by token.
+    working: BTreeMap<u64, Target>,
     last: Option<Value>,
     /// The system's active socket units, and when they were last asked for.
     units: Vec<SocketUnit>,
     units_asked: Option<Mono>,
-    /// inode → `own` of the last list.
-    listed: BTreeMap<u64, bool>,
+    listed: Option<Listed>,
 }
 
 impl PortManager {
@@ -158,11 +193,11 @@ impl PortManager {
             count: None,
             own: None,
             rev: 0,
-            working: BTreeSet::new(),
+            working: BTreeMap::new(),
             last: None,
             units: Vec::new(),
             units_asked: None,
-            listed: BTreeMap::new(),
+            listed: None,
         }
     }
 
@@ -178,10 +213,24 @@ impl PortManager {
             get_bool(ctx.settings, &schema, APP_MGMT_SHOW_IN_PANEL).unwrap_or(true);
     }
 
-    fn token(&mut self) -> u64 {
+    fn token(&mut self, target: Target) -> u64 {
         self.next_token += 1;
-        self.working.insert(self.next_token);
+        self.working.insert(self.next_token, target);
         self.next_token
+    }
+
+    /// The row `args.inode` of the last list, when `args.rev` is the `rev`
+    /// that list was shown under and nothing changed since (D17).
+    fn listed_row(
+        &self,
+        args: &Value,
+        inode: Option<u64>,
+    ) -> Result<Option<&ListedRow>, InvokeError> {
+        let rev = u64_arg(args, "rev")?;
+        match &self.listed {
+            Some(l) if l.rev == rev && rev == self.rev => Ok(inode.and_then(|i| l.rows.get(&i))),
+            _ => Err(stale()),
+        }
     }
 
     fn finish(&mut self, action: &str, outcome: &str, message: Option<String>) {
@@ -256,7 +305,11 @@ impl PortManager {
                 holders.sort_by_key(|o| o.pid);
                 holders.dedup_by_key(|o| o.pid);
                 let owner = holders.first();
-                let unit = socket_unit(&self.units, l);
+                // "Stop service" is for other users' ports only (§7.3).
+                let unit = owner
+                    .is_none()
+                    .then(|| socket_unit(&self.units, l))
+                    .flatten();
                 Row {
                     proto: l.proto,
                     address: l.addr.to_string(),
@@ -291,10 +344,29 @@ impl PortManager {
     fn list(&mut self) -> Result<Vec<Value>, InvokeError> {
         let owners = self.deps.hub.sources().system.own_socket_inodes();
         let rows = self.rows_with(owners)?;
-        self.listed = rows
+        let listed = rows
             .iter()
-            .filter_map(|r| Some((r["inode"].as_u64()?, r["own"].as_bool()?)))
+            .filter_map(|r| {
+                let owner = match (r["pid"].as_u64(), r["start"].as_u64()) {
+                    (Some(pid), Some(start)) => Some(Identity {
+                        pid: u32::try_from(pid).ok()?,
+                        start,
+                    }),
+                    _ => None,
+                };
+                let row = ListedRow {
+                    own: r["own"] == true,
+                    owner,
+                    unit: r["unit"].as_str().map(str::to_string),
+                    stoppable: r["stoppable"] == true,
+                };
+                Some((r["inode"].as_u64()?, row))
+            })
             .collect();
+        self.listed = Some(Listed {
+            rev: self.rev,
+            rows: listed,
+        });
         self.count = Some(rows.len() as u32);
         self.own = Some(rows.iter().filter(|r| r["own"] == true).count() as u32);
         self.refresh_units();
@@ -311,22 +383,28 @@ impl PortManager {
             "kill" => Sig::Kill,
             _ => return Err(invalid("signal")),
         };
+        let id = Identity { pid, start };
+        // I1: only the owner of a row the user was shown.
+        let Some(row) = self.listed_row(args, Some(inode))? else {
+            return Err(moved());
+        };
+        if !row.own {
+            return Err(needed());
+        }
+        if row.owner != Some(id) {
+            return Err(moved());
+        }
+        // I3: the same confirmation from the card and the page runs once.
+        if self.working.values().any(|t| *t == Target::Kill(id)) {
+            return Err(in_progress());
+        }
+        // The socket is still that process's.
         let owners = self.deps.hub.sources().system.own_socket_inodes();
-        let holder = owners
+        let Some(holder) = owners
             .iter()
-            .find(|o| o.inode == inode && o.pid == pid && o.start == start);
-        // Whose port it is: a holder now, else what the last list showed.
-        let Some(holder) = holder else {
-            let held_by_us = owners.iter().any(|o| o.inode == inode);
-            let listed = self.listed.get(&inode).copied();
-            let ours_pid = owners.iter().any(|o| o.pid == pid && o.start == start);
-            return Err(
-                if held_by_us || (listed != Some(false) && (ours_pid || listed == Some(true))) {
-                    moved()
-                } else {
-                    needed()
-                },
-            );
+            .find(|o| o.inode == inode && o.pid == pid && o.start == start)
+        else {
+            return Err(moved());
         };
         // F-31: the identity and name of the holder; an own process is
         // never a kernel thread, so the ppid does not matter.
@@ -340,22 +418,44 @@ impl PortManager {
         if protected_reason(&sample, self.deps.own_pid).is_some() {
             return Err(needed());
         }
-        let token = self.token();
-        self.actions
-            .start(self.gen, token, "kill", vec![Identity { pid, start }], sig);
+        let token = self.token(Target::Kill(id));
+        self.actions.start(self.gen, token, "kill", vec![id], sig);
         Ok(())
     }
 
     fn stop_service(&mut self, args: &Value) -> Result<(), InvokeError> {
         confirmed(args)?;
         let unit = str_arg(args, "unit")?;
+        self.listed_row(args, None)?;
+        // I2: only a unit a row of the last list named.
+        let rows = self.listed.as_ref().map(|l| &l.rows);
+        let Some(row) = rows
+            .into_iter()
+            .flat_map(|r| r.values())
+            .find(|r| !r.own && r.unit.as_deref() == Some(unit))
+        else {
+            return Err(invalid("unit"));
+        };
         let Some(socket) = self.units.iter().find(|u| u.id == unit) else {
             return Err(invalid("unit"));
         };
         let order = stop_order(socket);
+        if !row.stoppable {
+            return Err(InvokeError::Failed(gettext(
+                "This service can't be stopped.",
+            )));
+        }
         refuse_protected_units(&order)?;
         let unit = socket.id.clone();
-        let token = self.token();
+        // I3: one request (one polkit prompt) per unit at a time.
+        if self
+            .working
+            .values()
+            .any(|t| *t == Target::Stop(unit.clone()))
+        {
+            return Err(in_progress());
+        }
+        let token = self.token(Target::Stop(unit.clone()));
         stop_units(
             self.deps.desktop.units.clone(),
             self.deps.spawner.clone(),
@@ -370,7 +470,7 @@ impl PortManager {
 
     fn on_killed(&mut self, args: &Value) {
         let Some(token) = token_arg(args) else { return };
-        if gen_of(args) != Some(self.gen) || !self.working.remove(&token) {
+        if gen_of(args) != Some(self.gen) || self.working.remove(&token).is_none() {
             return;
         }
         let nonempty = |k: &str| args[k].as_array().is_some_and(|a| !a.is_empty());
@@ -387,7 +487,7 @@ impl PortManager {
 
     fn on_unit(&mut self, args: &Value) {
         let Some(token) = token_arg(args) else { return };
-        if gen_of(args) != Some(self.gen) || !self.working.remove(&token) {
+        if gen_of(args) != Some(self.gen) || self.working.remove(&token).is_none() {
             return;
         }
         let outcome = if args["outcome"] == "done" {
@@ -436,7 +536,7 @@ impl Feature for PortManager {
         self.last = None;
         self.units.clear();
         self.units_asked = None;
-        self.listed.clear();
+        self.listed = None;
     }
 
     async fn settings_changed(&mut self, ctx: &FeatureCtx<'_>) {
@@ -494,6 +594,7 @@ mod tests {
     use futures_executor::block_on;
     use serde_json::json;
     use ubikit_core::catalog::schema_id;
+    use ubikit_core::procs_kill::KILL_GRACE_MS;
     use ubikit_core::settings::{SettingValue, SettingsBackend, PM_SHOW_UDP};
 
     /// One /proc/net row: `local` and `remote` in the kernel's hex.
@@ -508,16 +609,19 @@ mod tests {
 
     /// The socket tables: 8765 (0.0.0.0) is the user's own python3 (pid
     /// 4243); 631 (127.0.0.1) is root's cups.socket; 5432 (::) is postgres;
-    /// 5353 is an own UDP socket; with `ubikitd`, 9000 (::) is held by the
-    /// service itself.
-    fn sockets_op(ubikitd: bool) -> Value {
-        let tcp = format!(
+    /// 5353 is an own UDP socket; with `extra`, 9000 (::) is held by the
+    /// service itself and 5555 (127.0.0.1) is root's protected dbus.socket.
+    fn sockets_op(extra: bool) -> Value {
+        let mut tcp = format!(
             "{HEAD}{}{}{}",
             line("00000000:223D", "00000000:0000", "0A", MGMT_OWN_UID, 777),
             line("0100007F:0277", "00000000:0000", "0A", 0, 600),
             // A connected socket is not a listener.
             line("0100007F:9C40", "0100007F:0277", "01", MGMT_OWN_UID, 778),
         );
+        if extra {
+            tcp += &line("0100007F:15B3", "00000000:0000", "0A", 0, 601);
+        }
         let mut tcp6 = format!(
             "{HEAD}{}",
             line(
@@ -528,7 +632,7 @@ mod tests {
                 500
             ),
         );
-        if ubikitd {
+        if extra {
             tcp6 += &line(
                 &format!("{ANY6}:2328"),
                 &format!("{ANY6}:0000"),
@@ -547,7 +651,9 @@ mod tests {
     }
 
     /// Own processes, the tables of `sockets_op(false)`, /etc/passwd and
-    /// the system's socket units (cups, and the protected dbus).
+    /// the system's socket units: cups (631), the protected dbus (5555 with
+    /// `sockets_op(true)`), a datagram unit on 631, a unit on the own port
+    /// 8765 and the Unix-only snapd.socket.
     fn fixture(h: &MgmtHarness) {
         h.system
             .apply_mgmt(
@@ -569,12 +675,20 @@ mod tests {
         h.desk
             .apply(&json!({"op": "desk_units",
                 "system": [{"unit": "cups.socket"}, {"unit": "cups.service"},
+                           {"unit": "snapd.socket"}, {"unit": "snapd.service"},
                            {"unit": "dbus.socket"}, {"unit": "dbus.service"}],
                 "sockets": [
+                    {"id": "mdns.socket", "listen": [["Datagram", "0.0.0.0:631"]],
+                     "triggers": ["mdns.service"]},
+                    {"id": "dev.socket", "listen": [["Stream", "8765"]],
+                     "triggers": ["dev.service"]},
+                    {"id": "snapd.socket", "listen": [["Stream", "/run/snapd.socket"]],
+                     "triggers": ["snapd.service"]},
                     {"id": "cups.socket", "listen": [["Stream", "/run/cups/cups.sock"],
                                                      ["Stream", "127.0.0.1:631"]],
                      "triggers": ["cups.service"]},
-                    {"id": "dbus.socket", "listen": [["Stream", "/run/dbus/system_bus_socket"]],
+                    {"id": "dbus.socket", "listen": [["Stream", "/run/dbus/system_bus_socket"],
+                                                     ["Stream", "127.0.0.1:5555"]],
                      "triggers": ["dbus.service"]}]}))
             .unwrap();
     }
@@ -603,6 +717,28 @@ mod tests {
             .unwrap()
             .clone()
     }
+
+    /// Lists, takes in the socket units that list asked for and lists
+    /// again; returns the `rev` a confirmation of these rows carries.
+    fn listed(h: &mut MgmtHarness, f: &mut PortManager) -> u64 {
+        rows(h, f);
+        h.deliver(f);
+        call(h, f, "list", json!({})).unwrap()["rev"]
+            .as_u64()
+            .unwrap()
+    }
+
+    fn kill_args(rev: u64, pid: u32, start: u64, inode: u64, signal: &str) -> Value {
+        json!({"rev": rev, "pid": pid, "start": start, "inode": inode, "signal": signal,
+               "confirmed": true})
+    }
+
+    fn stop_args(rev: u64, unit: &str) -> Value {
+        json!({"rev": rev, "unit": unit, "confirmed": true})
+    }
+
+    const STALE: &str =
+        "This confirmation is no longer valid. Review the current items and confirm again.";
 
     fn port<'a>(rows: &'a [Value], port: u64, proto: &str) -> &'a Value {
         rows.iter()
@@ -709,7 +845,7 @@ mod tests {
         use crate::metrics::SystemSource;
         let mut h = MgmtHarness::new();
         fixture(&h);
-        let mut f = started(&mut h);
+        let f = started(&mut h);
         // Two own processes hold 777 after a fork.
         let mut owners = h.system.own_socket_inodes();
         owners.push(crate::metrics::SocketOwner {
@@ -725,8 +861,6 @@ mod tests {
             (json!(4242), json!(900))
         );
         assert_eq!(r["also"], json!([4243]));
-        // Either holder can be stopped; the fake knows only 4243.
-        assert!(call(&h, &mut f, "list", json!({})).is_ok());
     }
 
     #[test]
@@ -775,26 +909,61 @@ mod tests {
         let mut h = MgmtHarness::new();
         fixture(&h);
         let mut f = started(&mut h);
-        rows(&h, &mut f);
+        let rev = listed(&mut h, &mut f);
         for args in [
-            json!({"pid": 4243, "start": 905, "inode": 777, "signal": "term"}),
-            json!({"pid": 4243, "start": 905, "inode": 777, "signal": "term", "confirmed": false}),
+            json!({"rev": rev, "pid": 4243, "start": 905, "inode": 777, "signal": "term"}),
+            json!({"rev": rev, "pid": 4243, "start": 905, "inode": 777, "signal": "term",
+                   "confirmed": false}),
+            kill_args(rev, 4243, 905, 777, "hup"),
+            json!({"pid": 4243, "start": 905, "inode": 777, "signal": "term", "confirmed": true}),
         ] {
-            assert!(matches!(
-                call(&h, &mut f, "kill", args),
-                Err(InvokeError::InvalidArgs(_))
-            ));
+            assert!(
+                matches!(
+                    call(&h, &mut f, "kill", args.clone()),
+                    Err(InvokeError::InvalidArgs(_))
+                ),
+                "{args}"
+            );
         }
-        assert!(matches!(
+        assert!(calls(&h, "signal").is_empty());
+        assert_eq!(f.state()["busy"], false);
+    }
+
+    #[test]
+    fn kill_is_bound_to_a_row_of_the_last_list() {
+        // I1: only the owner of a listening port the user was shown can be
+        // signalled, never any process that merely holds a socket.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut f = started(&mut h);
+        let moved = || InvokeError::Failed("The port no longer belongs to this process.".into());
+        // Nothing listed yet.
+        assert_eq!(
+            call(&h, &mut f, "kill", kill_args(0, 4243, 905, 777, "term")),
+            Err(InvokeError::Failed(STALE.into()))
+        );
+        let rev = listed(&mut h, &mut f);
+        // A rev older (or newer) than the list.
+        assert_eq!(
             call(
                 &h,
                 &mut f,
                 "kill",
-                json!({"pid": 4243, "start": 905, "inode": 777, "signal": "hup", "confirmed": true})
+                kill_args(rev + 1, 4243, 905, 777, "term")
             ),
-            Err(InvokeError::InvalidArgs(_))
-        ));
-        assert!(calls(&h, "signal").is_empty());
+            Err(InvokeError::Failed(STALE.into()))
+        );
+        // An own socket that is no listener (778 is connected): no row.
+        assert_eq!(
+            call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 778, "term")),
+            Err(moved())
+        );
+        // The row's inode with a pid that is not the row's.
+        assert_eq!(
+            call(&h, &mut f, "kill", kill_args(rev, 4300, 950, 777, "term")),
+            Err(moved())
+        );
+        assert!(calls(&h, "signal").is_empty(), "nothing was signalled");
         assert_eq!(f.state()["busy"], false);
     }
 
@@ -803,17 +972,11 @@ mod tests {
         let mut h = MgmtHarness::new();
         fixture(&h);
         let mut f = started(&mut h);
-        rows(&h, &mut f);
-        h.deliver(&mut f);
+        let rev = listed(&mut h, &mut f);
         let gone = || InvokeError::Failed("The port no longer belongs to this process.".into());
         // Another start: the pid was reused.
         assert_eq!(
-            call(
-                &h,
-                &mut f,
-                "kill",
-                json!({"pid": 4243, "start": 906, "inode": 777, "signal": "term", "confirmed": true})
-            ),
+            call(&h, &mut f, "kill", kill_args(rev, 4243, 906, 777, "term")),
             Err(gone())
         );
         // The socket moved to another of the user's processes.
@@ -826,25 +989,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            call(
-                &h,
-                &mut f,
-                "kill",
-                json!({"pid": 4243, "start": 905, "inode": 777, "signal": "term", "confirmed": true})
-            ),
+            call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 777, "term")),
+            Err(gone())
+        );
+        // The new holder was never shown: refused until a list shows it.
+        assert_eq!(
+            call(&h, &mut f, "kill", kill_args(rev, 5000, 990, 777, "term")),
             Err(gone())
         );
         assert!(calls(&h, "signal").is_empty(), "nothing was signalled");
         assert_eq!(f.state()["busy"], false);
-        // The current holder can be stopped.
-        let rev = f.state()["rev"].as_u64().unwrap();
-        let s = call(
-            &h,
-            &mut f,
-            "kill",
-            json!({"pid": 5000, "start": 990, "inode": 777, "signal": "term", "confirmed": true}),
-        )
-        .unwrap();
+        let rev = listed(&mut h, &mut f);
+        let s = call(&h, &mut f, "kill", kill_args(rev, 5000, 990, 777, "term")).unwrap();
         assert_eq!(s["busy"], true);
         assert_eq!(
             calls(&h, "signal"),
@@ -869,17 +1025,41 @@ mod tests {
         let mut h = MgmtHarness::new();
         fixture(&h);
         let mut f = started(&mut h);
-        rows(&h, &mut f);
-        call(
-            &h,
-            &mut f,
-            "kill",
-            json!({"pid": 4243, "start": 905, "inode": 777, "signal": "kill", "confirmed": true}),
-        )
-        .unwrap();
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 777, "kill")).unwrap();
         assert_eq!(calls(&h, "signal")[0]["sig"], "KILL");
         h.deliver(&mut f);
         assert_eq!(f.state()["last"]["outcome"], "done");
+        assert_eq!(f.state()["busy"], false);
+    }
+
+    #[test]
+    fn a_second_kill_of_the_same_process_is_refused() {
+        // I3: the card and the page may both confirm; one TERM, one result.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        h.system
+            .apply_mgmt(
+                &json!({"op": "desk_procs", "rows": [
+                    {"pid": 4243, "start": 905, "uid": MGMT_OWN_UID, "comm": "python3"}],
+                    "term_ignored": [4243]}),
+                Some(&h.desk),
+            )
+            .unwrap();
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 777, "term")).unwrap();
+        for sig in ["term", "kill"] {
+            assert_eq!(
+                call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 777, sig)),
+                Err(InvokeError::Failed("This is already in progress.".into()))
+            );
+        }
+        assert_eq!(calls(&h, "signal").len(), 1, "one TERM");
+        h.advance(KILL_GRACE_MS);
+        let out = h.deliver(&mut f);
+        assert_eq!(out.iter().filter(|(a, _)| *a == "_killed").count(), 1);
+        assert_eq!(f.state()["rev"], rev + 1);
         assert_eq!(f.state()["busy"], false);
     }
 
@@ -888,17 +1068,16 @@ mod tests {
         let mut h = MgmtHarness::new();
         fixture(&h);
         let mut f = started(&mut h);
-        rows(&h, &mut f);
+        let rev = listed(&mut h, &mut f);
         let needed = || InvokeError::Failed("This process is needed for your session.".into());
-        // Root's cups socket: no process of the user's holds it.
+        // Root's cups socket and postgres' port: listed, but not the user's.
         for (pid, start, inode) in [(1, 1, 600), (2201, 50, 600), (4243, 905, 500)] {
             assert_eq!(
                 call(
                     &h,
                     &mut f,
                     "kill",
-                    json!({"pid": pid, "start": start, "inode": inode, "signal": "kill",
-                            "confirmed": true})
+                    kill_args(rev, pid, start, inode, "kill")
                 ),
                 Err(needed()),
                 "{pid} {inode}"
@@ -906,14 +1085,15 @@ mod tests {
         }
         // ubikitd's own port is protected (D28).
         h.system.apply_mgmt(&sockets_op(true), None).unwrap();
-        assert_eq!(port(&rows(&h, &mut f), 9000, "tcp6")["own"], true);
+        let rows = self::tests::rows(&h, &mut f);
+        assert_eq!(port(&rows, 9000, "tcp6")["own"], true);
+        let rev = f.state()["rev"].as_u64().unwrap();
         assert_eq!(
             call(
                 &h,
                 &mut f,
                 "kill",
-                json!({"pid": MGMT_OWN_PID, "start": 10, "inode": 900, "signal": "kill",
-                        "confirmed": true})
+                kill_args(rev, MGMT_OWN_PID, 10, 900, "kill")
             ),
             Err(needed())
         );
@@ -925,24 +1105,35 @@ mod tests {
         let mut h = MgmtHarness::new();
         fixture(&h);
         let mut f = started(&mut h);
-        rows(&h, &mut f);
-        h.deliver(&mut f);
-        assert!(matches!(
-            call(&h, &mut f, "stop_service", json!({"unit": "cups.socket"})),
-            Err(InvokeError::InvalidArgs(_))
-        ));
-        assert!(h.desk.calls().is_empty());
-        let s = call(
-            &h,
-            &mut f,
-            "stop_service",
+        let rev = listed(&mut h, &mut f);
+        for args in [
+            json!({"rev": rev, "unit": "cups.socket"}),
             json!({"unit": "cups.socket", "confirmed": true}),
-        )
-        .unwrap();
+        ] {
+            assert!(matches!(
+                call(&h, &mut f, "stop_service", args),
+                Err(InvokeError::InvalidArgs(_))
+            ));
+        }
+        assert_eq!(
+            call(
+                &h,
+                &mut f,
+                "stop_service",
+                stop_args(rev + 1, "cups.socket")
+            ),
+            Err(InvokeError::Failed(STALE.into()))
+        );
+        assert!(h.desk.calls().is_empty());
+        let s = call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")).unwrap();
         assert_eq!(s["busy"], true);
-        let rev = s["rev"].as_u64().unwrap();
+        // I3: a second confirmation raises no second prompt.
+        assert_eq!(
+            call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")),
+            Err(InvokeError::Failed("This is already in progress.".into()))
+        );
         let out = h.deliver(&mut f);
-        assert_eq!(out[0].0, "_unit");
+        assert_eq!(out.iter().filter(|(a, _)| *a == "_unit").count(), 1);
         assert_eq!(
             calls(&h, "stop_unit"),
             [
@@ -961,13 +1152,8 @@ mod tests {
         h.desk
             .apply(&json!({"op": "desk_units", "stop_result": "auth-cancelled"}))
             .unwrap();
-        call(
-            &h,
-            &mut f,
-            "stop_service",
-            json!({"unit": "cups.socket", "confirmed": true}),
-        )
-        .unwrap();
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")).unwrap();
         h.deliver(&mut f);
         assert_eq!(
             calls(&h, "stop_unit"),
@@ -985,13 +1171,8 @@ mod tests {
         h.desk
             .apply(&json!({"op": "desk_units", "stop_result": "failed"}))
             .unwrap();
-        call(
-            &h,
-            &mut f,
-            "stop_service",
-            json!({"unit": "cups.socket", "confirmed": true}),
-        )
-        .unwrap();
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")).unwrap();
         h.deliver(&mut f);
         assert_eq!(
             f.state()["last"]["message"],
@@ -1003,28 +1184,30 @@ mod tests {
     fn protected_unit_refused() {
         let mut h = MgmtHarness::new();
         fixture(&h);
+        h.system.apply_mgmt(&sockets_op(true), None).unwrap();
         let mut f = started(&mut h);
-        rows(&h, &mut f);
-        h.deliver(&mut f);
+        let rev = listed(&mut h, &mut f);
+        let rows = self::tests::rows(&h, &mut f);
+        let dbus = port(&rows, 5555, "tcp");
         assert_eq!(
-            call(
-                &h,
-                &mut f,
-                "stop_service",
-                json!({"unit": "dbus.socket", "confirmed": true})
-            ),
+            (dbus["unit"].clone(), dbus["stoppable"].clone()),
+            (json!("dbus.socket"), json!(false))
+        );
+        assert_eq!(
+            call(&h, &mut f, "stop_service", stop_args(rev, "dbus.socket")),
             Err(InvokeError::Failed("This service can't be stopped.".into()))
         );
-        // Only the socket units read for the list can be stopped.
-        assert!(matches!(
-            call(
-                &h,
-                &mut f,
-                "stop_service",
-                json!({"unit": "ssh.service", "confirmed": true})
-            ),
-            Err(InvokeError::InvalidArgs(_))
-        ));
+        // I2: only a unit a listed row names; snapd.socket is an active
+        // socket unit, but Unix-only, so no row shows it.
+        for unit in ["ssh.service", "snapd.socket", "dev.socket", "mdns.socket"] {
+            assert!(
+                matches!(
+                    call(&h, &mut f, "stop_service", stop_args(rev, unit)),
+                    Err(InvokeError::InvalidArgs(_))
+                ),
+                "{unit}"
+            );
+        }
         assert!(calls(&h, "stop_unit").is_empty());
         assert_eq!(f.state()["busy"], false);
     }
@@ -1064,22 +1247,9 @@ mod tests {
         let mut h = MgmtHarness::new();
         fixture(&h);
         let mut f = started(&mut h);
-        rows(&h, &mut f);
-        h.deliver(&mut f);
-        call(
-            &h,
-            &mut f,
-            "kill",
-            json!({"pid": 4243, "start": 905, "inode": 777, "signal": "kill", "confirmed": true}),
-        )
-        .unwrap();
-        call(
-            &h,
-            &mut f,
-            "stop_service",
-            json!({"unit": "cups.socket", "confirmed": true}),
-        )
-        .unwrap();
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 777, "kill")).unwrap();
+        call(&h, &mut f, "stop_service", stop_args(rev, "cups.socket")).unwrap();
         rows(&h, &mut f);
         h.spawner.run();
         block_on(f.stop());
@@ -1094,6 +1264,16 @@ mod tests {
         assert_eq!(s["busy"], false);
         assert_eq!(s["last"], Value::Null);
         assert_eq!(s["rev"], rev, "old results change nothing");
+        // The list from before the restart confirms nothing.
+        assert_eq!(
+            call(
+                &h,
+                &mut f,
+                "kill",
+                kill_args(rev.as_u64().unwrap(), 4242, 900, 777, "kill")
+            ),
+            Err(InvokeError::Failed(STALE.into()))
+        );
     }
 
     #[test]
@@ -1111,15 +1291,8 @@ mod tests {
             )
             .unwrap();
         let mut f = started(&mut h);
-        rows(&h, &mut f);
-        h.deliver(&mut f);
-        call(
-            &h,
-            &mut f,
-            "kill",
-            json!({"pid": 4243, "start": 905, "inode": 777, "signal": "term", "confirmed": true}),
-        )
-        .unwrap();
+        let rev = listed(&mut h, &mut f);
+        call(&h, &mut f, "kill", kill_args(rev, 4243, 905, 777, "term")).unwrap();
         assert_eq!(calls(&h, "signal").len(), 1);
         block_on(f.stop());
         assert_eq!(f.state()["busy"], false);

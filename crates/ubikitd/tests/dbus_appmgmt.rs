@@ -108,7 +108,8 @@ fn port_manager_over_dbus() {
     wait_until("the socket units", || {
         state(&p, "port_manager")["rev"].as_u64() > Some(rev)
     });
-    let rows = invoke(&p, "port_manager", "list", json!({}))["rows"].clone();
+    let out = invoke(&p, "port_manager", "list", json!({}));
+    let (rows, rev) = (out["rows"].clone(), out["rev"].clone());
     assert_eq!(rows[0]["unit"], "cups.socket");
     assert_eq!(rows[0]["service"], "cups.service");
     // Destructive actions need `confirmed`.
@@ -116,9 +117,20 @@ fn port_manager_over_dbus() {
         error_name(p.invoke("port_manager", "kill", "{}").unwrap_err()),
         format!("{ERR}.InvalidArgs")
     );
-    let args =
-        json!({"pid": 4242, "start": 900, "inode": 777, "signal": "kill", "confirmed": true});
-    invoke(&p, "port_manager", "kill", args);
+    // A confirmation names the list it was given (D17): an old `rev` fails.
+    let args = |rev: &Value| {
+        json!({"rev": rev, "pid": 4242, "start": 900, "inode": 777, "signal": "kill",
+               "confirmed": true})
+    };
+    let old = json!(rev.as_u64().unwrap() - 1);
+    assert_eq!(
+        error_name(
+            p.invoke("port_manager", "kill", &args(&old).to_string())
+                .unwrap_err()
+        ),
+        format!("{ERR}.Failed")
+    );
+    invoke(&p, "port_manager", "kill", args(&rev));
     // Only the fake desktop's record: no real signal is sent.
     wait_call(&t, "the signal", |c| {
         c["call"] == "signal" && c["pid"] == 4242 && c["start"] == 900 && c["sig"] == "KILL"
@@ -126,11 +138,13 @@ fn port_manager_over_dbus() {
     wait_until("the kill result", || {
         state(&p, "port_manager")["last"]["outcome"] == "done"
     });
+    // The result moved `rev`: list again before the next confirmation.
+    let rev = invoke(&p, "port_manager", "list", json!({}))["rev"].clone();
     invoke(
         &p,
         "port_manager",
         "stop_service",
-        json!({"unit": "cups.socket", "confirmed": true}),
+        json!({"rev": rev, "unit": "cups.socket", "confirmed": true}),
     );
     let calls = wait_call(&t, "the socket stop", |c| {
         c["call"] == "stop_unit" && c["unit"] == "cups.socket"
