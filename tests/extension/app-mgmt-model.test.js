@@ -162,7 +162,10 @@ test('list once per open and once per new rev', () => {
     eq(logic.nextList({...running, rev: 4}), null, 'one list in flight');
     logic.listed({...running, rev: 3, rows: []});
     eq(logic.nextList({...running, rev: 3}), null, 'the shown rev');
+    ok(!logic.wantsList({...running, rev: 3}));
+    ok(logic.wantsList({...running, rev: 4}));
     eq(logic.nextList({...running, rev: 4}), call, 'a new rev lists again');
+    ok(!logic.wantsList({...running, rev: 4}), 'in flight');
     ok(!logic.listed(null));
     eq(logic.nextList({...running, rev: 4}), null, 'a failed list is not retried for the same rev');
     eq(logic.nextList({...running, rev: 5}), call);
@@ -180,15 +183,21 @@ test('list once per open and once per new rev', () => {
 test('the last result shows only when it is new, as plain text', () => {
     const logic = new PortsCardLogic();
     const old = {action: 'kill', outcome: 'failed', message: 'old', at: 1};
-    eq(logic.message({...running, last: old}), null, 'a result from before the card');
+    eq(logic.message({...running, last: {...old, at: 0}}), null, 'nothing while the menu is closed');
+    logic.opened();
+    eq(logic.message({...running, last: old}), null, 'a result from before the opening');
+    eq(logic.message({...running, last: old}), null);
     eq(logic.message({...running, last: {...old, message: 'Port <b>x</b>', at: 2}}), 'Port <b>x</b>');
     eq(logic.message({...running, last: {action: 'kill', outcome: 'done', message: 'Force killed', at: 3}}),
         'Force killed');
     eq(logic.message({...running, last: {action: 'kill', outcome: 'gone', at: 4}}), null);
     logic.closed();
+    eq(logic.message({...running, last: {action: 'kill', outcome: 'failed', message: 'x', at: 5}}), null);
     logic.opened();
     eq(logic.message({...running, last: {action: 'kill', outcome: 'failed', message: 'x', at: 5}}), null,
         'a result from while the menu was closed');
+    eq(logic.message({...running, last: {action: 'kill', outcome: 'failed', message: 'y', at: 5}}), 'y',
+        'a second result in the same second');
 });
 
 test('browser url opens any-address ports on loopback', () => {

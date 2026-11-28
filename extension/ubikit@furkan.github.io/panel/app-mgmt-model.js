@@ -204,13 +204,21 @@ export class PortsCardLogic {
         this._message = null;
     }
 
-    /** The `list` call to send now, or null. */
-    nextList(state) {
+    /** Whether a `list` is due: the menu opened, a kill was refused, or the state has a new `rev`. */
+    wantsList(state) {
         if (!this._open || this._listing || state?.status !== 'running')
+            return false;
+        if (this._force)
+            return true;
+        const rev = Number.isInteger(state.rev) ? state.rev : null;
+        return rev !== null && rev !== this._shownRev && rev !== this._requestedFor;
+    }
+
+    /** The `list` call to send now (and noted as in flight), or null. */
+    nextList(state) {
+        if (!this.wantsList(state))
             return null;
         const rev = Number.isInteger(state.rev) ? state.rev : null;
-        if (!this._force && (rev === null || rev === this._shownRev || rev === this._requestedFor))
-            return null;
         this._force = false;
         this._listing = true;
         this._requestedFor = rev;
@@ -283,9 +291,15 @@ export class PortsCardLogic {
 
     /**
      * The service's sentence about a result that came while the menu was
-     * open (`last.message`), or null; shown as plain text (D16).
+     * open (`last.message`), or null; shown as plain text (D16). The first
+     * state seen after opening is the baseline.
      */
     message(state) {
+        if (!this._open) {
+            this._seenLast = undefined;
+            this._message = null;
+            return null;
+        }
         const last = state?.last ?? null;
         // `at` has a one-second grain: the whole result tells two apart.
         const seen = last === null ? null : JSON.stringify(last);

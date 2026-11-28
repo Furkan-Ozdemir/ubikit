@@ -400,3 +400,28 @@
 .ubikit-launcher-empty { padding: 12px; text-align: center; color: rgba(255, 255, 255, 0.6); }
 .ubikit-launcher-footer { spacing: 6px; font-size: 0.85em; color: rgba(255, 255, 255, 0.55); }
 .ubikit-launcher-key { padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 4px; }
+
+/* App management cards (Phase 8, spec §16.1–16.2) */
+.ubikit-appmgmt-list { spacing: 2px; }
+.ubikit-appmgmt-row { spacing: 2px; }
+.ubikit-appmgmt-row-line { spacing: 8px; }
+.ubikit-appmgmt-badge { spacing: 4px; }
+.ubikit-appmgmt-badge-text { font-size: 0.8em; color: rgba(255, 255, 255, 0.6); }
+.ubikit-appmgmt-dot { width: 6px; height: 6px; border-radius: 3px; background-color: #e5a50a; }
+.ubikit-appmgmt-actions { spacing: 6px; padding: 2px 6px 4px; }
+.ubikit-appmgmt-note { font-size: 0.9em; }
+.ubikit-appmgmt-confirm {
+    spacing: 6px;
+    padding: 8px;
+    margin: 2px 0 4px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.ubikit-appmgmt-confirm-title { font-weight: bold; }
+.ubikit-appmgmt-confirm-status { font-size: 0.9em; }
+.ubikit-appmgmt-confirm-buttons { spacing: 6px; }
+.ubikit-appmgmt-destructive { background-color: #c01c28; color: #ffffff; }
+.ubikit-appmgmt-destructive:hover,
+.ubikit-appmgmt-destructive:focus { background-color: #e01b24; }
+.ubikit-appmgmt-destructive:active { background-color: #a51d2d; }
+.ubikit-appmgmt-destructive:insensitive { background-color: rgba(192, 28, 40, 0.5); }
