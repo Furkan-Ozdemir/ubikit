@@ -1205,12 +1205,12 @@ başlığı).
 
 ```json
 {"status": "running", "group_related": true, "sort_column": "cpu", "only_mine": false, "env": {…},
- "pending": 0, "last": null}
+ "rev": 0, "busy": false, "pending": 0, "last": null}
 ```
 
 | Eylem | Argümanlar | Etki / dönüş |
 |---|---|---|
-| `list` | `{}` | → `{measured: b, count, truncated: u, rows: [{pid, start, ppid, uid, user, name, cpu, rss, app_key, app_name, own, ubikit, protected, warn, service}], groups: [{key, name, cpu, rss, count, pids, desktop: b, scopes: u}]}` (§8.2) |
+| `list` | `{}` | → `{measured: b, count, truncated: u, rows: [{pid, start, ppid, uid, user, name, cpu, rss, app_key, app_name, own, ubikit, protected, warn, service}], groups: [{key, name, cpu, rss, count, pids, desktop: b, scopes: u}], paths}` + durum alanları (§8.2); `paths` yalnız kendi süreçlerin exe yolları |
 | `kill` | `{pid, start, signal: "term"\|"kill", confirmed: true}` | §3.3; Ubikit süreci için `confirmed` gerekmez |
 | `kill_name` | `{name, pids: [[pid, start]], confirmed: true}` | yalnız verilen kimlikler (adla yeniden arama yok) |
 | `kill_tree` | `{pid, start, confirmed: true}` | ağaç o anda yeniden çıkarılır; korumalı varsa `Failed` |
@@ -1219,8 +1219,17 @@ başlığı).
 | `stop_service` | `{unit, confirmed: true}` | §3.3 |
 | `open_system_monitor` / `refresh_env` / `retry` | | |
 
-Sonuç `_killed`/`_unit` → `last: {action, done, gone, failed: [{pid, reason}], message?, at}`; `pending` süren
+Sonuç `_killed`/`_unit` → `last: {action, done: u, gone: u, failed: [{pid, reason}] (≤ 5), message?, at}`; `done`/`gone`
+sayıdır; `message` sabit, çevrilmiş bir cümledir ve süreç, unit ya da uygulama adı taşımaz (D16). `pending` süren
 sonlandırma sayısı (grace bekleyenler).
+
+**Bağlama (D17, Görev 16 ile eklendi; §15.2 ile aynı kural):** `list` dışındaki her eylem (`kill`, `kill_name`,
+`kill_tree`, `kill_app`, `restart`, `stop_service`) kullanıcının onayladığı `list` yanıtının `rev`'ini taşır. `rev`
+son listenin ve güncel durumun `rev`'ine eşit değilse ya da hedef o listenin bir satırı/grubu değilse eylem "no longer
+valid" ile reddedilir. `rev` bir sonuç geldiğinde ve `only_mine` değiştiğinde ilerler; istemci yeni `rev`'de yeniden
+listeler. Aynı kimlik, uygulama anahtarı ya da unit üzerinde süren bir eylem varken ikinci istek "This is already in
+progress." alır. Ubikit pencereleri grup/ad/ağaç eylemlerine ve `restart`'a girmez ("Ubikit's windows close one at a
+time."); scope'u olmayan bir grup (`scopes = 0`) `kill_app`/`restart` ile baştan reddedilir.
 
 ### 15.4 `app_updates`
 
