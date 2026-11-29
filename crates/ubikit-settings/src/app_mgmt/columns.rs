@@ -88,7 +88,6 @@ pub fn should_poll(mapped: bool, window_active: bool) -> bool {
 /// active (`should_poll`); stops when it is unmapped, its window loses
 /// focus, or it is destroyed. The first tick comes one `period` after it
 /// becomes visible: a page lists on `map` itself. Holds `widget` weakly.
-#[allow(dead_code)] // used by Task 17
 pub fn poll_while_visible(
     widget: &impl IsA<gtk::Widget>,
     period: Duration,

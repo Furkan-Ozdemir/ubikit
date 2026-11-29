@@ -1205,6 +1205,51 @@ pub const ENTRIES: &[SearchEntry] = &[
         ),
         keywords: n_("port, listening, socket, network, server, localhost"),
     },
+    // Kill Process
+    SearchEntry {
+        page: "kill_process",
+        row: "kill-process-enabled",
+        title: n_("Enabled"),
+        subtitle: "",
+        keywords: n_("process, kill, task manager, force quit, pid, cpu"),
+    },
+    SearchEntry {
+        page: "kill_process",
+        row: "kill-process-list",
+        title: n_("Processes"),
+        subtitle: "",
+        keywords: n_("process, kill, task manager, force quit, pid, cpu"),
+    },
+    SearchEntry {
+        page: "kill_process",
+        row: "kill-process-group",
+        title: n_("Group related processes"),
+        subtitle: "",
+        keywords: n_("process, kill, task manager, force quit, pid, cpu"),
+    },
+    SearchEntry {
+        page: "kill_process",
+        row: "kill-process-only-mine",
+        title: n_("Only my processes"),
+        subtitle: "",
+        keywords: n_("process, kill, task manager, force quit, pid, cpu"),
+    },
+    SearchEntry {
+        page: "kill_process",
+        row: "kill-process-unresponsive-note",
+        title: n_("Frozen windows"),
+        subtitle: n_("For a window that stops responding, GNOME itself offers to “Force Quit” it."),
+        keywords: n_("process, kill, task manager, force quit, pid, cpu"),
+    },
+    SearchEntry {
+        page: "kill_process",
+        row: "kill-process-others-note",
+        title: n_("Other users' processes"),
+        subtitle: n_(
+            "Other users' and the system's processes are shown read-only. System services can be stopped through systemd's own authorization prompt; use System Monitor for the others.",
+        ),
+        keywords: n_("process, kill, task manager, force quit, pid, cpu"),
+    },
 ];
 
 /// Something search can find: a page (`row` is `None`) or a row on a page.
@@ -1578,6 +1623,7 @@ mod tests {
             "cleaning_mode" => include_str!("cleaning_mode.rs").to_string(),
             "quick_launcher" => include_str!("quick_launcher.rs").to_string(),
             "port_manager" => include_str!("port_manager.rs").to_string(),
+            "kill_process" => include_str!("kill_process.rs").to_string(),
             "quick_toggles" => include_str!("quick_toggles.rs").to_string(),
             "scratchpad" => include_str!("scratchpad.rs").to_string(),
             "mixer" => include_str!("mixer.rs").to_string(),

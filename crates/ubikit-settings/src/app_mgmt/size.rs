@@ -3,7 +3,6 @@
 //! through `tests/vectors/format-size.json`.
 
 /// `bytes` in GLib's words ("1.5\u{a0}MB"), in the app's language.
-#[cfg_attr(not(test), allow(dead_code))] // used by Task 17 (memory column) or Task 33
 pub fn format(bytes: u64) -> String {
     glib::format_size(bytes).to_string()
 }

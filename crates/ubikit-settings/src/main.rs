@@ -13,6 +13,7 @@ mod hub;
 mod i18n;
 mod install_package;
 mod keep_awake;
+mod kill_process;
 mod labels;
 mod landing;
 mod live;
