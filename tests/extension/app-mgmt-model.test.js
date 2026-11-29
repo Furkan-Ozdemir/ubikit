@@ -25,6 +25,8 @@ test('formatSize rounds an exact half to even, as printf does', () => {
         for (const bytes of [1000, 1049, 1050, 1250, 1251, 9999, 99950, 125000, 999949, 999950, 1250000,
             123456789, 2.5e9, 1.25e12])
             eq(formatSize(bytes), GLib.format_size(bytes));
+    } else {
+        print('# skip - the GLib.format_size cross-check: this process does not format sizes in English');
     }
 });
 
@@ -127,8 +129,11 @@ test('ports view shows at most six own rows and a count of the others', () => {
     eq(one.others, 'and 1 system port');
     eq(one.rows.map(r => [r.allInterfaces, r.browser]), [[true, true], [false, false]]);
     eq(logic.view(running, []), {summary: '0 open ports', rows: [], others: null});
-    eq(new PortsCardLogic().view(running, null), {summary: null, rows: [], others: null});
-    eq(new PortsCardLogic().view({...running, count: 1}, null).summary, '1 open port');
+    const nothing = {summary: null, rows: [], others: null};
+    eq(new PortsCardLogic().view(running, null), nothing);
+    eq(new PortsCardLogic().view({...running, count: 1}, null), nothing, 'no list yet: no count');
+    eq(logic.view({...running, status: 'stopped'}, logic.rows), nothing, 'nothing stale when not running');
+    eq(logic.view(running, [{rev: 1, row: own(8080, 'x', {address: 'not an ip'})}]).rows[0].browser, false);
 });
 
 test('the row of a kill keeps the rev of the list it came from', () => {
@@ -139,8 +144,9 @@ test('the row of a kill keeps the rev of the list it came from', () => {
     eq(logic.find('nope'), null);
     logic.listed({...running, rev: 4, rows: [own(8080, 'python3')]});
     eq(logic.rows[0].rev, 4);
-    ok(!logic.listed(null), 'a failed list keeps the good rows');
-    eq(logic.rows.length, 1);
+    ok(!logic.listed(null));
+    eq(logic.rows, null, 'a failed list shows nothing stale');
+    eq(logic.find('tcp/127.0.0.1/8080/9080'), null);
 });
 
 test('kill sends confirmed term', () => {
@@ -205,6 +211,15 @@ test('browser url opens any-address ports on loopback', () => {
     eq(browserUrl({address: '::', port: 8080}), '[::1]:8080');
     eq(browserUrl({address: '192.168.1.5', port: 80}), '192.168.1.5:80');
     eq(browserUrl({address: 'fe80::1', port: 3000}), '[fe80::1]:3000');
+    eq(browserUrl({address: '2001:db8:0:0:1:0:0:1', port: 443}), '[2001:db8:0:0:1:0:0:1]:443');
+    eq(browserUrl({address: '::ffff:192.0.2.1', port: 80}), '[::ffff:192.0.2.1]:80');
+    eq(browserUrl({address: '1:2:3:4:5:6:192.0.2.1', port: 80}), '[1:2:3:4:5:6:192.0.2.1]:80');
+    for (const address of ['', 'localhost', 'evil.example', '1.2.3', '256.1.1.1', '1.2.3.4.5', '1::2::3',
+        '12345::1', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', 'a@b', '[::1]', '127.0.0.1/x', ':::'])
+        eq(browserUrl({address, port: 80}), null, address);
+    for (const port of [0, 65536, -1, 1.5, '80', null])
+        eq(browserUrl({address: '127.0.0.1', port}), null, String(port));
+    eq(browserUrl({address: '127.0.0.1', port: 65535}), '127.0.0.1:65535');
 });
 
 test('open all closes the menu', () =>

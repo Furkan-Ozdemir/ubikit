@@ -85,8 +85,10 @@ export class PortsCard {
     // ---- calls -------------------------------------------------------------
 
     async _list() {
+        if (!this._client)
+            return;
         const call = this._logic.nextList(this._state());
-        if (!call || !this._client)
+        if (!call)
             return;
         const reply = await this._client.invoke(call.feature, call.action, call.args, {quiet: true});
         if (!this.actor)
@@ -115,25 +117,31 @@ export class PortsCard {
         if (!this.actor)
             return;
         const ok = reply !== null && reply !== undefined;
+        const key = this._confirm.key;
         this._confirm.finish(ok, nowMs());
         if (ok) {
             this._confirmRow = null;
-        } else {
-            // An old rev or a port that moved: say why, then list again once.
-            this._failText = detail;
-            this._logic.refused();
-            this._scheduleFailEnd();
-            this._list();
+            // The confirmation hides with the focused button: keep the keyboard in the card.
+            this._sync();
+            const widgets = this._rows.get(key);
+            if (widgets?.main.visible)
+                widgets.main.grab_key_focus();
+            return;
         }
+        // An old rev or a port that moved: say why, then list again once.
+        this._failText = detail;
+        this._logic.refused();
+        this._scheduleFailEnd();
+        this._list();
         this._sync();
     }
 
     _openBrowser(key) {
-        const listed = this._logic.find(key);
-        if (!listed)
+        const url = browserUrl(this._logic.find(key)?.row);
+        if (url === null)
             return;
         try {
-            Gio.AppInfo.launch_default_for_uri(`http://${browserUrl(listed.row)}/`,
+            Gio.AppInfo.launch_default_for_uri(`http://${url}/`,
                 global.create_app_launch_context(0, -1));
         } catch (e) {
             console.warn(`Ubikit: cannot open the port in a browser: ${e.message}`);
@@ -287,10 +295,17 @@ export class PortsCard {
         const state = this._state();
         const view = this._logic.view(state, this._logic.rows);
         const keys = new Set(view.rows.map(r => r.key));
-        // A question about a row that is gone has nothing left to ask.
-        if (this._confirm.phase === 'confirming' && !keys.has(this._confirm.key)) {
+        // A question about a row that is gone has nothing left to ask, and
+        // its failure nothing to show it on (it would only block the others).
+        const phase = this._confirm.phase;
+        if ((phase === 'confirming' || phase === 'failed') && !keys.has(this._confirm.key)) {
             this._confirm.cancel();
             this._confirmRow = null;
+            this._failText = null;
+            if (this._failTimer) {
+                GLib.source_remove(this._failTimer);
+                this._failTimer = 0;
+            }
         }
         if (this._actionsKey !== null && !keys.has(this._actionsKey))
             this._actionsKey = null;

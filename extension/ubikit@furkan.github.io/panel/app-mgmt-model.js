@@ -159,14 +159,57 @@ function rowKey(row) {
     return `${row.proto}/${row.address}/${row.port}/${row.inode}`;
 }
 
-/** `address:port` to open; an any-address port is opened on loopback, IPv6 in brackets. */
+function ipv4(text) {
+    const parts = text.split('.');
+    return parts.length === 4 && parts.every(p => /^[0-9]{1,3}$/.test(p) && Number(p) <= 255);
+}
+
+function hexGroups(text) {
+    return text === '' ? [] : text.split(':');
+}
+
+function ipv6(text) {
+    if (!/^[0-9a-fA-F:.]+$/.test(text) || !text.includes(':'))
+        return false;
+    let groups = 8;
+    let body = text;
+    const lastColon = text.lastIndexOf(':');
+    if (text.includes('.')) {
+        // An IPv4 tail ("::ffff:192.0.2.1") counts as two groups.
+        if (!ipv4(text.slice(lastColon + 1)))
+            return false;
+        body = text.slice(0, lastColon + 1);
+        body = body.endsWith('::') ? body : body.slice(0, -1);
+        groups = 6;
+    }
+    const halves = body.split('::');
+    if (halves.length > 2)
+        return false;
+    const parts = halves.flatMap(hexGroups);
+    if (!parts.every(g => /^[0-9a-fA-F]{1,4}$/.test(g)))
+        return false;
+    return halves.length === 2 ? parts.length < groups : parts.length === groups;
+}
+
+/**
+ * `address:port` to open, or null unless the row has an IP literal and a
+ * port in 1–65535; an any-address port is opened on loopback, IPv6 in
+ * brackets.
+ */
 export function browserUrl(row) {
-    let address = String(row.address ?? '');
+    const port = row?.port;
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof row.address !== 'string')
+        return null;
+    let address = row.address;
     if (address === '0.0.0.0')
         address = '127.0.0.1';
     else if (address === '::')
         address = '::1';
-    return address.includes(':') ? `[${address}]:${row.port}` : `${address}:${row.port}`;
+    if (ipv4(address))
+        return `${address}:${port}`;
+    if (ipv6(address))
+        return `[${address}]:${port}`;
+    return null;
 }
 
 /**
@@ -225,11 +268,14 @@ export class PortsCardLogic {
         return {feature: FEATURE_PORTS, action: 'list', args: {}};
     }
 
-    /** The `list` reply (null when it failed: the good rows stay). True when the rows changed. */
+    /** The `list` reply; null (it failed) drops the rows. True for a good list. */
     listed(reply) {
         this._listing = false;
-        if (!reply || !Array.isArray(reply.rows) || !Number.isInteger(reply.rev))
+        if (!reply || !Array.isArray(reply.rows) || !Number.isInteger(reply.rev)) {
+            // Nothing stale on show: the card says nothing until a list succeeds.
+            this._rows = null;
             return false;
+        }
         this._shownRev = reply.rev;
         this._rows = reply.rows.map(row => ({rev: reply.rev, row}));
         return true;
@@ -245,25 +291,19 @@ export class PortsCardLogic {
         return this._rows?.find(l => rowKey(l.row) === key) ?? null;
     }
 
+    /** Nothing (null summary, no rows) unless the feature runs and a list succeeded. */
     view(state, rows) {
-        const listed = Array.isArray(rows);
-        let total = null;
-        if (listed)
-            total = rows.length;
-        else if (Number.isInteger(state?.count))
-            total = state.count;
-        const summary = total === null ? null : fill(ngettext('%d open port', '%d open ports', total), total);
-        if (!listed)
-            return {summary, rows: [], others: null};
+        if (state?.status !== 'running' || !Array.isArray(rows))
+            return {summary: null, rows: [], others: null};
         const own = rows.filter(l => ownKillable(l.row));
         const others = rows.filter(l => l.row?.own !== true).length;
         return {
-            summary,
+            summary: fill(ngettext('%d open port', '%d open ports', rows.length), rows.length),
             rows: own.slice(0, PORTS_CARD_ROWS).map(({row}) => ({
                 key: rowKey(row),
                 text: typeof row.name === 'string' && row.name !== '' ? `${row.port} · ${row.name}` : String(row.port),
                 allInterfaces: row.all_interfaces === true,
-                browser: row.proto === 'tcp' || row.proto === 'tcp6',
+                browser: (row.proto === 'tcp' || row.proto === 'tcp6') && browserUrl(row) !== null,
             })),
             others: others > 0 ? fill(ngettext('and %d system port', 'and %d system ports', others), others) : null,
         };
