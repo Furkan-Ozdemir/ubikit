@@ -51,6 +51,7 @@ fn main() -> glib::ExitCode {
         .application_id(APP_ID)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
+    add_quit_action(&app);
     app.connect_startup(|_| load_css());
     app.connect_command_line(|app, cmdline| {
         let args: Vec<String> = cmdline
@@ -88,6 +89,28 @@ fn main() -> glib::ExitCode {
     app.run()
 }
 
+/// `app.quit`: ubikitd quits a Ubikit window through it instead of a
+/// signal (Kill Process, spec §3.3, D27). Every window closes as its close
+/// button would (pages save as they go), and the app then ends.
+fn add_quit_action(app: &adw::Application) {
+    let quit = gio::SimpleAction::new("quit", None);
+    let weak = app.downgrade();
+    quit.connect_activate(move |_, _| {
+        if let Some(app) = weak.upgrade() {
+            for window in app.windows() {
+                // `close` does nothing to a window never shown, which would
+                // still keep the app running.
+                if window.is_realized() {
+                    window.close();
+                } else {
+                    window.destroy();
+                }
+            }
+        }
+    });
+    app.add_action(&quit);
+}
+
 /// Styles shared by the sound pages (amber for volumes above 100%), the
 /// settings search highlight and the System Monitor's top bar preview.
 fn load_css() {
@@ -105,4 +128,36 @@ fn load_css() {
         &provider,
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use adw::prelude::*;
+
+    /// ubikitd's Kill on a Ubikit window activates `app.quit` (spec §3.3,
+    /// D27). It needs a display, and GTK may be set up by one test thread
+    /// only (mixer's test is that one in a normal run), so it runs alone:
+    /// `cargo test -p ubikit-settings quit_action -- --ignored` under a
+    /// headless display (gtk4-broadwayd) inside tests/tools/isolated-bus.sh.
+    #[test]
+    #[ignore = "needs a display; run alone (see the doc comment)"]
+    fn quit_action_closes_every_window() {
+        if gtk::init().is_err() {
+            return;
+        }
+        let app = adw::Application::builder()
+            .application_id("io.github.furkan.Ubikit.QuitTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        super::add_quit_action(&app);
+        app.register(None::<&gio::Cancellable>).expect("register");
+        // One shown window and one never shown.
+        let shown = gtk::Window::new();
+        app.add_window(&shown);
+        shown.present();
+        app.add_window(&gtk::Window::new());
+        assert_eq!(app.windows().len(), 2);
+        app.activate_action("quit", None);
+        assert!(app.windows().is_empty(), "a window stayed open");
+    }
 }
