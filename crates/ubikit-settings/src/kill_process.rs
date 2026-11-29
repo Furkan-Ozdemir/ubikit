@@ -81,9 +81,21 @@ impl Listing {
 
 /// What the page knows beside the list: whether System Monitor is there
 /// (D19) and the processes the last result could not kill (read-only).
+#[derive(Default)]
 struct Marks {
     system_monitor: bool,
     failed: HashMap<u32, String>,
+    /// The processes of accepted actions, out of the list until their
+    /// result (never a failed one).
+    hidden: HashSet<Identity>,
+}
+
+impl Marks {
+    /// Whether the user sees `r` and may act on it: neither dropped for an
+    /// action in flight nor marked by the last result.
+    fn usable(&self, r: &Row) -> bool {
+        !self.hidden.contains(&identity(r)) && !self.failed.contains_key(&r.pid)
+    }
 }
 
 fn identity(r: &Row) -> Identity {
@@ -108,10 +120,16 @@ enum Action {
     CopyPath,
 }
 
-/// The rows "Kill Process Tree" stops: `row` and its descendants in the
-/// listing, deepest first (the daemon reads the tree again).
-fn tree_of(l: &Listing, row: usize) -> Vec<usize> {
-    let ppids: Vec<(u32, u32)> = l.rows.iter().map(|r| (r.pid, r.ppid)).collect();
+/// The rows "Kill Process Tree" stops: `row` and its descendants among
+/// the rows the user can act on, deepest first (the daemon reads the tree
+/// again).
+fn tree_of(l: &Listing, marks: &Marks, row: usize) -> Vec<usize> {
+    let ppids: Vec<(u32, u32)> = l
+        .rows
+        .iter()
+        .filter(|r| marks.usable(r))
+        .map(|r| (r.pid, r.ppid))
+        .collect();
     let index = l.index();
     procs_kill::tree(l.rows[row].pid, &ppids)
         .into_iter()
@@ -124,6 +142,18 @@ fn killable(r: &Row) -> bool {
     r.own && !r.protected
 }
 
+/// The processes "Kill All “name”" stops (`procs_list::same_name`) among
+/// the rows the user can act on.
+fn same_name_of(l: &Listing, marks: &Marks, name: &str) -> Vec<Identity> {
+    let rows: Vec<Row> = l
+        .rows
+        .iter()
+        .filter(|r| r.name == name && marks.usable(r))
+        .cloned()
+        .collect();
+    procs_list::same_name(&rows, name)
+}
+
 /// The menu of the process `row`. Protected rows and rows the last result
 /// could not kill offer only copies; other users' rows only stopping their
 /// systemd service and System Monitor (D7); a Ubikit window only Kill,
@@ -133,15 +163,15 @@ fn killable(r: &Row) -> bool {
 fn row_actions(l: &Listing, marks: &Marks, row: usize, app: Option<usize>) -> Vec<Action> {
     let r = &l.rows[row];
     let mut out = Vec::new();
-    if killable(r) && !marks.failed.contains_key(&r.pid) {
+    if killable(r) && marks.usable(r) {
         if r.ubikit {
             out.push(Action::Kill);
         } else {
             out.extend([Action::Kill, Action::ForceKill]);
-            if procs_list::same_name(&l.rows, &r.name).len() >= 2 {
+            if same_name_of(l, marks, &r.name).len() >= 2 {
                 out.push(Action::KillName);
             }
-            let tree = tree_of(l, row);
+            let tree = tree_of(l, marks, row);
             if tree.len() >= 2
                 && tree
                     .iter()
@@ -150,11 +180,12 @@ fn row_actions(l: &Listing, marks: &Marks, row: usize, app: Option<usize>) -> Ve
                 out.push(Action::KillTree);
             }
             if let Some(g) = app {
-                out.extend(group_actions(l, g));
+                out.extend(group_actions(l, marks, g));
             }
         }
     }
-    if !r.own {
+    // A protected row has no actions (§3.3), only the copy.
+    if !r.own && !r.protected {
         if r.service
             .as_deref()
             .is_some_and(|u| procs_kill::unit_allowed(UnitOp::StopSystem, u))
@@ -179,12 +210,15 @@ fn members(l: &Listing, g: usize) -> impl Iterator<Item = &Row> {
 }
 
 /// "Quit App" and "Restart" (§8.3, §15.3): only for a group with a scope,
-/// all of whose rows are the user's, unprotected and no Ubikit window;
-/// Restart also needs its desktop file.
-fn group_actions(l: &Listing, g: usize) -> Vec<Action> {
+/// all of whose rows are the user's, unprotected, no Ubikit window and not
+/// marked by the last result; Restart also needs its desktop file.
+fn group_actions(l: &Listing, marks: &Marks, g: usize) -> Vec<Action> {
     let group = &l.groups[g];
     let mut rows = members(l, g).peekable();
-    if group.scopes == 0 || rows.peek().is_none() || !rows.all(|r| killable(r) && !r.ubikit) {
+    if group.scopes == 0
+        || rows.peek().is_none()
+        || !rows.all(|r| killable(r) && !r.ubikit && !marks.failed.contains_key(&r.pid))
+    {
         return Vec::new();
     }
     let mut out = vec![Action::KillApp];
@@ -465,7 +499,7 @@ impl Entry {
 
     fn actions(&self) -> Vec<Action> {
         match self.top {
-            Top::Group { group, .. } => group_actions(&self.listing, group),
+            Top::Group { group, .. } => group_actions(&self.listing, &self.marks, group),
             Top::Process { row, group } => row_actions(&self.listing, &self.marks, row, group),
         }
     }
@@ -806,6 +840,41 @@ fn follow_sort(view: &gtk::ColumnView, settings: &gio::Settings) {
 
 // ---- the page -----------------------------------------------------------
 
+/// How long an accepted action's processes stay out of the list at most:
+/// longer than the TERM grace (5 s) plus the restart wait (10 s).
+const HIDE_MS: u64 = 15_000;
+
+/// The monotonic clock in ms, for `Pending::until`.
+fn now_ms() -> u64 {
+    u64::try_from(glib::monotonic_time() / 1000).unwrap_or(0)
+}
+
+/// An accepted action whose result has not come yet.
+struct Pending {
+    /// The client key (`kill:<pid>:<start>`, `app:<key>`, …).
+    key: String,
+    /// The daemon action, as `last.action` names it.
+    action: &'static str,
+    /// Its processes, dropped from the list meanwhile (§8.3).
+    ids: Vec<Identity>,
+    /// Past this (monotonic ms) they show again whatever happened.
+    until: u64,
+}
+
+/// What the page does after a state (`Data::on_state`).
+#[derive(Debug, Default, PartialEq)]
+struct Effects {
+    /// List again: the service started or the `rev` moved (D17).
+    relist: bool,
+    /// Fill the list again: hidden or read-only rows changed.
+    reshow: bool,
+    /// Show "Couldn't kill process".
+    failure: bool,
+    /// The result's own sentence to show.
+    message: Option<String>,
+}
+
+/// The page's state machine (spec §8.2, §8.3, §15.3, D17), free of GTK.
 #[derive(Default)]
 struct Data {
     /// The last `list` reply; kept when a list fails (R§6).
@@ -818,12 +887,10 @@ struct Data {
     running: bool,
     busy: bool,
     system_monitor: bool,
-    /// Actions sent and not yet finished; cleared once the service is no
-    /// longer busy.
-    in_flight: HashSet<String>,
-    /// The processes of the actions in flight, dropped from the list
-    /// until their result (§8.3).
-    hidden: HashSet<Identity>,
+    /// Actions sent whose reply has not come.
+    sending: HashSet<String>,
+    /// Accepted actions whose result has not come.
+    pending: Vec<Pending>,
     /// The processes the last result could not kill, with its reason.
     failed: HashMap<u32, String>,
     /// The `last` result seen, so only new ones are shown.
@@ -832,6 +899,145 @@ struct Data {
     menu_open: bool,
     /// The list changed while a menu was open.
     stale: bool,
+}
+
+impl Data {
+    /// Whether a `list` may start: the feature runs and none is running.
+    fn begin_list(&mut self) -> bool {
+        if !self.running || self.listing_now {
+            return false;
+        }
+        self.listing_now = true;
+        self.asked_rev = self.state_rev;
+        true
+    }
+
+    /// A `list` came back (`None`: it failed and the good list stays).
+    /// `true`: list once more, for a `rev` that came while it ran.
+    fn end_list(&mut self, listing: Option<Listing>) -> bool {
+        self.listing_now = false;
+        let Some(listing) = listing else {
+            return false;
+        };
+        let rev = listing.rev;
+        self.listing = Some(Rc::new(listing));
+        self.state_rev.is_some_and(|s| s != rev) && self.state_rev != self.asked_rev
+    }
+
+    fn on_state(&mut self, state: &Value) -> Effects {
+        let mut fx = Effects::default();
+        let running = state["status"] == "running";
+        let rev = state["rev"].as_u64();
+        let started = running && !self.running;
+        self.running = running;
+        self.system_monitor = state["env"]["system_monitor"] == true;
+        self.state_rev = rev;
+        self.busy = state["busy"] == true;
+        // A (re)started service lists anew; a pid marked before means
+        // nothing now (it may be reused).
+        if started && !self.failed.is_empty() {
+            self.failed.clear();
+            fx.reshow = true;
+        }
+        // Nothing runs in the service: no accepted action waits any more.
+        if !self.busy {
+            fx.reshow |= self.settle(|_| true);
+        }
+        let last = state["last"].clone();
+        if !last.is_null() && self.last.is_some() && self.last.as_ref() != Some(&last) {
+            // A result: the processes of that kind of action settled.
+            if let Some(action) = last["action"].as_str() {
+                fx.reshow |= self.settle(|p| p.action == action);
+            }
+            let failed: HashMap<u32, String> = last["failed"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|f| {
+                            let pid = u32::try_from(f["pid"].as_u64()?).ok()?;
+                            Some((pid, f["reason"].as_str().unwrap_or_default().to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            fx.reshow |= failed != self.failed;
+            fx.failure = !failed.is_empty();
+            fx.message = last["message"].as_str().map(str::to_string);
+            self.failed = failed;
+        }
+        if !last.is_null() || self.last.is_none() {
+            self.last = Some(last);
+        }
+        // A new rev makes the shown rows stale: list again, once.
+        let listed = self.listing.as_ref().map(|l| l.rev);
+        fx.relist = running
+            && !self.listing_now
+            && (started || (listed.is_some() && rev != listed && rev != self.asked_rev));
+        fx
+    }
+
+    /// Drops the pending actions `which` picks; `true` if any.
+    fn settle(&mut self, which: impl Fn(&Pending) -> bool) -> bool {
+        let before = self.pending.len();
+        self.pending.retain(|p| !which(p));
+        self.pending.len() != before
+    }
+
+    /// Drops the pending actions whose time is up; `true` if any.
+    fn expire(&mut self, now: u64) -> bool {
+        self.settle(|p| p.until <= now)
+    }
+
+    /// Whether an action on `key` was sent and has not settled.
+    fn in_flight(&self, key: &str) -> bool {
+        self.sending.contains(key) || self.pending.iter().any(|p| p.key == key)
+    }
+
+    /// Records `key` as sent; `false` when it already is in flight.
+    fn claim(&mut self, key: &str) -> bool {
+        !self.in_flight(key) && self.sending.insert(key.to_string())
+    }
+
+    /// The service refused the action: `key` is free again. `true`: list
+    /// again, the refusal says the shown list is stale.
+    fn refused(&mut self, key: &str) -> bool {
+        self.sending.remove(key);
+        self.running
+    }
+
+    /// The service accepted the action. While it runs (`busy`), its
+    /// processes leave the list until its result or `HIDE_MS`; `true` when
+    /// they did.
+    fn accepted(
+        &mut self,
+        key: &str,
+        action: &'static str,
+        ids: Vec<Identity>,
+        busy: bool,
+        now: u64,
+    ) -> bool {
+        self.sending.remove(key);
+        if !busy || ids.is_empty() {
+            return false;
+        }
+        self.pending.push(Pending {
+            key: key.to_string(),
+            action,
+            ids,
+            until: now + HIDE_MS,
+        });
+        true
+    }
+
+    /// The processes out of the list: those of pending actions, but never
+    /// one the last result could not kill (it shows, read-only).
+    fn hidden(&self) -> HashSet<Identity> {
+        self.pending
+            .iter()
+            .flat_map(|p| p.ids.iter().copied())
+            .filter(|id| !self.failed.contains_key(&id.pid))
+            .collect()
+    }
 }
 
 struct Page {
@@ -884,38 +1090,28 @@ impl Page {
     /// Asks for the list (on open, every 3 s while seen, after an action
     /// and once per new `rev`); never while a list is running.
     fn list(self: &Rc<Self>) {
-        {
-            let mut d = self.data.borrow_mut();
-            if !d.running || d.listing_now {
-                return;
-            }
-            d.listing_now = true;
-            d.asked_rev = d.state_rev;
+        if !self.data.borrow_mut().begin_list() {
+            return;
         }
         let (page, proxy) = (Rc::downgrade(self), self.proxy.clone());
         glib::spawn_future_local(async move {
             let result = live::invoke(&proxy, ID, "list", json!({})).await;
             let Some(page) = page.upgrade() else { return };
-            page.data.borrow_mut().listing_now = false;
-            let listing = match result.map(|reply| Listing::parse(&reply)) {
-                Ok(Some(listing)) => listing,
-                Ok(None) => return,
+            let listing = match result {
+                Ok(reply) => Listing::parse(&reply),
                 // A failed read keeps the good list (R§6).
                 Err(e) => {
                     if page.mapped() {
                         page.toast(&e);
                     }
-                    return;
+                    None
                 }
             };
-            let again = {
-                let mut d = page.data.borrow_mut();
-                let rev = listing.rev;
-                d.listing = Some(Rc::new(listing));
-                // A rev that came while this list ran: once more for it.
-                d.state_rev.is_some_and(|s| s != rev) && d.state_rev != d.asked_rev
-            };
-            page.show_rows();
+            let shown = listing.is_some();
+            let again = page.data.borrow_mut().end_list(listing);
+            if shown {
+                page.show_rows();
+            }
             if again && page.mapped() {
                 page.list();
             }
@@ -952,8 +1148,9 @@ impl Page {
             let marks = Rc::new(Marks {
                 system_monitor: d.system_monitor,
                 failed: d.failed.clone(),
+                hidden: d.hidden(),
             });
-            let tops = top_entries(&listing, grouped, sort, &query, &d.hidden);
+            let tops = top_entries(&listing, grouped, sort, &query, &marks.hidden);
             (listing, marks, tops)
         };
         let shown: usize = tops
@@ -987,85 +1184,30 @@ impl Page {
     }
 
     fn on_state(self: &Rc<Self>, state: &Value) {
-        let running = state["status"] == "running";
-        let rev = state["rev"].as_u64();
-        let mut toasts = (false, None::<String>);
-        let (relist, reshow) = {
-            let mut d = self.data.borrow_mut();
-            let started = running && !d.running;
-            d.running = running;
-            d.system_monitor = state["env"]["system_monitor"] == true;
-            d.state_rev = rev;
-            d.busy = state["busy"] == true;
-            let mut reshow = false;
-            if !d.busy {
-                d.in_flight.clear();
-                if !d.hidden.is_empty() {
-                    d.hidden.clear();
-                    reshow = true;
-                }
-            }
-            let last = state["last"].clone();
-            if !last.is_null() && d.last.is_some() && d.last.as_ref() != Some(&last) {
-                let failed: HashMap<u32, String> = last["failed"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|f| {
-                                let pid = u32::try_from(f["pid"].as_u64()?).ok()?;
-                                Some((pid, f["reason"].as_str().unwrap_or_default().to_string()))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                reshow |= failed != d.failed;
-                toasts = (
-                    !failed.is_empty(),
-                    last["message"].as_str().map(str::to_string),
-                );
-                d.failed = failed;
-            }
-            if !last.is_null() || d.last.is_none() {
-                d.last = Some(last);
-            }
-            // A new rev makes the shown rows stale: list again, once.
-            let listed = d.listing.as_ref().map(|l| l.rev);
-            let relist = running
-                && !d.listing_now
-                && (started || (listed.is_some() && rev != listed && rev != d.asked_rev));
-            (relist, reshow)
-        };
+        let fx = self.data.borrow_mut().on_state(state);
         if let Some(group) = self.list_group.upgrade() {
-            group.set_sensitive(running);
+            group.set_sensitive(state["status"] == "running");
         }
         // Only while the page is seen: a result that came while it was
         // hidden would show up long after its action.
         if self.mapped() {
-            if toasts.0 {
+            if fx.failure {
                 self.failure_toast();
             }
-            if let Some(message) = toasts.1 {
-                self.toast(&message);
+            if let Some(message) = &fx.message {
+                self.toast(message);
             }
         }
-        if relist && self.mapped() {
+        if fx.relist && self.mapped() {
             self.list();
-        } else if reshow {
+        } else if fx.reshow {
             self.show_rows();
         }
     }
 
-    /// Records `key` as sent; `false` (and the message) when it already is.
-    fn claim(&self, key: &str) -> bool {
-        let claimed = self.data.borrow_mut().in_flight.insert(key.to_string());
-        if !claimed {
-            self.toast(&gettext("This is already in progress."));
-        }
-        claimed
-    }
-
+    /// Whether an action on `key` is in flight (and then says so).
     fn in_flight(&self, key: &str) -> bool {
-        let busy = self.data.borrow().in_flight.contains(key);
+        let busy = self.data.borrow().in_flight(key);
         if busy {
             self.toast(&gettext("This is already in progress."));
         }
@@ -1073,11 +1215,12 @@ impl Page {
     }
 
     /// Sends a confirmed action. Accepted, its processes leave the list at
-    /// once and a list `RECONCILE_MS` later shows the truth (§8.3). A
-    /// refusal (an old `rev`, a target already in progress) is shown and
-    /// the list renewed.
+    /// once until its result (or `HIDE_MS`), and a list `RECONCILE_MS`
+    /// later shows the truth (§8.3). A refusal (an old `rev`, a target
+    /// already in progress) is shown and the list renewed.
     fn run(self: &Rc<Self>, action: &'static str, key: String, args: Value, hide: Vec<Identity>) {
-        if !self.claim(&key) {
+        if !self.data.borrow_mut().claim(&key) {
+            self.toast(&gettext("This is already in progress."));
             return;
         }
         let (page, proxy) = (Rc::downgrade(self), self.proxy.clone());
@@ -1086,35 +1229,42 @@ impl Page {
             let Some(page) = page.upgrade() else { return };
             match result {
                 Ok(reply) => {
-                    if reply["busy"] == true {
-                        page.data.borrow_mut().hidden.extend(hide);
+                    let busy = reply["busy"] == true;
+                    let hid = page
+                        .data
+                        .borrow_mut()
+                        .accepted(&key, action, hide, busy, now_ms());
+                    if hid {
                         page.show_rows();
-                    } else {
-                        page.data.borrow_mut().in_flight.remove(&key);
+                        let weak = Rc::downgrade(&page);
+                        glib::timeout_add_local_once(Duration::from_millis(HIDE_MS), move || {
+                            let Some(page) = weak.upgrade() else { return };
+                            if page.data.borrow_mut().expire(now_ms()) {
+                                page.show_rows();
+                            }
+                        });
                     }
                     let weak = Rc::downgrade(&page);
                     glib::timeout_add_local_once(Duration::from_millis(RECONCILE_MS), move || {
                         let Some(page) = weak.upgrade() else { return };
                         // The result may have come before the reply.
-                        let done = {
+                        let settled = {
                             let mut d = page.data.borrow_mut();
-                            let done = !d.busy && !d.hidden.is_empty();
-                            if !d.busy {
-                                d.hidden.clear();
-                            }
-                            done
+                            !d.busy && d.settle(|_| true)
                         };
                         if page.mapped() {
                             page.list();
-                        } else if done {
+                        } else if settled {
                             page.show_rows();
                         }
                     });
                 }
                 Err(e) => {
-                    page.data.borrow_mut().in_flight.remove(&key);
+                    let again = page.data.borrow_mut().refused(&key);
                     page.toast(&e);
-                    page.list();
+                    if again {
+                        page.list();
+                    }
                 }
             }
         });
@@ -1141,7 +1291,7 @@ impl Page {
                 )
             }
             (Action::KillName, Some(r)) => {
-                let pids = procs_list::same_name(&l.rows, &r.name);
+                let pids = same_name_of(l, &entry.marks, &r.name);
                 (
                     "kill_name",
                     "kill_name",
@@ -1156,7 +1306,10 @@ impl Page {
                 let Top::Process { row, .. } = entry.top else {
                     return;
                 };
-                let tree = ids(tree_of(l, row).into_iter().map(|i| &l.rows[i]).collect());
+                let tree = ids(tree_of(l, &entry.marks, row)
+                    .into_iter()
+                    .map(|i| &l.rows[i])
+                    .collect());
                 (
                     "kill_tree",
                     "kill_tree",
@@ -1256,8 +1409,15 @@ impl Page {
                 d.menu_open = false;
                 d.stale
             };
+            // Not inside the clicked item's own handler: the rebuild
+            // rebinds the button that owns this popover.
             if stale {
-                page.show_rows();
+                let page = Rc::downgrade(&page);
+                glib::idle_add_local_once(move || {
+                    if let Some(page) = page.upgrade() {
+                        page.show_rows();
+                    }
+                });
             }
         });
         let Ok(entry) = object.try_borrow::<Entry>() else {
@@ -1589,7 +1749,7 @@ mod tests {
     fn marks() -> Marks {
         Marks {
             system_monitor: true,
-            failed: HashMap::new(),
+            ..Marks::default()
         }
     }
 
@@ -1730,7 +1890,7 @@ mod tests {
             row_actions(&l, &marks(), 0, None),
             [Kill, ForceKill, KillTree, CopyPid]
         );
-        assert_eq!(tree_of(&l, 0).len(), 3);
+        assert_eq!(tree_of(&l, &marks(), 0).len(), 3);
         // A leaf has no tree.
         assert!(!row_actions(&l, &marks(), 2, None).contains(&KillTree));
         for spoil in ["protected", "foreign", "ubikit"] {
@@ -1774,13 +1934,14 @@ mod tests {
         // Without System Monitor (D19) only the copy is left.
         let no_monitor = Marks {
             system_monitor: false,
-            failed: HashMap::new(),
+            ..Marks::default()
         };
         assert_eq!(row_actions(&l, &no_monitor, 3, None), [CopyPid]);
         // A process the last result could not kill is read-only.
         let failed = Marks {
             system_monitor: true,
             failed: HashMap::from([(10, "Could not stop the process.".to_string())]),
+            ..Marks::default()
         };
         assert_eq!(row_actions(&l, &failed, 4, None), [CopyPid, CopyPath]);
     }
@@ -1792,7 +1953,7 @@ mod tests {
         let b = in_app(row(11, 10, "editor-helper"), "app:org.example.Editor");
         let mut g = group("app:org.example.Editor", "Text Editor", &[&a, &b]);
         let l = listing(vec![a.clone(), b.clone()], vec![g.clone()]);
-        assert_eq!(group_actions(&l, 0), [KillApp, Restart]);
+        assert_eq!(group_actions(&l, &marks(), 0), [KillApp, Restart]);
         // In a flat list a row carries its app's actions.
         assert_eq!(
             row_actions(&l, &marks(), 0, Some(0)),
@@ -1800,10 +1961,10 @@ mod tests {
         );
         g.desktop = false;
         let l = listing(vec![a.clone(), b.clone()], vec![g.clone()]);
-        assert_eq!(group_actions(&l, 0), [KillApp]);
+        assert_eq!(group_actions(&l, &marks(), 0), [KillApp]);
         g.scopes = 0;
         let l = listing(vec![a.clone(), b.clone()], vec![g.clone()]);
-        assert!(group_actions(&l, 0).is_empty());
+        assert!(group_actions(&l, &marks(), 0).is_empty());
         g.scopes = 1;
         g.desktop = true;
         for spoil in ["protected", "foreign", "ubikit"] {
@@ -1814,7 +1975,7 @@ mod tests {
                 _ => bad.ubikit = true,
             }
             let l = listing(vec![a.clone(), bad], vec![g.clone()]);
-            assert!(group_actions(&l, 0).is_empty(), "{spoil}");
+            assert!(group_actions(&l, &marks(), 0).is_empty(), "{spoil}");
         }
     }
 
@@ -1927,6 +2088,223 @@ mod tests {
         for c in [SortColumn::Cpu, SortColumn::Memory, SortColumn::Pid] {
             assert_eq!(sort_order(c), gtk::SortType::Descending);
         }
+    }
+
+    #[test]
+    fn hidden_and_failed_rows_leave_kill_all_and_trees() {
+        use Action::*;
+        let l = listing(vec![row(10, 1, "editor"), row(11, 1, "editor")], vec![]);
+        let hidden = Marks {
+            hidden: HashSet::from([Identity {
+                pid: 11,
+                start: 110,
+            }]),
+            ..marks()
+        };
+        assert!(!row_actions(&l, &hidden, 0, None).contains(&KillName));
+        assert_eq!(same_name_of(&l, &hidden, "editor").len(), 1);
+        let failed = Marks {
+            failed: HashMap::from([(11, String::new())]),
+            ..marks()
+        };
+        assert!(!row_actions(&l, &failed, 0, None).contains(&KillName));
+        assert_eq!(same_name_of(&l, &marks(), "editor").len(), 2);
+
+        let l = listing(
+            vec![row(20, 1, "bash"), row(21, 20, "make"), row(22, 21, "cc")],
+            vec![],
+        );
+        // A hidden child cuts the tree there.
+        let hidden = Marks {
+            hidden: HashSet::from([Identity {
+                pid: 21,
+                start: 210,
+            }]),
+            ..marks()
+        };
+        assert_eq!(tree_of(&l, &hidden, 0), [0]);
+        assert!(!row_actions(&l, &hidden, 0, None).contains(&KillTree));
+        // A failed leaf is left out of the tree and its count.
+        let failed = Marks {
+            failed: HashMap::from([(22, String::new())]),
+            ..marks()
+        };
+        assert_eq!(tree_of(&l, &failed, 0), [1, 0]);
+        assert!(row_actions(&l, &failed, 0, None).contains(&KillTree));
+    }
+
+    #[test]
+    fn a_failed_member_closes_the_app_actions() {
+        let a = in_app(row(10, 1, "editor"), "app:org.example.Editor");
+        let b = in_app(row(11, 10, "editor-helper"), "app:org.example.Editor");
+        let g = group("app:org.example.Editor", "Text Editor", &[&a, &b]);
+        let l = listing(vec![a, b], vec![g]);
+        let failed = Marks {
+            failed: HashMap::from([(11, String::new())]),
+            ..marks()
+        };
+        assert!(group_actions(&l, &failed, 0).is_empty());
+        assert!(!group_actions(&l, &marks(), 0).is_empty());
+    }
+
+    #[test]
+    fn protected_foreign_rows_offer_only_the_copy() {
+        let mut daemon = row(40, 1, "cupsd");
+        daemon.own = false;
+        daemon.protected = true;
+        daemon.service = Some("cups.service".into());
+        let l = listing(vec![daemon], vec![]);
+        assert_eq!(row_actions(&l, &marks(), 0, None), [Action::CopyPid]);
+    }
+
+    fn state(rev: u64, busy: bool, last: Value) -> Value {
+        json!({"status": "running", "rev": rev, "busy": busy, "last": last,
+               "env": {"system_monitor": true}})
+    }
+
+    fn reply(rev: u64) -> Listing {
+        Listing {
+            rev,
+            ..listing(vec![row(10, 1, "editor")], vec![])
+        }
+    }
+
+    #[test]
+    fn it_lists_once_per_new_rev_and_never_while_a_list_runs() {
+        let mut d = Data::default();
+        let fx = d.on_state(&state(0, false, Value::Null));
+        assert!(fx.relist, "the service runs: list");
+        assert!(d.begin_list());
+        assert!(!d.begin_list(), "one list at a time");
+        assert!(!d.on_state(&state(0, false, Value::Null)).relist);
+        assert!(!d.end_list(Some(reply(0))));
+        assert!(
+            !d.on_state(&state(0, false, Value::Null)).relist,
+            "same rev"
+        );
+        assert!(
+            d.on_state(&state(1, false, Value::Null)).relist,
+            "a new rev"
+        );
+        assert!(d.begin_list());
+        assert!(!d.on_state(&state(1, true, Value::Null)).relist);
+        assert!(
+            !d.on_state(&state(2, false, Value::Null)).relist,
+            "a list runs"
+        );
+        assert!(
+            d.end_list(Some(reply(1))),
+            "rev 2 came meanwhile: once more"
+        );
+        assert!(d.begin_list());
+        assert!(!d.end_list(Some(reply(2))));
+        // A failed list keeps the good one and does not loop.
+        assert!(d.begin_list());
+        assert!(!d.end_list(None));
+        assert_eq!(d.listing.as_ref().map(|l| l.rev), Some(2));
+        // Stopped: no list.
+        let stopped = json!({"status": "stopped", "rev": 3});
+        assert!(!d.on_state(&stopped).relist);
+        assert!(!d.begin_list());
+    }
+
+    #[test]
+    fn a_refusal_frees_the_key_and_lists_again() {
+        let mut d = Data::default();
+        d.on_state(&state(0, false, Value::Null));
+        assert!(d.claim("kill:10:100"));
+        assert!(!d.claim("kill:10:100"), "already in progress");
+        assert!(d.in_flight("kill:10:100"));
+        assert!(d.refused("kill:10:100"), "list again");
+        assert!(!d.in_flight("kill:10:100"));
+        assert!(d.claim("kill:10:100"));
+    }
+
+    fn id(pid: u32) -> Identity {
+        Identity {
+            pid,
+            start: u64::from(pid) * 10,
+        }
+    }
+
+    #[test]
+    fn rows_hide_until_their_result_and_failed_ones_stay() {
+        let mut d = Data::default();
+        d.on_state(&state(0, false, Value::Null));
+        // Accepted while the service works on it: out of the list.
+        assert!(d.claim("name:editor"));
+        assert!(d.accepted("name:editor", "kill_name", vec![id(10), id(11)], true, 0));
+        assert!(d.claim("app:app:x"));
+        assert!(d.accepted("app:app:x", "restart", vec![id(20)], true, 0));
+        assert_eq!(d.hidden(), HashSet::from([id(10), id(11), id(20)]));
+        assert!(d.in_flight("name:editor"));
+        // Another kind's result settles nothing of these.
+        let fx = d.on_state(&state(
+            1,
+            true,
+            json!({"action": "kill", "done": 1, "at": 1.0}),
+        ));
+        assert!(!fx.reshow && !fx.failure);
+        assert_eq!(d.hidden().len(), 3);
+        // Its own result: back, while the restart still runs; one process
+        // could not be killed and shows, read-only.
+        let last = json!({"action": "kill_name", "done": 1, "gone": 0,
+                          "failed": [{"pid": 11, "reason": "Could not stop the process."}],
+                          "at": 2.0});
+        let fx = d.on_state(&state(2, true, last));
+        assert!(fx.reshow && fx.failure);
+        assert_eq!(d.hidden(), HashSet::from([id(20)]));
+        assert!(!d.in_flight("name:editor"));
+        assert!(d.in_flight("app:app:x"));
+        assert_eq!(
+            d.failed.get(&11).map(String::as_str),
+            Some("Could not stop the process.")
+        );
+        // A failed process is never hidden, even by a pending action.
+        assert!(d.claim("kill:11:110"));
+        d.accepted("kill:11:110", "kill", vec![id(11)], true, 0);
+        assert!(!d.hidden().contains(&id(11)));
+    }
+
+    #[test]
+    fn hidden_rows_come_back_after_their_time_or_when_nothing_runs() {
+        let mut d = Data::default();
+        d.on_state(&state(0, false, Value::Null));
+        d.claim("app:app:x");
+        assert!(d.accepted("app:app:x", "restart", vec![id(20)], true, 1000));
+        assert!(!d.expire(1000 + HIDE_MS - 1));
+        assert_eq!(d.hidden().len(), 1);
+        assert!(d.expire(1000 + HIDE_MS));
+        assert!(d.hidden().is_empty() && !d.in_flight("app:app:x"));
+        // Not busy any more: nothing waits.
+        d.claim("kill:10:100");
+        d.accepted("kill:10:100", "kill", vec![id(10)], true, 0);
+        let fx = d.on_state(&state(1, false, Value::Null));
+        assert!(fx.reshow && d.hidden().is_empty());
+        // Done at once (the reply is not busy): nothing hides.
+        d.claim("kill:10:100");
+        assert!(!d.accepted("kill:10:100", "kill", vec![id(10)], false, 0));
+        assert!(d.hidden().is_empty() && !d.in_flight("kill:10:100"));
+    }
+
+    #[test]
+    fn the_first_result_seen_and_a_restart_mark_nothing() {
+        let mut d = Data::default();
+        let old = json!({"action": "kill", "failed": [{"pid": 7, "reason": "x"}], "at": 1.0});
+        // A result from before the page opened is not shown.
+        let fx = d.on_state(&state(0, false, old));
+        assert!(!fx.failure && d.failed.is_empty());
+        let new = json!({"action": "kill", "failed": [{"pid": 7, "reason": "x"}],
+                         "message": "Force killed", "at": 2.0});
+        let fx = d.on_state(&state(1, false, new));
+        assert!(fx.failure);
+        assert_eq!(fx.message.as_deref(), Some("Force killed"));
+        assert!(d.failed.contains_key(&7));
+        // The service went and came back: old pids mean nothing.
+        d.on_state(&json!({"status": "error", "message": "gone"}));
+        let fx = d.on_state(&state(0, false, Value::Null));
+        assert!(fx.relist && fx.reshow);
+        assert!(d.failed.is_empty());
     }
 
     /// The tree list and the sort headers under GTK. Needs a display and
