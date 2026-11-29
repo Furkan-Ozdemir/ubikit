@@ -69,8 +69,13 @@ impl Listing {
         })
     }
 
-    fn index_of(&self, pid: u32) -> Option<usize> {
-        self.rows.iter().position(|r| r.pid == pid)
+    /// Row index by pid (pids are unique within one listing).
+    fn index(&self) -> HashMap<u32, usize> {
+        self.rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.pid, i))
+            .collect()
     }
 }
 
@@ -107,9 +112,10 @@ enum Action {
 /// listing, deepest first (the daemon reads the tree again).
 fn tree_of(l: &Listing, row: usize) -> Vec<usize> {
     let ppids: Vec<(u32, u32)> = l.rows.iter().map(|r| (r.pid, r.ppid)).collect();
+    let index = l.index();
     procs_kill::tree(l.rows[row].pid, &ppids)
         .into_iter()
-        .filter_map(|pid| l.index_of(pid))
+        .filter_map(|pid| index.get(&pid).copied())
         .collect()
 }
 
@@ -343,6 +349,7 @@ fn top_entries(
         .enumerate()
         .map(|(i, g)| (g.key.as_str(), i))
         .collect();
+    let index = l.index();
     let q = query.trim();
     let by_name = !q.is_empty() && !q.bytes().all(|b| b.is_ascii_digit());
     let mut tops: HashMap<u32, Top> = HashMap::new();
@@ -367,7 +374,7 @@ fn top_entries(
             });
             let children = sorted_pids(rows, sort)
                 .into_iter()
-                .filter_map(|pid| l.index_of(pid))
+                .filter_map(|pid| index.get(&pid).copied())
                 .collect();
             tops.insert(
                 top_pid,
@@ -383,7 +390,7 @@ fn top_entries(
         if grouped && group.is_some() {
             continue;
         }
-        let Some(row) = l.index_of(r.pid) else {
+        let Some(&row) = index.get(&r.pid) else {
             continue;
         };
         proxies.push(r.clone());
