@@ -40,6 +40,13 @@ fn usable_locale(locale: &str) -> bool {
 }
 
 /// LANGUAGE (":" list) → LC_ALL → LC_MESSAGES → LANG from a NUL-separated environ; "C"/"POSIX" dropped.
+///
+/// Deliberately wider than gettext's own choice (spec §4.4): gettext reads
+/// only the first non-empty of LC_ALL, LC_MESSAGES and LANG, and ignores
+/// LANGUAGE when that is "C"; here every one of them is a candidate. Each
+/// extra (folder, prefix) pair still needs GNOME's exact name in that
+/// language's folder, and it also finds screenshots taken before a language
+/// change. Callers keep the whole list; do not narrow it.
 pub fn shell_locales(environ: &[u8]) -> Vec<String> {
     // The first definition wins, as with getenv(3); a value that is not
     // UTF-8 is ignored.
@@ -111,9 +118,10 @@ pub struct Pattern {
 /// Each entry is one catalog's `(lookup("Screenshots"), lookup("Screenshot
 /// from %s"))`; a missing translation falls back to its msgid, as gettext
 /// does. An entry whose name does not end in `%s`, or whose folder or prefix
-/// cannot be a single file name, is skipped (its names cannot be told apart).
+/// cannot be a single file name (empty or whitespace-only after trimming,
+/// `.`, `..`, a `/`), is skipped: its names cannot be told apart.
 pub fn patterns(translated: &[(Option<String>, Option<String>)]) -> Vec<Pattern> {
-    let one_name = |s: &str| !s.is_empty() && s != "." && s != ".." && !s.contains('/');
+    let one_name = |s: &str| !s.trim().is_empty() && s != "." && s != ".." && !s.contains('/');
     let mut out = vec![Pattern {
         folder: FOLDER_MSGID.to_owned(),
         prefix: NAME_MSGID.trim_end_matches("%s").to_owned(),
@@ -139,6 +147,10 @@ pub fn patterns(translated: &[(Option<String>, Option<String>)]) -> Vec<Pattern>
 }
 
 /// "<prefix>YYYY-MM-DD HH-MM-SS[-N].png" exactly (N ≥ 1).
+///
+/// The timestamp must be a real calendar moment (1970–9999, the month's own
+/// last day, leap years) and the bytes must equal the prefix: no case folding
+/// and no Unicode normalisation, so a near miss never matches.
 pub fn default_name(name: &str, prefix: &str) -> bool {
     if prefix.is_empty() || name.contains('/') {
         return false;
@@ -166,8 +178,11 @@ pub fn default_name(name: &str, prefix: &str) -> bool {
         return false;
     }
     let field = |at: usize| u32::from(stamp[at] - b'0') * 10 + u32::from(stamp[at + 1] - b'0');
-    let in_range = (1..=12).contains(&field(5))
-        && (1..=31).contains(&field(8))
+    let year = field(0) * 100 + field(2);
+    let month = field(5);
+    let in_range = (1970..=9999).contains(&year)
+        && (1..=12).contains(&month)
+        && (1..=days_in_month(year, month)).contains(&field(8))
         && field(11) <= 23
         && field(14) <= 59
         && field(17) <= 59;
@@ -180,6 +195,15 @@ pub fn default_name(name: &str, prefix: &str) -> bool {
             (b'1'..=b'9').contains(first) && digits.iter().all(u8::is_ascii_digit)
         }
         _ => false,
+    }
+}
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 => 28,
+        _ => 31,
     }
 }
 
@@ -227,6 +251,25 @@ mod tests {
             let prefix = case["prefix"].as_str().unwrap();
             let expect = case["expect"].as_bool().unwrap();
             assert_eq!(default_name(name, prefix), expect, "{name:?} / {prefix:?}");
+        }
+        let text = |v: &Value| v.as_str().map(String::from);
+        for case in v["patterns"].as_array().unwrap() {
+            let translated: Vec<_> = case["translated"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|pair| (text(&pair[0]), text(&pair[1])))
+                .collect();
+            let expect: Vec<_> = case["expect"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|pair| Pattern {
+                    folder: text(&pair[0]).unwrap(),
+                    prefix: text(&pair[1]).unwrap(),
+                })
+                .collect();
+            assert_eq!(patterns(&translated), expect, "{case}");
         }
         for case in v["ages"].as_array().unwrap() {
             let at = |k: &str| case[k].as_i64().unwrap();
