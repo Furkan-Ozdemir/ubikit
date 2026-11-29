@@ -143,9 +143,7 @@ mod tests {
     #[test]
     #[ignore = "needs a display; run alone (see the doc comment)"]
     fn quit_action_closes_every_window() {
-        if gtk::init().is_err() {
-            return;
-        }
+        gtk::init().expect("a display (see the doc comment)");
         let app = adw::Application::builder()
             .application_id("io.github.furkan.Ubikit.QuitTest")
             .flags(gio::ApplicationFlags::NON_UNIQUE)

@@ -715,6 +715,88 @@ fn show_sort(view: &gtk::ColumnView, sort: SortColumn) {
     }
 }
 
+/// The list's model: the root lines, and the tree that opens app groups.
+struct Lines {
+    store: gio::ListStore,
+    tree: gtk::TreeListModel,
+}
+
+impl Lines {
+    fn new() -> Lines {
+        let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+        let tree = gtk::TreeListModel::new(store.clone(), false, false, children_of);
+        Lines { store, tree }
+    }
+
+    /// The app group key of root line `i`.
+    fn group_key(&self, i: u32) -> Option<String> {
+        let object = self.store.item(i).and_downcast::<glib::BoxedAnyObject>()?;
+        let entry = object.try_borrow::<Entry>().ok()?;
+        entry.group().map(|g| g.key.clone())
+    }
+
+    /// The group keys of the root lines that are open.
+    fn expanded(&self) -> HashSet<String> {
+        (0..self.store.n_items())
+            .filter(|&i| self.tree.child_row(i).is_some_and(|r| r.is_expanded()))
+            .filter_map(|i| self.group_key(i))
+            .collect()
+    }
+
+    /// Replaces the lines with `tops` of `listing`; the groups the user
+    /// opened stay open.
+    fn fill(&self, listing: &Rc<Listing>, marks: &Rc<Marks>, tops: Vec<Top>) {
+        let open = self.expanded();
+        let objects: Vec<glib::BoxedAnyObject> = tops
+            .into_iter()
+            .map(|top| {
+                glib::BoxedAnyObject::new(Entry {
+                    listing: listing.clone(),
+                    marks: marks.clone(),
+                    top,
+                })
+            })
+            .collect();
+        self.store.splice(0, self.store.n_items(), &objects);
+        if open.is_empty() {
+            return;
+        }
+        for i in 0..self.store.n_items() {
+            if self.group_key(i).is_some_and(|k| open.contains(&k)) {
+                if let Some(row) = self.tree.child_row(i) {
+                    row.set_expanded(true);
+                }
+            }
+        }
+    }
+}
+
+/// A header click picks the sort column, written to `sort-column` (a plain
+/// key, §13.2); the direction is always the column's own (`sort_order`).
+fn follow_sort(view: &gtk::ColumnView, settings: &gio::Settings) {
+    show_sort(view, SortColumn::parse(&settings.string(KP_SORT_COLUMN)));
+    let Some(sorter) = view.sorter().and_downcast::<gtk::ColumnViewSorter>() else {
+        return;
+    };
+    let (view_ref, settings) = (view.downgrade(), settings.clone());
+    sorter.connect_changed(move |sorter, _| {
+        let Some(column) = sorter.primary_sort_column() else {
+            return;
+        };
+        let Some(id) = column.id() else { return };
+        let sort = SortColumn::parse(&id);
+        if sorter.primary_sort_order() != sort_order(sort) {
+            if let Some(view) = view_ref.upgrade() {
+                view.sort_by_column(Some(&column), sort_order(sort));
+            }
+            return;
+        }
+        if settings.string(KP_SORT_COLUMN) != sort.as_str() {
+            let _ = settings.set_string(KP_SORT_COLUMN, sort.as_str());
+        }
+    });
+}
+
 // ---- the page -----------------------------------------------------------
 
 #[derive(Default)]
@@ -749,8 +831,7 @@ struct Page {
     proxy: UbikitProxy<'static>,
     settings: gio::Settings,
     root: glib::WeakRef<adw::ToastOverlay>,
-    store: gio::ListStore,
-    tree: gtk::TreeListModel,
+    lines: Lines,
     view: glib::WeakRef<gtk::ColumnView>,
     list_group: glib::WeakRef<adw::PreferencesGroup>,
     count: glib::WeakRef<gtk::Label>,
@@ -841,26 +922,6 @@ impl Page {
         }
     }
 
-    /// The group keys of the root lines that are expanded.
-    fn expanded(&self) -> HashSet<String> {
-        let mut keys = HashSet::new();
-        for i in 0..self.store.n_items() {
-            let Some(key) = self.group_key(i) else {
-                continue;
-            };
-            if self.tree.child_row(i).is_some_and(|r| r.is_expanded()) {
-                keys.insert(key);
-            }
-        }
-        keys
-    }
-
-    fn group_key(&self, i: u32) -> Option<String> {
-        let object = self.store.item(i).and_downcast::<glib::BoxedAnyObject>()?;
-        let entry = object.try_borrow::<Entry>().ok()?;
-        entry.group().map(|g| g.key.clone())
-    }
-
     /// Fills the list with what passes the filter, keeping the groups the
     /// user opened open.
     fn show_rows(&self) {
@@ -895,27 +956,7 @@ impl Page {
                 Top::Process { .. } => 1,
             })
             .sum();
-        let open = self.expanded();
-        let objects: Vec<glib::BoxedAnyObject> = tops
-            .into_iter()
-            .map(|top| {
-                glib::BoxedAnyObject::new(Entry {
-                    listing: listing.clone(),
-                    marks: marks.clone(),
-                    top,
-                })
-            })
-            .collect();
-        self.store.splice(0, self.store.n_items(), &objects);
-        if !open.is_empty() {
-            for i in 0..self.store.n_items() {
-                if self.group_key(i).is_some_and(|k| open.contains(&k)) {
-                    if let Some(row) = self.tree.child_row(i) {
-                        row.set_expanded(true);
-                    }
-                }
-            }
-        }
+        self.lines.fill(&listing, &marks, tops);
         if let Some(count) = self.count.upgrade() {
             count.set_visible(true);
             count.set_text(&fill(&gettext("Processes: {}"), &[&shown.to_string()]));
@@ -1320,10 +1361,9 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     top.add(&enabled);
     shell.page.add(&top);
 
-    let store = gio::ListStore::new::<glib::BoxedAnyObject>();
-    let tree = gtk::TreeListModel::new(store.clone(), false, false, children_of);
+    let lines = Lines::new();
     let selection = gtk::SingleSelection::builder()
-        .model(&tree)
+        .model(&lines.tree)
         .autoselect(false)
         .can_unselect(true)
         .build();
@@ -1428,8 +1468,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
         proxy: proxy.clone(),
         settings: settings.clone(),
         root: shell.root.downgrade(),
-        store,
-        tree,
+        lines,
         view: view.downgrade(),
         list_group: list_group.downgrade(),
         count: count.downgrade(),
@@ -1440,28 +1479,7 @@ pub fn build(proxy: UbikitProxy<'static>) -> gtk::Widget {
     });
     view.append_column(&menu_column(&page));
 
-    // A header click picks the sort column (a plain key, §13.2); the
-    // direction is the column's own.
-    show_sort(&view, SortColumn::parse(&settings.string(KP_SORT_COLUMN)));
-    if let Some(sorter) = view.sorter().and_downcast::<gtk::ColumnViewSorter>() {
-        let (view_ref, settings) = (view.downgrade(), settings.clone());
-        sorter.connect_changed(move |sorter, _| {
-            let Some(column) = sorter.primary_sort_column() else {
-                return;
-            };
-            let Some(id) = column.id() else { return };
-            let sort = SortColumn::parse(&id);
-            if sorter.primary_sort_order() != sort_order(sort) {
-                if let Some(view) = view_ref.upgrade() {
-                    view.sort_by_column(Some(&column), sort_order(sort));
-                }
-                return;
-            }
-            if settings.string(KP_SORT_COLUMN) != sort.as_str() {
-                let _ = settings.set_string(KP_SORT_COLUMN, sort.as_str());
-            }
-        });
-    }
+    follow_sort(&view, &settings);
     let weak = Rc::downgrade(&page);
     settings.connect_changed(None, move |settings, key| {
         let Some(page) = weak.upgrade() else { return };
@@ -1902,5 +1920,119 @@ mod tests {
         for c in [SortColumn::Cpu, SortColumn::Memory, SortColumn::Pid] {
             assert_eq!(sort_order(c), gtk::SortType::Descending);
         }
+    }
+
+    /// The tree list and the sort headers under GTK. Needs a display and
+    /// the compiled schemas, and GTK may be set up by one test thread only,
+    /// so it runs alone:
+    /// `GSETTINGS_SCHEMA_DIR=target/schemas cargo test -p ubikit-settings
+    /// lines_and_sort_headers -- --ignored` under a headless display
+    /// (gtk4-broadwayd) inside tests/tools/isolated-bus.sh.
+    #[test]
+    #[ignore = "needs a display; run alone (see the doc comment)"]
+    fn lines_and_sort_headers_work_in_gtk() {
+        gtk::init().expect("a display (see the doc comment)");
+        let listing = Rc::new(sample());
+        let marks = Rc::new(marks());
+        let none = HashSet::new();
+        let grouped = |l: &Listing| top_entries(l, true, SortColumn::Cpu, "", &none);
+        let lines = Lines::new();
+        let names = |lines: &Lines| {
+            (0..lines.tree.n_items())
+                .map(|i| {
+                    let row = lines
+                        .tree
+                        .item(i)
+                        .and_downcast::<gtk::TreeListRow>()
+                        .unwrap();
+                    let object = row.item().and_downcast::<glib::BoxedAnyObject>().unwrap();
+                    let entry = object.borrow::<Entry>();
+                    format!("{}{}", "  ".repeat(row.depth() as usize), entry.name())
+                })
+                .collect::<Vec<_>>()
+        };
+        lines.fill(&listing, &marks, grouped(&listing));
+        assert_eq!(names(&lines), ["Firefox", "bash", "cupsd"]);
+        lines.tree.child_row(0).unwrap().set_expanded(true);
+        let open = ["Firefox", "  Isolated Web Co", "  firefox", "bash", "cupsd"];
+        assert_eq!(names(&lines), open);
+        // Child lines carry no app actions of their own (the group has them).
+        let child = lines
+            .tree
+            .item(1)
+            .and_downcast::<gtk::TreeListRow>()
+            .unwrap();
+        let child = child.item().and_downcast::<glib::BoxedAnyObject>().unwrap();
+        assert!(matches!(
+            child.borrow::<Entry>().top,
+            Top::Process { group: None, .. }
+        ));
+        // A new list keeps the opened group open.
+        let again = Rc::new(sample());
+        lines.fill(&again, &marks, grouped(&again));
+        assert_eq!(names(&lines), open);
+        // Gone and back: it comes back closed.
+        lines.fill(
+            &again,
+            &marks,
+            top_entries(&again, true, SortColumn::Cpu, "bash", &none),
+        );
+        assert_eq!(names(&lines), ["bash"]);
+        lines.fill(&again, &marks, grouped(&again));
+        assert_eq!(names(&lines), ["Firefox", "bash", "cupsd"]);
+
+        // The sort headers write `sort-column`, always in the column's own
+        // direction.
+        let schema = gio::SettingsSchemaSource::default()
+            .and_then(|s| s.lookup(&schema_id(ID), true))
+            .expect("GSETTINGS_SCHEMA_DIR with the compiled schemas");
+        let backend = gio::memory_settings_backend_new();
+        let settings = gio::Settings::new_full(&schema, Some(&backend), None);
+        let view = gtk::ColumnView::new(None::<gtk::NoSelection>);
+        view.append_column(&process_column());
+        let cpu = text_column("CPU", Entry::cpu, Some(SortColumn::Cpu));
+        let memory = text_column("Memory", Entry::memory, Some(SortColumn::Memory));
+        view.append_column(&cpu);
+        view.append_column(&memory);
+        view.append_column(&text_column("User", Entry::user, None));
+        follow_sort(&view, &settings);
+        let sorter = view
+            .sorter()
+            .and_downcast::<gtk::ColumnViewSorter>()
+            .unwrap();
+        let primary = || {
+            (
+                sorter
+                    .primary_sort_column()
+                    .and_then(|c| c.id())
+                    .map(|s| s.to_string()),
+                sorter.primary_sort_order(),
+            )
+        };
+        assert_eq!(primary(), (Some("cpu".into()), gtk::SortType::Descending));
+        view.sort_by_column(Some(&memory), gtk::SortType::Ascending);
+        assert_eq!(
+            primary(),
+            (Some("memory".into()), gtk::SortType::Descending)
+        );
+        assert_eq!(settings.string(KP_SORT_COLUMN), "memory");
+        let name = view
+            .columns()
+            .item(0)
+            .and_downcast::<gtk::ColumnViewColumn>()
+            .unwrap();
+        view.sort_by_column(Some(&name), gtk::SortType::Descending);
+        assert_eq!(primary(), (Some("name".into()), gtk::SortType::Ascending));
+        assert_eq!(settings.string(KP_SORT_COLUMN), "name");
+        // A change of the key shows in the header.
+        settings.set_string(KP_SORT_COLUMN, "pid").unwrap();
+        show_sort(&view, SortColumn::Pid);
+        assert_eq!(
+            primary(),
+            (Some("name".into()), gtk::SortType::Ascending),
+            "no PID column here"
+        );
+        show_sort(&view, SortColumn::Cpu);
+        assert_eq!(primary(), (Some("cpu".into()), gtk::SortType::Descending));
     }
 }
