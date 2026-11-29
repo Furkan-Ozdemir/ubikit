@@ -19,6 +19,16 @@ impl SnapWrites {
             SnapWrites::AppCenter => "app_center",
         }
     }
+
+    /// The snapd error kind a snap write (`Snaps::post`) ends with before
+    /// any request is sent: `not-supported` when Ubikit leaves snap writes
+    /// to App Center (D50), `None` when it may send them.
+    pub fn write_refusal(self) -> Option<&'static str> {
+        match self {
+            SnapWrites::Interactive => None,
+            SnapWrites::AppCenter => Some("not-supported"),
+        }
+    }
 }
 
 /// Set by gate G3 (Task 22); the safe default until then (D50).
@@ -29,9 +39,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn snap_writes_default_to_app_center() {
-        assert_eq!(SNAP_WRITES, SnapWrites::AppCenter);
+    fn snap_writes_wire_names() {
         assert_eq!(SnapWrites::AppCenter.as_str(), "app_center");
         assert_eq!(SnapWrites::Interactive.as_str(), "interactive");
+    }
+
+    /// F-36: a snap write ends with `not-supported` before any request iff
+    /// the gate left writes to App Center.
+    #[test]
+    fn g3_selected_path() {
+        for mode in [SnapWrites::Interactive, SnapWrites::AppCenter] {
+            assert_eq!(
+                mode.write_refusal() == Some("not-supported"),
+                mode == SnapWrites::AppCenter
+            );
+            assert_eq!(
+                mode.write_refusal().is_none(),
+                mode == SnapWrites::Interactive
+            );
+        }
+        assert_eq!(
+            SNAP_WRITES.write_refusal().is_some(),
+            SNAP_WRITES.as_str() == "app_center"
+        );
     }
 }
