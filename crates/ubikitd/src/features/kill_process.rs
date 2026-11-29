@@ -104,6 +104,14 @@ fn app_failed() -> String {
     gettext("Could not close the app.")
 }
 
+/// An app group without a scope (an autostarted service, say) can't be
+/// closed as a whole: `KillUnit` only takes scopes (D29).
+fn no_scope() -> InvokeError {
+    InvokeError::Failed(gettext(
+        "This app can't be closed as a whole. Close its processes one by one.",
+    ))
+}
+
 fn warn_text(w: Warn) -> String {
     match w {
         Warn::Audio => gettext("Sound stops for a few seconds."),
@@ -144,8 +152,10 @@ struct AppKill {
     key: String,
     /// The group's processes in the list.
     count: u32,
-    /// The scopes that took TERM.
+    /// The scopes the TERM went to.
     scopes: Vec<String>,
+    /// The ones whose TERM failed.
+    term_failed: Vec<String>,
     _timer: Option<TickHandle>,
 }
 
@@ -683,9 +693,11 @@ impl KillProcess {
         self.deps.spawner.spawn(Box::pin(async move {
             let outcome = match apps.quit(app).await {
                 Ok(true) => "done",
-                Ok(false) => "gone",
-                Err(e) => {
-                    tracing::warn!("a Ubikit window did not quit: {e}");
+                // Not on the bus: closed, or alive without answering
+                // (`on_quit` tells the two apart).
+                Ok(false) => "absent",
+                Err(_) => {
+                    tracing::warn!("kill: a Ubikit window did not quit");
                     "failed"
                 }
             };
@@ -775,11 +787,15 @@ impl KillProcess {
         let key = str_arg(args, "app_key")?.to_string();
         let rows = self.group_rows(args, &key)?;
         Self::refuse_group(&rows)?;
+        if targets(&self.scopes, &key).is_empty() {
+            return Err(no_scope());
+        }
         self.refuse_busy(&[], Some(&key), None)?;
         let token = self.token(Work::App(AppKill {
             key: key.clone(),
             count: rows.len() as u32,
             scopes: Vec::new(),
+            term_failed: Vec::new(),
             _timer: None,
         }));
         let units = self.deps.desktop.units.clone();
@@ -793,14 +809,20 @@ impl KillProcess {
                 }
             };
             let targets = targets(&all, &key);
-            let mut termed = Vec::new();
+            let mut term_failed = Vec::new();
             for unit in &targets {
-                match units.kill_unit(unit, libc::SIGTERM).await {
-                    Ok(()) => termed.push(unit.clone()),
-                    Err(e) => tracing::warn!("cannot stop the scope {unit}: {e}"),
+                if units.kill_unit(unit, libc::SIGTERM).await.is_err() {
+                    term_failed.push(unit.clone());
                 }
             }
-            once.send(json!({"scopes": termed, "none": targets.is_empty()}));
+            if !term_failed.is_empty() {
+                tracing::warn!(
+                    "kill_app: {} of {} scopes did not take TERM",
+                    term_failed.len(),
+                    targets.len()
+                );
+            }
+            once.send(json!({"scopes": targets, "term_failed": term_failed}));
         }));
         Ok(())
     }
@@ -811,12 +833,15 @@ impl KillProcess {
         };
         let scopes: Vec<String> =
             serde_json::from_value(args["scopes"].clone()).unwrap_or_default();
+        let term_failed: Vec<String> =
+            serde_json::from_value(args["term_failed"].clone()).unwrap_or_default();
         if args["failed"] == true || scopes.is_empty() {
+            // The read failed, or the scopes went before the TERM.
             self.working.remove(&token);
-            let message = if args["none"] == true {
-                gettext("The process may have already exited or require additional privileges.")
-            } else {
+            let message = if args["failed"] == true {
                 app_failed()
+            } else {
+                gettext("The process may have already exited or require additional privileges.")
             };
             self.finish("kill_app", 0, 0, Vec::new(), Some(message));
             return;
@@ -824,11 +849,14 @@ impl KillProcess {
         let timer = self.arm(KILL_GRACE_MS, "_app_grace", token);
         if let Some(Work::App(run)) = self.working.get_mut(&token) {
             run.scopes = scopes;
+            run.term_failed = term_failed;
             run._timer = Some(timer);
         }
     }
 
-    /// The grace ended: KILL for the scopes still loaded.
+    /// The grace ended: every target is checked again and the ones still
+    /// loaded get KILL; a target whose TERM failed and that is still loaded
+    /// makes the result a failure.
     fn on_app_grace(&mut self, args: &Value) {
         let Some(token) = self.current_token(args) else {
             return;
@@ -836,7 +864,7 @@ impl KillProcess {
         let Some(Work::App(run)) = self.working.get(&token) else {
             return;
         };
-        let termed = run.scopes.clone();
+        let (targets, term_failed) = (run.scopes.clone(), run.term_failed.clone());
         let units = self.deps.desktop.units.clone();
         let mut once = Once::new(self.post.clone(), "_app_killed", self.gen, token);
         self.deps.spawner.spawn(Box::pin(async move {
@@ -847,18 +875,24 @@ impl KillProcess {
                     return once.send(json!({"failed": true}));
                 }
             };
-            let left: Vec<&String> = termed
+            let left: Vec<&String> = targets
                 .iter()
                 .filter(|u| loaded.iter().any(|(l, _)| l == *u))
                 .collect();
             let mut failed = 0;
             for unit in &left {
-                if let Err(e) = units.kill_unit(unit, libc::SIGKILL).await {
-                    tracing::warn!("cannot kill the scope {unit}: {e}");
+                if units.kill_unit(unit, libc::SIGKILL).await.is_err() {
                     failed += 1;
                 }
             }
-            once.send(json!({"escalated": !left.is_empty(), "errors": failed}));
+            if failed > 0 {
+                tracing::warn!(
+                    "kill_app: {failed} of {} scopes did not take KILL",
+                    left.len()
+                );
+            }
+            let stuck = left.iter().filter(|u| term_failed.contains(u)).count();
+            once.send(json!({"escalated": !left.is_empty(), "errors": failed + stuck}));
         }));
     }
 
@@ -882,6 +916,9 @@ impl KillProcess {
         let key = str_arg(args, "app_key")?.to_string();
         let rows = self.group_rows(args, &key)?;
         Self::refuse_group(&rows)?;
+        if targets(&self.scopes, &key).is_empty() {
+            return Err(no_scope());
+        }
         let app_id = key.strip_prefix("app:").unwrap_or_default();
         let Some(app) = self.deps.apps.by_app_id(app_id) else {
             return Err(InvokeError::Failed(gettext("This app can't be restarted.")));
@@ -958,8 +995,8 @@ impl KillProcess {
         self.deps.spawner.spawn(Box::pin(async move {
             let quit = match apps.quit(&app_id).await {
                 Ok(quit) => quit,
-                Err(e) => {
-                    tracing::warn!("an app did not quit: {e}");
+                Err(_) => {
+                    tracing::warn!("restart: the app did not quit");
                     false
                 }
             };
@@ -1068,10 +1105,17 @@ impl KillProcess {
         run._timer = Some(timer);
         let left = run.left.clone();
         self.deps.spawner.spawn(Box::pin(async move {
+            let mut failed = 0;
             for unit in &left {
-                if let Err(e) = units.kill_unit(unit, libc::SIGTERM).await {
-                    tracing::warn!("cannot stop the scope {unit}: {e}");
+                if units.kill_unit(unit, libc::SIGTERM).await.is_err() {
+                    failed += 1;
                 }
+            }
+            if failed > 0 {
+                tracing::warn!(
+                    "restart: {failed} of {} scopes did not take TERM",
+                    left.len()
+                );
             }
         }));
     }
@@ -1088,8 +1132,8 @@ impl KillProcess {
         };
         match self.deps.desktop.launcher.launch_desktop_file(&run.path) {
             Ok(()) => self.finish("restart", run.count, 0, Vec::new(), None),
-            Err(e) => {
-                tracing::warn!("cannot open an app again: {e}");
+            Err(_) => {
+                tracing::warn!("restart: the desktop file could not be launched");
                 let message = gettext("The app was closed but could not be reopened.");
                 self.finish("restart", 0, 0, Vec::new(), Some(message));
             }
@@ -1154,9 +1198,12 @@ impl KillProcess {
         let Some(Work::Quit(id)) = self.working.remove(&token) else {
             return;
         };
+        // Gone only when the window really exited; otherwise it still runs
+        // and nothing else is tried (it saves only through its quit).
+        let exited = || matches!(self.reverify(&[id]), Ok((live, _)) if live.is_empty());
         match args["outcome"].as_str() {
             Some("done") => self.finish("kill", 1, 0, Vec::new(), None),
-            Some("gone") => self.finish("kill", 0, 1, Vec::new(), None),
+            Some("absent") if exited() => self.finish("kill", 0, 1, Vec::new(), None),
             _ => {
                 let reason = gettext("Could not stop the process.");
                 let failed = vec![json!({"pid": id.pid, "reason": reason})];
@@ -1192,6 +1239,12 @@ impl Feature for KillProcess {
         spawn_env_probe(&self.deps, self.post.clone(), self.gen);
         // A changed applications/ directory refreshes the index.
         self.app_watch = Some(self.deps.apps.watch());
+        // The first list already knows the desktop files and the scopes.
+        self.refresh_scopes();
+        let apps = self.deps.apps.clone();
+        self.deps.spawner.spawn(Box::pin(async move {
+            apps.apps().await;
+        }));
         Ok(())
     }
 
@@ -2437,6 +2490,10 @@ mod tests {
         let mut f = KillProcess::new(&deps, h.post.clone());
         block_on(f.start(&h.ctx())).unwrap();
         h.deliver(&mut f);
+        // The scope read was dropped too: hand the scopes in by hand.
+        let scopes = json!([[TAB_A, tab_cgroup(TAB_A)], [TAB_B, tab_cgroup(TAB_B)]]);
+        let gen = f.gen;
+        call(&h, &mut f, "_scopes", json!({"gen": gen, "scopes": scopes})).unwrap();
         let rev = listed(&mut h, &mut f)["rev"].clone();
         call(
             &h,
@@ -2474,5 +2531,291 @@ mod tests {
         for name in ["vte-spawn", "bash", "Term", "python3", "editor"] {
             assert!(!text.contains(name), "{name} in {text}");
         }
+    }
+
+    #[test]
+    fn the_first_list_knows_desktop_files_and_scopes() {
+        // Primed at start: no flicker of Restart / Quit the whole app.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut f = started(&mut h);
+        let out = list(&h, &mut f);
+        let editor = group(&out, EDITOR);
+        assert_eq!(
+            (&editor["desktop"], &editor["scopes"]),
+            (&json!(true), &json!(1))
+        );
+        assert_eq!(group(&out, TERM)["scopes"], 2);
+    }
+
+    #[test]
+    fn kill_app_reports_a_failed_term_of_a_scope_that_stays() {
+        // M1: a scope that refused TERM and is still loaded at the grace
+        // gets KILL, and the result is a failure, not "done".
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        h.desk
+            .apply(&json!({"op": "desk_units", "remove_on_kill": false}))
+            .unwrap();
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        call(
+            &h,
+            &mut f,
+            "kill_app",
+            json!({"rev": rev, "app_key": TERM, "confirmed": true}),
+        )
+        .unwrap();
+        h.deliver(&mut f);
+        assert_eq!(calls(&h, "kill_unit").len(), 2);
+        // The TERM "failed" for TAB_B: fake it by answering for the run.
+        if let Some(Work::App(run)) = f.working.values_mut().next() {
+            run.term_failed = vec![TAB_B.to_string()];
+        }
+        h.advance(KILL_GRACE_MS);
+        h.deliver(&mut f);
+        assert_eq!(
+            calls(&h, "kill_unit"),
+            [
+                json!({"call": "kill_unit", "bus": "user", "unit": TAB_A, "signal": 9}),
+                json!({"call": "kill_unit", "bus": "user", "unit": TAB_B, "signal": 9}),
+            ],
+            "every target is checked again"
+        );
+        let last = &f.state()["last"];
+        assert_eq!(
+            (&last["done"], &last["message"]),
+            (&json!(0), &json!("Could not close the app."))
+        );
+    }
+
+    #[test]
+    fn a_failed_term_of_a_scope_that_went_is_no_failure() {
+        // A scope whose TERM failed but that is gone at the grace (it ended
+        // by itself) gets no KILL, and the app closed: a success.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        call(
+            &h,
+            &mut f,
+            "kill_app",
+            json!({"rev": rev, "app_key": TERM, "confirmed": true}),
+        )
+        .unwrap();
+        h.deliver(&mut f);
+        if let Some(Work::App(run)) = f.working.values_mut().next() {
+            run.term_failed = vec![TAB_B.to_string()];
+        }
+        h.advance(KILL_GRACE_MS);
+        h.deliver(&mut f);
+        assert_eq!(calls(&h, "kill_unit").len(), 2, "the two TERMs only");
+        let last = &f.state()["last"];
+        assert_eq!(last["done"], 2);
+        assert!(last.get("message").is_none(), "{last}");
+    }
+
+    #[test]
+    fn groups_without_a_scope_or_with_others_rows_are_refused() {
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut rows = procs();
+        let rows_arr = rows.as_array_mut().unwrap();
+        // An autostarted app: a service of its own, no scope (M7).
+        rows_arr.push(
+            json!({"pid": 5400, "start": 150, "ppid": 1, "uid": MGMT_OWN_UID,
+            "comm": "autostarted",
+            "cgroup": format!("{USER}/app.slice/app-gnome-org.example.Auto@autostart.service")}),
+        );
+        set_procs(&h, rows.clone(), &[]);
+        h.desk
+            .apply(&json!({"op": "desk_apps", "entries": [
+                {"id": "org.example.Auto.desktop",
+                 "path": "/usr/share/applications/org.example.Auto.desktop",
+                 "keys": {"name": "Auto", "no_display": false, "hidden": false},
+                 "owner": null}]}))
+            .unwrap();
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        let args = |key: &str| json!({"rev": rev, "app_key": key, "confirmed": true});
+        for action in ["kill_app", "restart"] {
+            assert_eq!(
+                call(&h, &mut f, action, args("app:org.example.Auto")),
+                failed("This app can't be closed as a whole. Close its processes one by one."),
+                "{action}"
+            );
+            // A Ubikit group is refused with its own text.
+            assert_eq!(
+                call(
+                    &h,
+                    &mut f,
+                    action,
+                    args("app:io.github.furkan.Ubikit.Scratchpad")
+                ),
+                failed("Ubikit's windows close one at a time."),
+                "{action}"
+            );
+        }
+        // A protected or someone else's process in the editor's group.
+        for extra in [
+            json!({"pid": 5011, "start": 102, "ppid": 5000, "uid": MGMT_OWN_UID,
+                   "comm": "Xwayland", "cgroup": editor_cgroup()}),
+            json!({"pid": 5012, "start": 103, "ppid": 5000, "uid": 0,
+                   "comm": "helper", "cgroup": editor_cgroup()}),
+        ] {
+            let mut rows = procs();
+            rows.as_array_mut().unwrap().push(extra.clone());
+            set_procs(&h, rows, &[]);
+            let rev = listed(&mut h, &mut f)["rev"].clone();
+            for action in ["kill_app", "restart"] {
+                assert_eq!(
+                    call(
+                        &h,
+                        &mut f,
+                        action,
+                        json!({"rev": rev, "app_key": EDITOR, "confirmed": true})
+                    ),
+                    failed(NEEDED),
+                    "{action} {extra}"
+                );
+            }
+        }
+        assert!(calls(&h, "kill_unit").is_empty() && calls(&h, "app_quit").is_empty());
+    }
+
+    #[test]
+    fn kill_tree_refuses_others_and_ubikit_windows_below() {
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        let args = json!({"rev": rev, "pid": 5001, "start": 110, "confirmed": true});
+        // Root's process under the user's python3.
+        let mut rows = procs();
+        rows.as_array_mut()
+            .unwrap()
+            .push(json!({"pid": 5500, "start": 160, "ppid": 5003, "uid": 0, "comm": "sudo"}));
+        set_procs(&h, rows, &[]);
+        assert_eq!(call(&h, &mut f, "kill_tree", args.clone()), failed(NEEDED));
+        // The scratchpad started from it.
+        let mut rows = procs();
+        rows[17]["ppid"] = json!(5003);
+        set_procs(&h, rows, &[]);
+        assert_eq!(
+            call(&h, &mut f, "kill_tree", args),
+            failed("Ubikit's windows close one at a time.")
+        );
+        assert!(sent(&h).is_empty());
+    }
+
+    #[test]
+    fn kill_name_of_a_ubikit_window_is_refused() {
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut f = started(&mut h);
+        let out = listed(&mut h, &mut f);
+        assert_eq!(row(&out, 5200)["name"], "ubikit-scratchpad");
+        assert_eq!(
+            call(
+                &h,
+                &mut f,
+                "kill_name",
+                json!({"rev": out["rev"], "name": "ubikit-scratchpad", "pids": [[5200, 130]],
+                       "confirmed": true})
+            ),
+            failed("Ubikit's windows close one at a time.")
+        );
+        assert!(sent(&h).is_empty() && calls(&h, "app_quit").is_empty());
+    }
+
+    #[test]
+    fn a_pid_reused_at_action_time_is_gone_and_not_signalled() {
+        // Review Focus 1: the listed identity is gone; the new process with
+        // the same pid is never signalled.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        let mut rows = procs();
+        rows[12]["start"] = json!(999);
+        set_procs(&h, rows, &[]);
+        call(&h, &mut f, "kill", kill_args(&rev, 5002, 111, "kill")).unwrap();
+        assert!(sent(&h).is_empty());
+        let last = &f.state()["last"];
+        assert_eq!((&last["done"], &last["gone"]), (&json!(0), &json!(1)));
+        assert!(h
+            .system
+            .processes(ProcWant::default())
+            .iter()
+            .any(|p| p.pid == 5002 && p.start == Some(999)));
+    }
+
+    #[test]
+    fn restart_of_an_app_not_on_the_bus_terms_its_scope() {
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        h.desk.quit_not_on_bus("org.example.Editor");
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        call(
+            &h,
+            &mut f,
+            "restart",
+            json!({"rev": rev, "app_key": EDITOR, "confirmed": true}),
+        )
+        .unwrap();
+        h.deliver(&mut f);
+        let all: Vec<Value> = h
+            .desk
+            .calls()
+            .into_iter()
+            .filter(|c| c["call"] != "app_quit")
+            .collect();
+        assert_eq!(
+            all,
+            [
+                json!({"call": "kill_unit", "bus": "user", "unit": EDITOR_SCOPE, "signal": 15}),
+                json!({"call": "launch_desktop_file",
+                       "path": "/usr/share/applications/org.example.Editor.desktop"}),
+            ]
+        );
+        assert_eq!(f.state()["last"]["done"], 2);
+    }
+
+    #[test]
+    fn a_ubikit_window_off_the_bus_is_gone_only_when_it_exited() {
+        // M3: `quit` says it is not on the bus; the window still runs, so
+        // it is a failure (no fallback kill); once it exited, `gone`.
+        let mut h = MgmtHarness::new();
+        fixture(&h);
+        h.desk.quit_not_on_bus("io.github.furkan.Ubikit.Scratchpad");
+        let mut f = started(&mut h);
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        let args = json!({"rev": rev, "pid": 5200, "start": 130, "signal": "term"});
+        call(&h, &mut f, "kill", args).unwrap();
+        h.deliver(&mut f);
+        let last = f.state()["last"].clone();
+        assert_eq!((&last["done"], &last["gone"]), (&json!(0), &json!(0)));
+        assert_eq!(
+            last["failed"],
+            json!([{"pid": 5200, "reason": "Could not stop the process."}])
+        );
+        assert!(sent(&h).is_empty() && calls(&h, "kill_unit").is_empty());
+        // It exits while the quit runs: `gone`.
+        let rev = listed(&mut h, &mut f)["rev"].clone();
+        call(
+            &h,
+            &mut f,
+            "kill",
+            json!({"rev": rev, "pid": 5200, "start": 130, "signal": "term"}),
+        )
+        .unwrap();
+        let mut rows = procs();
+        rows.as_array_mut().unwrap().remove(17);
+        set_procs(&h, rows, &[]);
+        h.deliver(&mut f);
+        let last = &f.state()["last"];
+        assert_eq!((&last["done"], &last["gone"]), (&json!(0), &json!(1)));
     }
 }

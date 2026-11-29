@@ -366,6 +366,7 @@ pub struct FakeDesktop {
     calls: RefCell<Vec<Value>>,
     unit_stoppable: Cell<bool>,
     quit_refused: RefCell<Vec<String>>,
+    quit_absent: RefCell<Vec<String>>,
     signals: RefCell<FakeSignals>,
     signal_sink: RefCell<Option<SignalSink>>,
     units: RefCell<FakeUnits>,
@@ -409,6 +410,7 @@ impl FakeDesktop {
             calls: RefCell::new(Vec::new()),
             unit_stoppable: Cell::new(false),
             quit_refused: RefCell::new(Vec::new()),
+            quit_absent: RefCell::new(Vec::new()),
             signals: RefCell::default(),
             signal_sink: RefCell::new(None),
             units: RefCell::default(),
@@ -434,6 +436,13 @@ impl FakeDesktop {
     #[cfg(test)]
     pub fn fail_quit(&self, app_id: &str) {
         self.quit_refused.borrow_mut().push(app_id.to_string());
+    }
+
+    /// `quit(app_id)` finds no such app on the bus (`Ok(false)`), as for
+    /// an app that is not a GApplication.
+    #[cfg(test)]
+    pub fn quit_not_on_bus(&self, app_id: &str) {
+        self.quit_absent.borrow_mut().push(app_id.to_string());
     }
 
     /// Whether `stop_own_unit` finds the process running as its unit.
@@ -1261,6 +1270,9 @@ impl AppActivator for FakeDesktop {
         self.record(json!({"call": "app_quit", "app": app_id}));
         if self.quit_refused.borrow().iter().any(|a| a == app_id) {
             return Err(format!("{app_id} did not quit"));
+        }
+        if self.quit_absent.borrow().iter().any(|a| a == app_id) {
+            return Ok(false);
         }
         Ok(true)
     }
