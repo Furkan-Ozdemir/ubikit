@@ -6,6 +6,7 @@ pub mod appimage;
 pub mod deb;
 pub mod downloads;
 pub mod flatpak;
+pub mod pk;
 pub mod snapd;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
