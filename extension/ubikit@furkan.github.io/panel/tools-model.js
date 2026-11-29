@@ -4,7 +4,7 @@
 import {formatAccelerator} from './model.js';
 
 /** Card order is fixed: the Phase 5 cards, then the Phase 6 ones (D26), then the Phase 8 ones (D43). */
-export const TOOL_CARDS = ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher', 'ports'];
+export const TOOL_CARDS = ['clipboard', 'url', 'shelf', 'scratchpad', 'cleaning', 'launcher', 'updates', 'ports'];
 
 const FEATURE_OF = {
     clipboard: 'clipboard_history',
@@ -13,6 +13,7 @@ const FEATURE_OF = {
     scratchpad: 'scratchpad',
     cleaning: 'cleaning_mode',
     launcher: 'quick_launcher',
+    updates: 'app_updates',
     ports: 'port_manager',
 };
 

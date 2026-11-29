@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pure model of the app management cards (spec §5.5, §16.1–16.2): card
 // texts, sizes as GLib writes them, the inline confirmation, a debounce and
-// the Port Manager card's decisions. No GNOME imports, so gjs can test it.
-import {_, ngettext} from '../i18n/gettext.js';
+// the Port Manager and App Updates cards' decisions. No GNOME imports, so gjs can test it.
+import {_, ngettext, pgettext} from '../i18n/gettext.js';
 
 const FEATURE_PORTS = 'port_manager';
+const FEATURE_UPDATES = 'app_updates';
 
 function fill(template, value) {
     return template.replace('%d', () => String(value));
@@ -348,5 +349,128 @@ export class PortsCardLogic {
         this._seenLast = seen;
         this._message = typeof last.message === 'string' && last.message !== '' ? last.message : null;
         return this._message;
+    }
+}
+
+// ---- App Updates card (spec §9.2, §15.4, §16.2) ----------------------------
+
+/** Opening a surface checks again when the last check is older than this (seconds, spec §3.6). */
+export const UPDATES_STALE_S = 600;
+
+function count(value) {
+    return Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+/**
+ * The line of one source, given its state object (null: no such backend,
+ * D19); undefined when the source's last check failed or is malformed, so
+ * the last good line stays.
+ */
+function sourceLine(source, line) {
+    if (source === null || source === undefined)
+        return null;
+    if (typeof source !== 'object' || (source.error !== null && source.error !== undefined))
+        return undefined;
+    const n = count(source.count);
+    if (n === null)
+        return undefined;
+    return n > 0 ? line(n, source) : null;
+}
+
+function aptLine(n, apt) {
+    const security = count(apt.security) ?? 0;
+    if (security === 0)
+        return fill(ngettext('System updates (%d)', 'System updates (%d)', n), n);
+    return ngettext('System updates (%d, %d security)', 'System updates (%d, %d security)', n)
+        .replace('%d', () => String(n))
+        .replace('%d', () => String(security));
+}
+
+const SOURCES = [
+    ['apt', aptLine],
+    ['snap', n => fill(ngettext('%d snap update', '%d snap updates', n), n)],
+    ['flatpak', n => fill(ngettext('%d Flatpak update', '%d Flatpak updates', n), n)],
+];
+
+/**
+ * What the App Updates card shows and sends. The counts come from the
+ * state only (D16: no list on the card); a source whose check failed keeps
+ * its last good line, and a check that failed everywhere keeps the whole
+ * view (spec §7.2(5)). The menu opening checks once (read only) when the
+ * last check is stale (spec §9.4).
+ */
+export class UpdatesCardLogic {
+    constructor() {
+        this._good = null;
+        this._checkSent = false;
+    }
+
+    /**
+     * {title, lines: [summary, apt|null, snap|null, flatpak|null] (none before
+     * a good check), checking, reboot}; nothing unless the feature runs.
+     */
+    view(state) {
+        const title = pgettext('tool', 'App Updates');
+        if (state?.status !== 'running') {
+            this._good = null;
+            return {title, lines: [], checking: false, reboot: false};
+        }
+        const checked = Number.isInteger(state.last_check);
+        const total = count(state.total);
+        const lines = SOURCES.map(([key, line], i) => {
+            const fresh = checked ? sourceLine(state[key], line) : undefined;
+            return fresh === undefined ? this._good?.[i + 1] ?? null : fresh;
+        });
+        // A good summary needs one source that answered.
+        const answered = SOURCES.some(([key]) => {
+            const source = state[key];
+            return source !== null && source !== undefined && sourceLine(source, () => '') !== undefined;
+        });
+        let summary;
+        if (checked && total !== null && answered) {
+            summary = total > 0
+                ? fill(ngettext('%d update', '%d updates', total), total)
+                : _('Everything is up to date');
+        } else {
+            summary = this._good?.[0] ?? null;
+        }
+        if (summary !== null)
+            this._good = [summary, ...lines];
+        return {
+            title,
+            lines: summary !== null ? [summary, ...lines] : [],
+            checking: state.checking === true,
+            reboot: state.reboot_required === true,
+        };
+    }
+
+    /** "Check now": refreshes the apt cache too (spec §9.2). */
+    checkNow() {
+        this._checkSent = true;
+        return {feature: FEATURE_UPDATES, action: 'check', args: {refresh: true}};
+    }
+
+    /**
+     * The menu is open with `state` at UNIX time `nowS`: the read-only check
+     * to send (noted as sent), or null. At most one check per opening, none
+     * while one runs; a missing last check is stale.
+     */
+    onOpen(state, nowS) {
+        if (this._checkSent || state?.status !== 'running' || state.checking === true)
+            return null;
+        const last = state.last_check;
+        if (Number.isInteger(last) && nowS - last <= UPDATES_STALE_S)
+            return null;
+        this._checkSent = true;
+        return {feature: FEATURE_UPDATES, action: 'check', args: {refresh: false}};
+    }
+
+    /** The menu closed: the next opening may check again. */
+    closed() {
+        this._checkSent = false;
+    }
+
+    show() {
+        return [{openSettings: FEATURE_UPDATES}, {closeMenu: true}];
     }
 }
