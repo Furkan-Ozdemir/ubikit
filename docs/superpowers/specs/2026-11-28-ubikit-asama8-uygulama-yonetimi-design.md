@@ -341,6 +341,11 @@ adlandırdığı dosyalar desene uymaz; (4) **(elle, isteğe bağlı)** PrtSc il
 belirlenemiyor) → kategori hiç gösterilmez (`SCREENSHOTS = false`; ayar satırı `screenshot-age-days` da gizlenir).
 Aşama 7'nin ekran görüntüsü özelliği kendi klasörünü tanımlayınca o aşamada aynı kurala eklenir (D44).
 
+G4 sonucu: başarılı — kanıt: beş öğe (+ `-${i}` son eki) kaynakla aynı; yerel ayar `LANG=en_US.UTF-8` (`LANGUAGE`,
+`LC_ALL`, `LC_MESSAGES` boş); .mo yok (`en_US`, `en`; langpack ve `/usr/share/locale`) → `("Screenshots", "Screenshot
+from ")`; desene uyan 74, uymayan 5; klasör + dconf parmak izi önce/sonra aynı; ölçüt 4 (elle, isteğe bağlı)
+kullanıcıda bekliyor; `SCREENSHOTS = true`.
+
 ### 4.5 Kapı olmayan açık noktalar: güvenli varsayılanlar
 
 | Araştırmada "doğrulanmalı" | Karar | Neden kapı değil |
@@ -1969,7 +1974,10 @@ yapılır; ajanlar yalnızca sonucu doğrular. "(göz)" görsel kontroldür.
 - G1 sonucu: (bekliyor)
 - G2 sonucu: (bekliyor)
 - G3 sonucu: (bekliyor)
-- G4 sonucu: (bekliyor)
+- G4 sonucu: başarılı — kanıt: beş öğe (+ `-${i}` son eki) kaynakla aynı; yerel ayar `LANG=en_US.UTF-8` (`LANGUAGE`,
+  `LC_ALL`, `LC_MESSAGES` boş); .mo yok (`en_US`, `en`; langpack ve `/usr/share/locale`) → `("Screenshots",
+  "Screenshot from ")`; desene uyan 74, uymayan 5; klasör + dconf parmak izi önce/sonra aynı; ölçüt 4 (elle, isteğe
+  bağlı) kullanıcıda bekliyor; `SCREENSHOTS = true`.
 
 ## 28. Öz-inceleme
 
