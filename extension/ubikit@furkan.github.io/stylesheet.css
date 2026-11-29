@@ -425,3 +425,7 @@
 .ubikit-appmgmt-destructive:focus { background-color: #e01b24; }
 .ubikit-appmgmt-destructive:active { background-color: #a51d2d; }
 .ubikit-appmgmt-destructive:insensitive { background-color: rgba(192, 28, 40, 0.5); }
+
+/* App Updates card (Phase 8, spec §16.2) */
+.ubikit-updates-lines { spacing: 2px; }
+.ubikit-updates-reboot { font-size: 0.9em; font-weight: bold; color: #e5a50a; }

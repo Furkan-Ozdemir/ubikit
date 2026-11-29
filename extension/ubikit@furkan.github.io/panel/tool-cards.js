@@ -8,6 +8,7 @@ import {PortsCard} from './ports-card.js';
 import {ScratchpadCard} from './scratchpad-card.js';
 import {ShelfCard} from './shelf-card.js';
 import {TogglesView} from '../toggles/toggles-view.js';
+import {UpdatesCard} from './updates-card.js';
 import {UrlCard} from './url-card.js';
 
 // factory({client, extensionPath, getStates, closeMenu}) → {actor, update(), onMenuOpen(), onMenuClose(), destroy()}
@@ -38,6 +39,8 @@ registerToolCard('cleaning', ({extensionPath, getStates, closeMenu}) =>
     new CleaningCard({extensionPath, closeMenu, getState: () => getStates().get('cleaning_mode') ?? null}));
 registerToolCard('launcher', ({extensionPath, getStates, closeMenu}) =>
     new LauncherCard({extensionPath, closeMenu, getState: () => getStates().get('quick_launcher') ?? null}));
+registerToolCard('updates', ({client, extensionPath, getStates, closeMenu}) =>
+    new UpdatesCard({client, extensionPath, closeMenu, getState: () => getStates().get('app_updates') ?? null}));
 registerToolCard('ports', ({client, extensionPath, getStates, closeMenu}) =>
     new PortsCard({client, extensionPath, closeMenu, getState: () => getStates().get('port_manager') ?? null}));
 // Not a Tools tab card (not in TOOL_CARDS): the Controls tab and the quick
