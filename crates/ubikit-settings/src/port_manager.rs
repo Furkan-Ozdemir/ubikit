@@ -415,7 +415,13 @@ impl Page {
                 d.in_flight.clear();
             }
             let last = state["last"].clone();
-            if !last.is_null() && d.last.is_some() && d.last.as_ref() != Some(&last) {
+            // Only while the page is seen: a result that came while it was
+            // hidden would show up long after its action.
+            if !last.is_null()
+                && d.last.is_some()
+                && d.last.as_ref() != Some(&last)
+                && self.mapped()
+            {
                 if let Some(message) = last["message"].as_str() {
                     self.toast(message);
                 }
