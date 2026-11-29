@@ -268,14 +268,12 @@ export class PortsCardLogic {
         return {feature: FEATURE_PORTS, action: 'list', args: {}};
     }
 
-    /** The `list` reply; null (it failed) drops the rows. True for a good list. */
+    /** The `list` reply (null when it failed: the good rows stay). True for a good list. */
     listed(reply) {
         this._listing = false;
-        if (!reply || !Array.isArray(reply.rows) || !Number.isInteger(reply.rev)) {
-            // Nothing stale on show: the card says nothing until a list succeeds.
-            this._rows = null;
+        // A failed read keeps the last good rows (spec §7.2, R§6).
+        if (!reply || !Array.isArray(reply.rows) || !Number.isInteger(reply.rev))
             return false;
-        }
         this._shownRev = reply.rev;
         this._rows = reply.rows.map(row => ({rev: reply.rev, row}));
         return true;

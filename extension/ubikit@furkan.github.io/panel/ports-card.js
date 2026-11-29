@@ -124,7 +124,7 @@ export class PortsCard {
             // The confirmation hides with the focused button: keep the keyboard in the card.
             this._sync();
             const widgets = this._rows.get(key);
-            if (widgets?.main.visible)
+            if (widgets?.main.is_mapped())
                 widgets.main.grab_key_focus();
             return;
         }
@@ -186,7 +186,7 @@ export class PortsCard {
             this._confirmRow = null;
         this._sync();
         const widgets = key !== null ? this._rows.get(key) : null;
-        if (widgets?.main.visible)
+        if (widgets?.main.is_mapped())
             widgets.main.grab_key_focus();
     }
 

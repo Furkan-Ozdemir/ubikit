@@ -144,9 +144,8 @@ test('the row of a kill keeps the rev of the list it came from', () => {
     eq(logic.find('nope'), null);
     logic.listed({...running, rev: 4, rows: [own(8080, 'python3')]});
     eq(logic.rows[0].rev, 4);
-    ok(!logic.listed(null));
-    eq(logic.rows, null, 'a failed list shows nothing stale');
-    eq(logic.find('tcp/127.0.0.1/8080/9080'), null);
+    ok(!logic.listed(null), 'a failed list keeps the good rows');
+    eq(logic.rows.length, 1);
 });
 
 test('kill sends confirmed term', () => {
