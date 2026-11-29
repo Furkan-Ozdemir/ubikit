@@ -1247,10 +1247,11 @@ time."); scope'u olmayan bir grup (`scopes = 0`) `kill_app`/`restart` ile başta
  "checking": false, "last_check": 1764316800, "next_check": null, "rev": 3,
  "apt": {"count": 12, "security": 3, "auto": 3, "blocked": 0, "error": null},
  "snap": {"count": 5, "held": 0, "error": null}, "flatpak": null,
- "total": 18, "selected": 18, "reboot_required": false, "job": null}
+ "total": 6, "selected": 6, "reboot_required": false, "job": null}
 ```
 
-`flatpak` Flatpak yokken `null`. `total` = apt grubu 1 sayılır + snap + Flatpak satırları (ignored/skipped düşülmüş).
+`flatpak` Flatpak yokken `null`, varken `{"count": u, "error": s|null}` (snap ile aynı biçim). `total` = apt grubu 1 sayılır
+(yalnız `apt.count > 0` iken) + snap + Flatpak satırları (ignored/skipped düşülmüş); örnekte 1 + 5 = 6.
 
 | Eylem | Argümanlar | Etki / dönüş |
 |---|---|---|
