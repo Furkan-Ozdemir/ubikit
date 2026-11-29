@@ -3,6 +3,7 @@
 
 pub mod apps;
 pub mod catalog;
+pub mod cleaner;
 pub mod cleaning;
 pub mod clipboard;
 pub mod feature;

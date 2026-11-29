@@ -1,0 +1,34 @@
+{
+  "names": [
+    {"name": "Screenshot from 2026-11-01 10-00-00.png", "prefix": "Screenshot from ", "expect": true},
+    {"name": "Screenshot from 2026-11-01 10-00-00-1.png", "prefix": "Screenshot from ", "expect": true},
+    {"name": "Screenshot from 2026-11-01 10-00-00-12.png", "prefix": "Screenshot from ", "expect": true},
+    {"name": "Screenshot from 2026-11-01 10-00-00-0.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00-01.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00-.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00 (copy).png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "invoice draft.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00 login bug.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00.jpg", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00.PNG", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00.png.bak", "prefix": "Screenshot from ", "expect": false},
+    {"name": "old/Screenshot from 2026-11-01 10-00-00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "screenshot from 2026-11-01 10-00-00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10:00:00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-1 10-00-00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-13-01 10-00-00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 24-00-00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from ٢٠٢٦-11-01 10-00-00.png", "prefix": "Screenshot from ", "expect": false},
+    {"name": "Screenshot from 2026-11-01 10-00-00.png", "prefix": "", "expect": false}
+  ],
+  "ages": [
+    {"atime": 0, "mtime": 0, "now": 2678400, "age": 30, "expect": true},
+    {"atime": 0, "mtime": 0, "now": 2592000, "age": 30, "expect": false},
+    {"atime": 0, "mtime": -86400, "now": 2592000, "age": 30, "expect": false},
+    {"atime": -86400, "mtime": -86400, "now": 2592000, "age": 30, "expect": true},
+    {"atime": 86400, "mtime": 0, "now": 2678400, "age": 30, "expect": false},
+    {"atime": 0, "mtime": 86400, "now": 2678400, "age": 30, "expect": false},
+    {"atime": 1700000000, "mtime": 1700000000, "now": 1700000001, "age": 0, "expect": true},
+    {"atime": 1700000000, "mtime": 1800000000, "now": 1700000001, "age": 7, "expect": false}
+  ]
+}
