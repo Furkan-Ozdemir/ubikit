@@ -6,21 +6,60 @@
 # gnome-shell.mo files exist, asks gettext(1) for the two msgids and counts
 # (never names) the files at the top level of the screenshots folder. It never
 # takes a screenshot, sends input or writes settings. A no-change fingerprint
-# of the folder and the two dconf trees is printed before and after.
+# of the folder and the two dconf trees is taken at the start and the end.
 set -u
 
 LIB=/usr/lib/gnome-shell/libshell-14.so
 JS=/org/gnome/shell/ui/screenshot.js
 
-fingerprint() {
-    {
-        if [ -d "$folder" ]; then
-            find "$folder" -maxdepth 1 -printf '%f\0%s\0%T@\0%A@\0'
-        fi
-        dconf dump /org/gnome/shell/
-        dconf dump /io/github/furkan/Ubikit/
-    } 2>/dev/null | sha256sum | cut -d' ' -f1
+fail() {
+    echo "g4: $*" >&2
+    exit 1
 }
+
+# No-change evidence: the folder's top-level entries and the two dconf trees.
+# A failing or empty dump stops the gate instead of hashing as "unchanged".
+fingerprint() {
+    shell_dump=$(dconf dump /org/gnome/shell/) || fail "dconf dump /org/gnome/shell/ failed"
+    [ -n "$shell_dump" ] || fail "dconf dump /org/gnome/shell/ is empty; no-change cannot be shown"
+    ubikit_dump=$(dconf dump /io/github/furkan/Ubikit/) || fail "dconf dump /io/github/furkan/Ubikit/ failed"
+    [ -n "$ubikit_dump" ] || fail "dconf dump /io/github/furkan/Ubikit/ is empty; no-change cannot be shown"
+    listing=
+    if [ -d "$folder" ]; then
+        listing=$(find "$folder" -mindepth 1 -maxdepth 1 -printf '%f/%s/%T@/%A@\n') || fail "cannot list the folder"
+    fi
+    printf '%s\n' "$listing" "$shell_dump" "$ubikit_dump" | sha256sum | cut -d' ' -f1
+}
+
+# The shell's message locale and folder name are resolved first (silently) so
+# the "before" fingerprint is taken at the start of the gate.
+pid=$(pgrep -o -u "$(id -u)" -x gnome-shell)
+[ -n "$pid" ] || fail "gnome-shell: no process of uid $(id -u)"
+env_of() {
+    tr '\0' '\n' < "/proc/$pid/environ" | sed -n "s/^$1=//p" | head -n1
+}
+s_language=$(env_of LANGUAGE)
+s_lc_all=$(env_of LC_ALL)
+s_lc_messages=$(env_of LC_MESSAGES)
+s_lang=$(env_of LANG)
+
+# gettext(1) with the shell's own message locale: the same lookup the shell does.
+lookup() {
+    env -i PATH=/usr/bin:/bin LANGUAGE="$s_language" LC_ALL="$s_lc_all" \
+        LC_MESSAGES="$s_lc_messages" LANG="$s_lang" TEXTDOMAIN=gnome-shell gettext "$1"
+}
+t_folder=$(lookup 'Screenshots')
+t_name=$(lookup 'Screenshot from %s')
+case $t_name in
+*%s) prefix=${t_name%"%s"} ;;
+*) prefix= ;;
+esac
+pictures=$(xdg-user-dir PICTURES 2>/dev/null)
+[ -n "$pictures" ] || pictures=$HOME
+folder="$pictures/$t_folder"
+
+before=$(fingerprint) || exit 1
+echo "fingerprint before: $before"
 
 src=$(gresource extract "$LIB" "$JS" 2>/dev/null) || {
     echo "screenshot.js: cannot extract from $LIB"
@@ -45,18 +84,6 @@ else
 fi
 
 echo "== criterion 2: shell locale and gnome-shell.mo"
-pid=$(pgrep -o -u "$(id -u)" -x gnome-shell)
-if [ -z "$pid" ]; then
-    echo "gnome-shell: no process of uid $(id -u)"
-    exit 1
-fi
-env_of() {
-    tr '\0' '\n' < "/proc/$pid/environ" | sed -n "s/^$1=//p" | head -n1
-}
-s_language=$(env_of LANGUAGE)
-s_lc_all=$(env_of LC_ALL)
-s_lc_messages=$(env_of LC_MESSAGES)
-s_lang=$(env_of LANG)
 echo "LANGUAGE=$s_language"
 echo "LC_ALL=$s_lc_all"
 echo "LC_MESSAGES=$s_lc_messages"
@@ -80,27 +107,11 @@ for l in $(printf '%s\n' "$locales" | grep -v -e '^$' -e '^C$' -e '^C\.' -e '^PO
     done
 done
 
-# gettext(1) with the shell's own message locale: the same lookup the shell does.
-lookup() {
-    env -i PATH=/usr/bin:/bin LANGUAGE="$s_language" LC_ALL="$s_lc_all" \
-        LC_MESSAGES="$s_lc_messages" LANG="$s_lang" TEXTDOMAIN=gnome-shell gettext "$1"
-}
-t_folder=$(lookup 'Screenshots')
-t_name=$(lookup 'Screenshot from %s')
-case $t_name in
-*%s) prefix=${t_name%"%s"} ;;
-*) prefix= ;;
-esac
 echo "folder msgstr: $t_folder"
 echo "name msgstr: $t_name"
 echo "pattern: (\"$t_folder\", \"$prefix\")"
 
 echo "== criterion 3: counts in the screenshots folder"
-pictures=$(xdg-user-dir PICTURES 2>/dev/null)
-[ -n "$pictures" ] || pictures=$HOME
-folder="$pictures/$t_folder"
-before=$(fingerprint)
-echo "fingerprint before: $before"
 if [ ! -d "$folder" ]; then
     echo "folder: absent"
     matched=0
@@ -121,7 +132,7 @@ else
 fi
 echo "matching: $matched"
 echo "not matching: $other"
-after=$(fingerprint)
+after=$(fingerprint) || exit 1
 echo "fingerprint after: $after"
 if [ "$before" = "$after" ]; then
     echo "unchanged: yes"
