@@ -346,6 +346,10 @@ G4 sonucu: başarılı — kanıt: beş öğe (+ `-${i}` son eki) kaynakla aynı
 from ")`; desene uyan 74, uymayan 5; klasör + dconf parmak izi önce/sonra aynı; ölçüt 4 (elle, isteğe bağlı)
 kullanıcıda bekliyor; `SCREENSHOTS = true`.
 
+Yerel ayar adayları bilerek geniştir: `shell_locales` gettext'in seçtiği tek yerel ayarı değil, `LANGUAGE` listesini
+ve `LC_ALL`, `LC_MESSAGES`, `LANG`'ın hepsini verir; her ek (klasör, önek) çifti yine o dilin klasöründe GNOME'un
+birebir adını ister, Görev 36 listeyi daraltmaz.
+
 ### 4.5 Kapı olmayan açık noktalar: güvenli varsayılanlar
 
 | Araştırmada "doğrulanmalı" | Karar | Neden kapı değil |
