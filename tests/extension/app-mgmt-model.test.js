@@ -232,23 +232,25 @@ const updates = (extra = {}) => ({status: 'running', background_check: 'off', no
     env: {}, checking: false, last_check: CHECKED, next_check: null, rev: 3,
     apt: {count: 12, security: 3, auto: 3, blocked: 0, error: null},
     snap: {count: 5, held: 0, error: null}, flatpak: null,
-    total: 18, selected: 18, reboot_required: false, job: null, ...extra});
+    total: 6, selected: 6, reboot_required: false, job: null, ...extra});
 
 test('updates view counts and checking', () => {
     const logic = new UpdatesCardLogic();
     eq(logic.view(updates()), {title: 'App Updates',
-        lines: ['18 updates', 'System updates (12, 3 security)', '5 snap updates', null],
+        lines: ['6 updates', 'System updates (12, 3 security)', '5 snap updates', null],
         checking: false, reboot: false});
-    eq(logic.view(updates({total: 1, apt: {count: 4, security: 0, auto: 0, blocked: 0, error: null},
+    eq(logic.view(updates({total: 4, apt: {count: 4, security: 0, auto: 0, blocked: 0, error: null},
         snap: {count: 1, held: 0, error: null}, flatpak: {count: 2, error: null}})).lines,
-    ['1 update', 'System updates (4)', '1 snap update', '2 Flatpak updates']);
+    ['4 updates', 'System updates (4)', '1 snap update', '2 Flatpak updates']);
+    eq(logic.view(updates({total: 1, apt: {count: 0, security: 0, auto: 0, blocked: 0, error: null},
+        snap: {count: 1, held: 0, error: null}})).lines, ['1 update', null, '1 snap update', null]);
     eq(logic.view(updates({total: 0, apt: {count: 0, security: 0, auto: 0, blocked: 0, error: null},
         snap: {count: 0, held: 0, error: null}, flatpak: {count: 0, error: null}})).lines,
     ['Everything is up to date', null, null, null], 'a source with nothing to update has no line');
     eq(logic.view(updates({snap: null})).lines[2], null, 'no snapd: no snap line (D19)');
     const busy = logic.view(updates({checking: true, reboot_required: true}));
     eq([busy.checking, busy.reboot], [true, true]);
-    eq(busy.lines[0], '18 updates', 'the counts stay while a check runs');
+    eq(busy.lines[0], '6 updates', 'the counts stay while a check runs');
 
     const nothing = {title: 'App Updates', lines: [], checking: false, reboot: false};
     eq(new UpdatesCardLogic().view(null), nothing);
@@ -262,16 +264,26 @@ test('updates view counts and checking', () => {
 
 test('a failed check keeps the last good counts', () => {
     const logic = new UpdatesCardLogic();
+    const aptFailed = {count: 0, security: 0, auto: 0, blocked: 0, error: 'offline'};
     logic.view(updates());
-    eq(logic.view(updates({total: 5, apt: {count: 0, security: 0, auto: 0, blocked: 0, error: 'offline'}})).lines,
-        ['5 updates', 'System updates (12, 3 security)', '5 snap updates', null], 'apt failed, snap did not');
-    eq(logic.view(updates({total: 0, apt: {count: 0, security: 0, auto: 0, blocked: 0, error: 'offline'},
-        snap: {count: 0, held: 0, error: 'offline'}})).lines,
-    ['5 updates', 'System updates (12, 3 security)', '5 snap updates', null], 'every source failed');
-    eq(logic.view(updates({total: 'x'})).lines[0], '5 updates', 'a malformed state keeps the view');
+    eq(logic.view(updates({total: 5, apt: aptFailed})).lines,
+        ['6 updates', 'System updates (12, 3 security)', '5 snap updates', null],
+        'apt failed: its line and the summary stay, snap is fresh');
+    eq(logic.view(updates({total: 0, apt: aptFailed, snap: {count: 0, held: 0, error: 'offline'}})).lines,
+        ['6 updates', 'System updates (12, 3 security)', '5 snap updates', null], 'every source failed');
+    eq(logic.view(updates({total: 'x'})).lines[0], '6 updates', 'a malformed state keeps the view');
+    eq(logic.view(updates({apt: {count: 3, security: 'x', auto: 0, blocked: 0, error: null}})).lines,
+        ['6 updates', 'System updates (12, 3 security)', '5 snap updates', null],
+        'a malformed security count keeps the apt line and the summary');
     eq(logic.view(updates({total: 2, snap: {count: 1, held: 0, error: null},
         apt: {count: 1, security: 1, auto: 1, blocked: 0, error: null}})).lines,
     ['2 updates', 'System updates (1, 1 security)', '1 snap update', null]);
+    eq(logic.view(updates({total: 0, apt: {count: 0, security: 0, auto: 0, blocked: 0, error: null},
+        snap: {count: 0, held: 0, error: 'offline'}})).lines,
+    ['2 updates', null, '1 snap update', null], 'a kept snap line: never "up to date"');
+    eq(new UpdatesCardLogic().view(updates({total: 0, apt: {count: 0, security: 0, auto: 0, blocked: 0,
+        error: 'pk'}, snap: {count: 0, held: 0, error: null}})).lines, [],
+    'the first check with apt failing: no summary');
     eq(new UpdatesCardLogic().view(updates({apt: {count: 1, security: 0, auto: 0, blocked: 0, error: 'x'},
         snap: {count: 1, held: 0, error: 'x'}})).lines, [], 'nothing good yet: nothing');
 });
@@ -283,6 +295,9 @@ test('stale check on open only after 10 min', () => {
     eq(logic.onOpen(updates(), CHECKED + 600), null, 'ten minutes old is not stale yet');
     eq(logic.onOpen(updates(), CHECKED + 601), read);
     eq(logic.onOpen(updates(), CHECKED + 9000), null, 'at most once per opening');
+    logic.closed();
+    eq(logic.onOpen(updates(), CHECKED - 1), read, 'a last check in the future (the clock went back) is stale');
+    eq(logic.onOpen(updates(), CHECKED + 9000), null, 'still once per opening');
     logic.closed();
     eq(logic.onOpen(updates(), CHECKED + 9000), read, 'each opening may check once');
     logic.closed();

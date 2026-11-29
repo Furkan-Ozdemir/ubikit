@@ -378,7 +378,9 @@ function sourceLine(source, line) {
 }
 
 function aptLine(n, apt) {
-    const security = count(apt.security) ?? 0;
+    const security = count(apt.security);
+    if (security === null)
+        return undefined;
     if (security === 0)
         return fill(ngettext('System updates (%d)', 'System updates (%d)', n), n);
     return ngettext('System updates (%d, %d security)', 'System updates (%d, %d security)', n)
@@ -395,8 +397,8 @@ const SOURCES = [
 /**
  * What the App Updates card shows and sends. The counts come from the
  * state only (D16: no list on the card); a source whose check failed keeps
- * its last good line, and a check that failed everywhere keeps the whole
- * view (spec §7.2(5)). The menu opening checks once (read only) when the
+ * its last good line, and the summary is new only when every present
+ * source answered, else the last good one stays (spec §7.2(5)). The menu opening checks once (read only) when the
  * last check is stale (spec §9.4).
  */
 export class UpdatesCardLogic {
@@ -421,11 +423,12 @@ export class UpdatesCardLogic {
             const fresh = checked ? sourceLine(state[key], line) : undefined;
             return fresh === undefined ? this._good?.[i + 1] ?? null : fresh;
         });
-        // A good summary needs one source that answered.
-        const answered = SOURCES.some(([key]) => {
-            const source = state[key];
-            return source !== null && source !== undefined && sourceLine(source, () => '') !== undefined;
-        });
+        // `total` counts only the sources that answered: a fresh summary
+        // needs every present source to have answered, so it never says
+        // "up to date" beside a source that failed.
+        const present = SOURCES.filter(([key]) => state[key] !== null && state[key] !== undefined);
+        const answered = present.length > 0 &&
+            present.every(([key, line]) => sourceLine(state[key], line) !== undefined);
         let summary;
         if (checked && total !== null && answered) {
             summary = total > 0
@@ -453,13 +456,14 @@ export class UpdatesCardLogic {
     /**
      * The menu is open with `state` at UNIX time `nowS`: the read-only check
      * to send (noted as sent), or null. At most one check per opening, none
-     * while one runs; a missing last check is stale.
+     * while one runs; a missing or future last check is stale.
      */
     onOpen(state, nowS) {
         if (this._checkSent || state?.status !== 'running' || state.checking === true)
             return null;
         const last = state.last_check;
-        if (Number.isInteger(last) && nowS - last <= UPDATES_STALE_S)
+        // A last check in the future (the clock went back) is stale too.
+        if (Number.isInteger(last) && last <= nowS && nowS - last <= UPDATES_STALE_S)
             return null;
         this._checkSent = true;
         return {feature: FEATURE_UPDATES, action: 'check', args: {refresh: false}};
